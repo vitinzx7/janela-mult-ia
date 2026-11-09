@@ -26,7 +26,7 @@ export const fechamento = (m: string): string => `[[FIM ${m}]]`;
 export const pronto = (m: string): string => `[[PRONTO ${m}]]`;
 
 export function normalizar(texto: string): string {
-  return texto.replace(/[​‌‍﻿]/g, '').replace(/ /g, ' ');
+  return texto.replace(/[\u200B\u200C\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ');
 }
 
 export interface BlocoAchado {
