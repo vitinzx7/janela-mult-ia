@@ -4,6 +4,31 @@ App pessoal em Electron + TypeScript que junta os chats web do Claude, do ChatGP
 janela só, cada um com o login do dono e sem API. O briefing completo (decisões, arquitetura,
 protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 
+## Como usar (o dia a dia)
+
+**Abrir**: "Janela Multi-IA" no menu de aplicativos (instalado por `scripts/instalar-atalho.sh`; pra tirar,
+`rm ~/.local/share/applications/janela-multi-ia.desktop`), ou `scripts/janela.sh`. Ele só recompila quando o
+código muda. Na primeira vez, faça login em cada site dentro da janela; a sessão fica salva no app (não usa o
+perfil do Chrome).
+
+**Onde fica cada coisa**:
+
+- Barra de cima: as fichas dos chats (clique traz pra frente), `+` (abrir mais um), o aviso, **Aprovação** e
+  **⚙ Config**. Tudo que existe está na Config; o `⋯` de cada chat é atalho das mesmas ações.
+- Cada chat: arrastar pela barra de título, redimensionar pelas bordas, dois toques maximizam. `⋯ – ▢ ×`.
+- **Usar uma IA só**: feche (`×`) as outras e maximize a que ficou. Na próxima abertura só ela volta.
+- **Trocar o modelo**: Config › Chats › (o chat) › Modelo › "ver modelos", escolha e "usar".
+- **Levar uma conversa pra outra IA, na mão**: `⋯ › chat completo` no chat de origem (lê e copia), cole com
+  Ctrl+V no outro. `copiar de novo` recopia sem ler outra vez.
+- **Juntar IAs**: `⋯ › ligar` num chat e "ligar aqui" no outro (ou Config › Chats › Ligar a). Cada grupo ganha
+  uma cor e escolhe o modo na barra de título: **agente** (um mestre ★ pede às outras, com o seu OK na
+  Aprovação) ou **memória** (o que um chat conversa chega anexado nos outros quando você clica neles).
+- **Comparar**: Config › Comparar › Comparar: uma caixa embaixo manda o mesmo texto pra todos os ligados.
+
+**Se algo der errado**: o log da sessão fica em `.smoke/app.log` (e o da anterior em `.smoke/app.anterior.log`);
+ele nunca traz texto das conversas. A bolinha vermelha na ficha diz o que o site parou de mostrar. Em
+Config › Avançado tem os testes (adaptadores, anexo, modelos).
+
 ## Onde está
 
 | Etapa | O que é | Onde | Estado |
@@ -13,10 +38,11 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 | 3 | Adaptadores reais e semáforo | `main` | feito: teste logado de 09/11 (00:37) passou nas 3 |
 | 3b | Mesa: chats soltos, mais de um por IA | `main` (`npm start`) | feito; usado no teste logado do delegar (09/11) |
 | 4 | Plug como linha entre chats, crachá e aprovação | `main` (`npm start`) | feito; usado no teste logado do delegar (09/11) |
-| 5 | Delegar de ponta a ponta | `main` | Claude 1 → Gemini 1 passou logado (09/11); falta cada IA segurar o crachá e delegar pras outras duas, e aprovar as marcas |
+| 5 | Delegar de ponta a ponta | `main` | Claude 1 → Gemini 1 passou logado (09/11); falta o critério da v1 (cada IA segura o crachá e delega pras outras duas) e aprovar as marcas |
 | 6 | Comparar | `main` (`npm start`) | feito: caixa embaixo da janela (Config › Comparar); falta o teu teste com os sites |
 | — | Memória única (modo por grupo) | `main` (`npm start`) | feito; falta o teu teste com os sites |
 | — | Modo agente: contexto de entrada por botão | `main` (`npm start`) | feito (`⋯ › passar contexto`); falta o teu teste com os sites |
+| — | Uso diário: arrumação lembrada, maximizar, Config com tudo, aba Aprovação, cor por grupo, modelo, chat completo, atalho no menu | `main` | feito; testado no laboratório e, em parte, logado |
 
 O spike fica fora da `main` de propósito: é pra aprender (o login funciona? quanto pesa?) e depois
 jogar fora.
