@@ -590,3 +590,22 @@ test('inscrever avisa quando estado ou fila mudam; ouvinte com defeito não queb
   ok(await b.nucleo.pausar('gemini'));
   assert.equal(avisos, antes);
 });
+
+test('origem pausada não repassa: o resultado de uma IA pausada espera ela voltar', async () => {
+  const b = await montar();
+  const pedido = await ateOPedido(b);
+  const p = codigoDoPronto(pedido.texto);
+  responder(b.ias.gemini, () => `Feito.\n${pronto(p)}`);
+  ok(await b.nucleo.aprovar(pedido.id));
+  await b.nucleo.ocioso();
+  const resultado = soUm(b.nucleo, 'resultado');
+
+  ok(await b.nucleo.pausar('gemini'));
+  falhou(await b.nucleo.aprovar(resultado.id));
+  assert.deepEqual(b.nucleo.pendentes().map((e) => e.id), [resultado.id]);
+  assert.equal(b.ias.claude.escritos.length, 1, 'só a instrução chegou no principal');
+
+  ok(await b.nucleo.plugar('gemini'));
+  ok(await b.nucleo.aprovar(resultado.id));
+  assert.equal(b.ias.claude.escritos.length, 2);
+});

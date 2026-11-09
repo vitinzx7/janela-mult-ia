@@ -180,6 +180,10 @@ export class Nucleo {
     if (!this.estado.podeRepassar(envio.destino) || adaptador === undefined) {
       return erro(`${envio.destino} não está plugado; o envio continua na fila.`);
     }
+    // Pausar "para de repassar" nos dois sentidos: também não sai nada que veio de quem está pausado.
+    if (envio.origem !== null && !this.estado.podeRepassar(envio.origem)) {
+      return erro(`${envio.origem} está pausado ou saiu; o envio continua na fila.`);
+    }
 
     this.enviando.add(id);
     let respostaAntes: string | null;
