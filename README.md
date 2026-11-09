@@ -215,6 +215,9 @@ Limites conhecidos:
 - Se você abrir conversa nova num chat do grupo, a janela não percebe. Pra recomeçar, feche e abra o chat.
 - A leitura da sua mensagem ainda não foi medida logada (o passo `ler-pergunta` não rodou).
 
+No log, `MEMÓRIA: N troca(s) guardada(s), M sem a sua mensagem` a cada troca guardada (só contagens, nunca o
+texto), e `AVISO Memória anexada em ...` a cada anexo. M acima de 0 quer dizer que a leitura da sua mensagem falhou.
+
 ## Mapa do código (src/nucleo)
 
 O núcleo não importa Electron nem mexe em HTML; `test/arquitetura.test.ts` falha se isso mudar, e o

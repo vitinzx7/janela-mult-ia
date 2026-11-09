@@ -336,7 +336,13 @@ async function varrer(): Promise<void> {
   varrendo = true;
   try {
     await nucleo.varrerMestres();
-    if (!testando) for (const a of await nucleo.varrerMemoria()) avisarDoAnexo(a.chat, a.resultado);
+    if (!testando) {
+      const antes = nucleo.trocasGuardadas();
+      for (const a of await nucleo.varrerMemoria()) avisarDoAnexo(a.chat, a.resultado);
+      const depois = nucleo.trocasGuardadas();
+      // Só contagens: o texto da conversa nunca vai pro log.
+      if (depois !== antes) log(`MEMÓRIA: ${depois} troca(s) guardada(s), ${nucleo.trocasSemPergunta()} sem a sua mensagem`);
+    }
   } catch (e) {
     log('varredura falhou:', mensagemDe(e));
   } finally {
