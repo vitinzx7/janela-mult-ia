@@ -1,4 +1,4 @@
-import type { Adaptador, ArquivoDeTexto, IaId, Relogio, Saude } from '../../src/nucleo/tipos';
+import type { Adaptador, ArquivoDeTexto, IaId, MensagemDaConversa, Relogio, Saude } from '../../src/nucleo/tipos';
 
 export interface Quadro {
   /** Instante (ms depois do enviar) a partir do qual o quadro vale. */
@@ -17,6 +17,8 @@ export class AdaptadorFalso implements Adaptador {
   readonly anexos: ArquivoDeTexto[] = [];
   /** Se não for null, o próximo anexar falha com esta mensagem (e volta a null). */
   falhaAoAnexar: string | null = null;
+  /** A conversa que lerConversa devolve (o teste monta). */
+  conversa: MensagemDaConversa[] = [];
   conversasNovas = 0;
   saude: Saude = { ok: true };
   /** Responde conforme o que foi enviado; null = a IA fica quieta (até um responderCom). */
@@ -107,6 +109,11 @@ export class AdaptadorFalso implements Adaptador {
   async lerUltimaPergunta(): Promise<string | null> {
     this.talvezFalhar();
     return this.pergunta;
+  }
+
+  async lerConversa(): Promise<readonly MensagemDaConversa[]> {
+    this.talvezFalhar();
+    return [...this.conversa];
   }
 
   async anexar(arquivo: ArquivoDeTexto): Promise<void> {

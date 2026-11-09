@@ -42,11 +42,14 @@ async function ate(cond: () => Promise<boolean>, ms: number): Promise<boolean> {
   return false;
 }
 
-// Uma sessão só, com um handler que escolhe o fixture pelo host (os três sites, mesma sessão).
+// Uma sessão só, com um handler que escolhe o fixture pelo host (os três sites, mesma sessão). O caminho
+// /conversa-longa serve a página da conversa longa daquele site.
 function servirFixtures(ses: Session, recusadas: string[]): void {
   const html = new Map(IAS.map((ia) => [SITES_WEB[ia].host, readFileSync(join(PASTA, `${ia}.html`), 'utf8')]));
+  const longa = new Map(IAS.map((ia) => [SITES_WEB[ia].host, readFileSync(join(PASTA, `${ia}-conversa.html`), 'utf8')]));
   ses.protocol.handle('https', (req) => {
-    const pagina = html.get(new URL(req.url).hostname);
+    const u = new URL(req.url);
+    const pagina = u.pathname.startsWith('/conversa-longa') ? longa.get(u.hostname) : html.get(u.hostname);
     if (pagina !== undefined) return new Response(pagina, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     recusadas.push(req.url);
     return new Response('sem rede no teste', { status: 403 });
@@ -160,6 +163,25 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     }
     confere(/já tem/.test(repetido), `anexar com um nome que já está na página é erro, em vez de dar certo sem conferir (${repetido})`);
     confere((await mensagens()).length === 1, 'anexar e o teste do anexo não enviaram nada');
+
+    // Conversa longa: a leitura inteira rola a página (lista virtualizada no Claude, carregamento no topo no Gemini).
+    await wc.loadURL(`https://${SITES_WEB[ia].host}/conversa-longa`);
+    const conversa = await ad.lerConversa();
+    const resumo = ad.ultimaColheita();
+    const esperado = Array.from({ length: 20 }, (_, i) => [
+      { autor: 'usuario', texto: `pergunta ${i + 1}` },
+      { autor: 'ia', texto: `resposta ${i + 1}` },
+    ]).flat();
+    confere(JSON.stringify(conversa) === JSON.stringify(esperado), `lerConversa lê as 20 trocas em ordem, sem rótulo escondido (${conversa.length} mensagens; ${JSON.stringify(resumo)})`);
+    if (ia === 'claude') {
+      confere(resumo !== null && resumo.antes.perguntas < 20 && resumo.indices?.buracos === 0, `Claude: a página só tinha um pedaço, e a colheita juntou tudo pelo data-index (${JSON.stringify(resumo?.antes)}, ${JSON.stringify(resumo?.indices)})`);
+    }
+    if (ia === 'gemini') confere((resumo?.carregamentos ?? 0) > 0, `Gemini: subir até o topo carregou as antigas (${resumo?.carregamentos})`);
+    confere(
+      await espiar<boolean>('(() => { const r = document.getElementById("rolagem"); return r.scrollTop + r.clientHeight >= r.scrollHeight - 4; })()'),
+      'no fim a conversa volta pro fim, onde estava',
+    );
+    confere(!/pergunta \d|resposta \d|Você disse/.test(JSON.stringify(resumo)), 'o resumo da colheita (o que vai pro log) não traz texto da conversa');
   } catch (e) {
     confere(false, `exceção: ${e instanceof Error ? e.message : String(e)}`);
   }

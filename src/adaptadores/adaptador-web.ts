@@ -1,10 +1,11 @@
-import type { Adaptador, ArquivoDeTexto, IaId, Relogio, Saude } from '../nucleo/tipos';
+import type { Adaptador, ArquivoDeTexto, IaId, MensagemDaConversa, Relogio, Saude } from '../nucleo/tipos';
 import type { Pagina } from './pagina';
 import { SITES_WEB, seletoresDeResposta, type SiteWeb } from './seletores';
 import {
   scriptAcharCaixa,
   scriptAnexar,
   scriptBotoesPertoDaCaixa,
+  scriptColherConversa,
   scriptContarElementos,
   scriptEstaGerando,
   scriptFocarCaixa,
@@ -14,11 +15,14 @@ import {
   scriptOlharAnexo,
   scriptRaioX,
   type JeitoDeAnexar,
+  type ResumoDaColheita,
 } from './scripts';
 
 export const ESPERA_CAIXA_MS = 20_000;
 /** Quanto esperar o arquivo aparecer depois de anexar (no teste logado de 09/11 levou de 0,3 a 0,6 s). */
 export const ESPERA_ANEXO_MS = 10_000;
+/** Até quanto a leitura da conversa inteira pode rolar a página (conversa longa demora). */
+export const LIMITE_DA_COLHEITA_MS = 90_000;
 const PASSO_ESPERA_MS = 250;
 // Tecla (sendInputEvent) e texto (insertText) chegam na página por caminhos diferentes e podem
 // se cruzar; esta pausa deixa a tecla chegar antes do texto seguinte.
@@ -77,6 +81,8 @@ export interface AdaptadorDoSite extends Adaptador, MedidorDeAnexo {
   raioX(procurar: string): Promise<unknown>;
   /** Os botões visíveis perto da caixa, descritos; null se não achou a caixa. */
   botoesPertoDaCaixa(): Promise<readonly string[] | null>;
+  /** O resumo da última leitura da conversa inteira (só estrutura e contagens, pro log); null antes da primeira. */
+  ultimaColheita(): ResumoDaColheita | null;
 }
 
 export class AdaptadorWeb implements AdaptadorDoSite {
@@ -84,6 +90,7 @@ export class AdaptadorWeb implements AdaptadorDoSite {
   private readonly site: SiteWeb;
   // Operação -> elemento que falhou. Só sai quando a MESMA operação dá certo de novo.
   private readonly falhas = new Map<Operacao, string>();
+  private colheita: ResumoDaColheita | null = null;
 
   constructor(
     ia: IaId,
@@ -215,6 +222,27 @@ export class AdaptadorWeb implements AdaptadorDoSite {
         await this.relogio.esperar(PASSO_ESPERA_MS);
       }
     });
+  }
+
+  // Fora do registrar: é uma ação que o Vitin pede de vez em quando; se falhar, o aviso diz por quê, e a
+  // luz do semáforo não fica vermelha por causa dela.
+  async lerConversa(): Promise<readonly MensagemDaConversa[]> {
+    const r = (await this.pagina.executar(
+      scriptColherConversa({ pergunta: this.site.pergunta, resposta: this.site.resposta, somenteContar: false, limiteMs: LIMITE_DA_COLHEITA_MS }),
+    )) as { resumo?: ResumoDaColheita; mensagens?: unknown } | null;
+    if (r === null || typeof r !== 'object' || r.resumo === undefined || !Array.isArray(r.mensagens)) {
+      throw new ErroElemento('conversa', this.ia, 'o script de ler a conversa devolveu algo inesperado');
+    }
+    this.colheita = r.resumo;
+    const ehMensagem = (m: unknown): m is MensagemDaConversa => {
+      const o = m as Partial<MensagemDaConversa> | null;
+      return o !== null && typeof o === 'object' && (o.autor === 'usuario' || o.autor === 'ia') && typeof o.texto === 'string';
+    };
+    return r.mensagens.filter(ehMensagem).map((m) => ({ autor: m.autor, texto: m.texto }));
+  }
+
+  ultimaColheita(): ResumoDaColheita | null {
+    return this.colheita;
   }
 
   // O teste do anexo também fica fora do registrar: é medição, não operação do núcleo.

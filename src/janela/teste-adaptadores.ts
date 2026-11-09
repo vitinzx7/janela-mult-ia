@@ -1,4 +1,4 @@
-import type { Adaptador, ArquivoDeTexto, IaId, Relogio, Saude } from '../nucleo/tipos';
+import type { Adaptador, ArquivoDeTexto, IaId, MensagemDaConversa, Relogio, Saude } from '../nucleo/tipos';
 import { vigiarAteTerminar, type FimDaResposta } from '../nucleo/vigia';
 import { comTempoLimite } from './tempo';
 
@@ -91,6 +91,10 @@ class Espiao implements Adaptador {
 
   anexar(arquivo: ArquivoDeTexto): Promise<void> {
     return this.alvo.anexar(arquivo);
+  }
+
+  lerConversa(): Promise<readonly MensagemDaConversa[]> {
+    return this.alvo.lerConversa();
   }
 
   async lerUltimaResposta(): Promise<string | null> {

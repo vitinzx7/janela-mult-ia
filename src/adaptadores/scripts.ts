@@ -321,3 +321,167 @@ export function scriptInputsDeArquivo(): string {
       .map((i) => descrever(i) + ' accept=' + JSON.stringify((i.getAttribute('accept') || '').slice(0, 120)) + (i.multiple ? ' multiple' : ''));
   })()`;
 }
+
+// ---------- a conversa inteira ----------
+// O Claude só desenha as mensagens perto da tela (lista virtualizada: cada linha tem data-index) e o Gemini
+// só carrega as antigas quando a conversa rola pro topo. Por isso o script rola: sobe até parar de aparecer
+// mensagem e desce aos poucos, recolhendo o que aparece. No fim, volta pro fim da conversa.
+
+/** O que a colheita mediu: só estrutura e contagens, nunca o texto (é isso que vai pro log). */
+export interface ResumoDaColheita {
+  /** O elemento que rola (descrito como no raio-x) ou o motivo de não ter achado. */
+  readonly container: string;
+  /** Quantas vezes rolar pro topo trouxe mensagens antigas. */
+  readonly carregamentos: number;
+  /** Quantos passos de rolagem a colheita deu. */
+  readonly passos: number;
+  readonly ms: number;
+  /** A colheita parou pelo tempo: pode faltar parte. */
+  readonly esgotou: boolean;
+  /** Quantas mensagens estavam na página antes de rolar e quantas foram recolhidas. */
+  readonly antes: { readonly perguntas: number; readonly respostas: number };
+  readonly colhidas: { readonly perguntas: number; readonly respostas: number };
+  /** Lista virtualizada: o menor e o maior data-index vistos e quantos faltaram no meio. */
+  readonly indices: { readonly min: number; readonly max: number; readonly buracos: number } | null;
+  readonly caracteres: number;
+  /** Mensagens recolhidas sem texto (ex.: só uma imagem). */
+  readonly vazias: number;
+}
+
+/**
+ * Lê a conversa inteira da página. Devolve o resumo da colheita e, se `somenteContar` for false, as mensagens
+ * em ordem ({ autor, texto }). A ordem vem do data-index quando todas as mensagens têm um; senão, da ordem
+ * em que apareceram rolando de cima pra baixo.
+ */
+export function scriptColherConversa(p: {
+  readonly pergunta: readonly LeituraDeMensagem[];
+  readonly resposta: readonly LeituraDeMensagem[];
+  readonly somenteContar: boolean;
+  readonly limiteMs: number;
+}): string {
+  return `(async () => { /*colher*/
+    ${DESCREVER_ELEMENTO}
+    const inicio = Date.now();
+    const passou = () => Date.now() - inicio;
+    const limite = ${j(p.limiteMs)};
+    const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+    const escolher = (ls) => ls.find((l) => document.querySelector(l.mensagem) !== null) ?? ls[0];
+    const lp = escolher(${j(p.pergunta)});
+    const lr = escolher(${j(p.resposta)});
+    // Mensagem dentro de mensagem do mesmo seletor conta uma vez (a de fora).
+    const externos = (raiz, sel) => {
+      const els = [...raiz.querySelectorAll(sel)];
+      return els.filter((e) => !els.some((o) => o !== e && o.contains(e)));
+    };
+    const ler = (el) => (el.innerText || el.textContent || '').trim();
+    const texto = (el, l) => {
+      if (l.conteudo === undefined) return ler(el);
+      const blocos = [...el.querySelectorAll(l.conteudo)];
+      return blocos
+        .filter((b) => !blocos.some((o) => o !== b && o.contains(b)))
+        .map(ler)
+        .filter((t) => t !== '')
+        .join(l.juntar ?? '\\n\\n');
+    };
+    const naTela = () =>
+      [
+        ...externos(document, lp.mensagem).map((el) => ({ el, autor: 'usuario', l: lp })),
+        ...externos(document, lr.mensagem).map((el) => ({ el, autor: 'ia', l: lr })),
+      ].sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    const contar = (ms) => ({ perguntas: ms.filter((m) => m.autor === 'usuario').length, respostas: ms.filter((m) => m.autor === 'ia').length });
+    const rolavel = (el) => /(auto|scroll|overlay)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 4;
+
+    const antes = naTela();
+    let c = null;
+    const ultima = antes.length > 0 ? antes[antes.length - 1].el : null;
+    for (let a = ultima ? ultima.parentElement : null; a && c === null; a = a.parentElement) if (rolavel(a)) c = a;
+    if (c === null && document.scrollingElement && document.scrollingElement.scrollHeight > document.scrollingElement.clientHeight + 4) c = document.scrollingElement;
+
+    // 1. Sobe até parar de aparecer coisa nova (o Gemini carrega as mensagens antigas assim).
+    let carregamentos = 0;
+    if (c !== null) {
+      let parado = 0;
+      let qtd = antes.length;
+      let altura = c.scrollHeight;
+      while (parado < 3 && passou() < limite / 2) {
+        c.scrollTop = 0;
+        await dorme(700);
+        const agora = naTela().length;
+        if (agora > qtd || c.scrollHeight > altura + 4) {
+          carregamentos++;
+          parado = 0;
+        } else parado++;
+        qtd = agora;
+        altura = c.scrollHeight;
+      }
+    }
+
+    // 2. Desce aos poucos recolhendo o que aparece (a lista virtualizada só desenha o pedaço perto da tela).
+    const vistas = new Map();
+    const semIndice = new WeakMap();
+    let novas = 0;
+    let ordem = 0;
+    const chave = (m) => {
+      const linha = m.el.closest('[data-index]');
+      if (linha !== null) {
+        const n = externos(linha, m.l.mensagem).indexOf(m.el);
+        return { k: m.autor + ':i' + linha.getAttribute('data-index') + ':' + n, indice: Number(linha.getAttribute('data-index')) };
+      }
+      let k = semIndice.get(m.el);
+      if (k === undefined) {
+        k = m.autor + ':e' + novas++;
+        semIndice.set(m.el, k);
+      }
+      return { k, indice: null };
+    };
+    const colher = () => {
+      for (const m of naTela()) {
+        const { k, indice } = chave(m);
+        const t = texto(m.el, m.l);
+        const ja = vistas.get(k);
+        if (ja === undefined) vistas.set(k, { autor: m.autor, texto: t, indice, ordem: ordem++ });
+        else if (t.length > ja.texto.length) ja.texto = t;
+      }
+    };
+    let passos = 0;
+    if (c === null) {
+      colher();
+      passos = 1;
+    } else {
+      let pos = 0;
+      for (;;) {
+        c.scrollTop = pos;
+        await dorme(250);
+        colher();
+        passos++;
+        if (c.scrollTop + c.clientHeight >= c.scrollHeight - 4 || passou() > limite) break;
+        pos = c.scrollTop + Math.max(80, Math.floor(c.clientHeight * 0.6));
+      }
+      c.scrollTop = c.scrollHeight;
+    }
+
+    const lista = [...vistas.values()];
+    const comIndice = lista.length > 0 && lista.every((v) => v.indice !== null);
+    lista.sort((a, b) => (comIndice ? a.indice - b.indice || a.ordem - b.ordem : a.ordem - b.ordem));
+    let indices = null;
+    if (comIndice) {
+      const usados = new Set(lista.map((v) => v.indice));
+      const min = Math.min(...usados);
+      const max = Math.max(...usados);
+      indices = { min, max, buracos: max - min + 1 - usados.size };
+    }
+    const resumo = {
+      container: c === null ? 'nenhum (sem rolagem)' : descrever(c),
+      carregamentos,
+      passos,
+      ms: passou(),
+      esgotou: passou() > limite,
+      antes: contar(antes),
+      colhidas: contar(lista),
+      indices,
+      caracteres: lista.reduce((s, v) => s + v.texto.length, 0),
+      vazias: lista.filter((v) => v.texto === '').length,
+    };
+    return ${j(p.somenteContar)} ? { resumo } : { resumo, mensagens: lista.map((v) => ({ autor: v.autor, texto: v.texto })) };
+  })()`;
+}

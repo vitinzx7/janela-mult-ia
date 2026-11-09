@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fixture chatgpt conversa longa</title>
+<!-- Conversa inteira na página, numa área que rola, com os seletores que o raio-x de 09/11 viu. Não é o site. -->
+<style>body { margin: 0; } #rolagem { height: 400px; overflow-y: auto; } .turno { padding: 6px; }</style>
+<div id="rolagem"></div>
+<script>
+  const rolagem = document.getElementById('rolagem');
+  for (let k = 1; k <= 20; k++) {
+    const t = document.createElement('div');
+    t.className = 'turno';
+    t.innerHTML = '<div data-content-search-unit-key><div data-user-message-bubble></div></div>'
+      + '<div data-chatgpt-selection-message-id="m' + k + '"><div data-markdown-text-style></div></div>';
+    t.querySelector('[data-user-message-bubble]').textContent = 'pergunta ' + k;
+    t.querySelector('[data-markdown-text-style]').textContent = 'resposta ' + k;
+    rolagem.append(t);
+  }
+  rolagem.scrollTop = rolagem.scrollHeight;
+</script>
