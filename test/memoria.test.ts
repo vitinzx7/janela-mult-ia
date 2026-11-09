@@ -92,3 +92,11 @@ test('texto da memória: cabeçalho de dado, cada troca com quem falou; pergunta
   assert.match(t, /## Usuário, pra ChatGPT 1\n\(a janela não conseguiu ler esta mensagem\)\n\n## ChatGPT 1\nLima\./);
   assert.ok(t.indexOf('Claude 1') < t.indexOf('ChatGPT 1'), 'em ordem');
 });
+
+test('memória: conta as trocas guardadas sem a mensagem do Vitin (pro log, que só leva contagens)', () => {
+  const m = new Memoria();
+  m.registrar(C, null, 'A.');
+  m.registrar(G, 'b?', 'B.');
+  assert.equal(m.tamanho, 2);
+  assert.equal(m.semPergunta, 1);
+});

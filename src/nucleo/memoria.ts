@@ -59,6 +59,11 @@ export class Memoria {
     return this.trocas.length;
   }
 
+  /** Quantas foram guardadas sem a mensagem do Vitin (o adaptador não conseguiu ler). */
+  get semPergunta(): number {
+    return this.trocas.filter((t) => t.pergunta === null).length;
+  }
+
   private conjunto(mapa: Map<ChatId, Set<number>>, chat: ChatId): Set<number> {
     let c = mapa.get(chat);
     if (c === undefined) {

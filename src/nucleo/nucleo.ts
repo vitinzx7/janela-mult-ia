@@ -172,6 +172,11 @@ export class Nucleo {
     return this.memoria.tamanho;
   }
 
+  /** Quantas dessas foram guardadas sem a mensagem do Vitin (o adaptador não conseguiu ler). */
+  trocasSemPergunta(): number {
+    return this.memoria.semPergunta;
+  }
+
   /**
    * Olha cada chat em memória única e guarda a troca que terminou (a mensagem do Vitin e a resposta).
    * A janela chama de tempos em tempos, como a varredura dos mestres. Se guardou alguma, anexa o que
