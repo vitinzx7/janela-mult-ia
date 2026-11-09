@@ -90,8 +90,10 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
 - **Agente | memória à vista**: todo chat em grupo mostra a chave `agente | memória` na barra de título; um
   clique troca o modo do grupo inteiro.
 - Em `⚙ Config › Avançado › Testes`: "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta
-  1 mensagem por chat; "Testar anexo" não envia nada (ver "Teste do anexo" abaixo). O resultado de cada
-  chat aparece ali.
+  1 mensagem por chat; "Testar anexo" não envia nada (ver "Teste do anexo" abaixo); "Medir modelos" abre o
+  seletor de modelo de cada chat com um clique de verdade, lê as opções e fecha com Esc, sem enviar nada e sem
+  tocar em botão de assinatura (no log, `MODELOS <chat> {...}`: é a medição pra escolher o modelo pela
+  janela). O resultado de cada chat aparece ali.
 
 Como foi medido (Electron 45, mouse e teclado de verdade simulados com XTest no Xvfb):
 

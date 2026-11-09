@@ -164,6 +164,18 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere(/já tem/.test(repetido), `anexar com um nome que já está na página é erro, em vez de dar certo sem conferir (${repetido})`);
     confere((await mensagens()).length === 1, 'anexar e o teste do anexo não enviaram nada');
 
+    // Seletor de modelo (medição): só o Claude falso tem um, que abre no pointerdown (clique de verdade).
+    await ad.abrirConversaNova();
+    const modelos = await ad.medirSeletorDeModelo();
+    if (ia === 'claude') {
+      confere(modelos.clicado?.includes('"Opus 5"') === true, `a medição clicou no seletor de modelo (${JSON.stringify(modelos)})`);
+      confere(['Opus 5', 'Sonnet 5', 'Haiku 5'].every((m) => modelos.opcoes.some((o) => o.includes(`"${m}"`))), `leu as opções do menu (${JSON.stringify(modelos.opcoes)})`);
+      confere(modelos.fechou === true, 'o Esc fechou o menu');
+      confere(!modelos.candidatos.some((c) => c.includes('Upgrade')), 'botão de assinatura nem entra na lista');
+      confere((await espiar<string | undefined>('document.body.dataset.upgrade')) === undefined, 'nunca clica no botão de assinatura');
+    } else confere(modelos.clicado === null && modelos.opcoes.length === 0, `sem seletor na página, não clica em nada (${JSON.stringify(modelos)})`);
+    confere((await mensagens()).length === 1, 'medir os modelos não enviou nada');
+
     // Conversa longa: a leitura inteira rola a página (lista virtualizada no Claude, carregamento no topo no Gemini).
     await wc.loadURL(`https://${SITES_WEB[ia].host}/conversa-longa`);
     const conversa = await ad.lerConversa();

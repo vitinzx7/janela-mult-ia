@@ -25,6 +25,13 @@ export class PaginaElectron implements Pagina {
     this.wc.sendInputEvent({ type: 'keyUp', keyCode: tecla, modifiers });
   }
 
+  async clicar(x: number, y: number): Promise<void> {
+    const ponto = { x: Math.round(x), y: Math.round(y) };
+    this.wc.sendInputEvent({ type: 'mouseMove', ...ponto });
+    this.wc.sendInputEvent({ type: 'mouseDown', ...ponto, button: 'left', clickCount: 1 });
+    this.wc.sendInputEvent({ type: 'mouseUp', ...ponto, button: 'left', clickCount: 1 });
+  }
+
   async navegar(url: string): Promise<void> {
     await this.wc.loadURL(url);
   }

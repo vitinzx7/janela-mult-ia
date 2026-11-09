@@ -5,6 +5,8 @@ import {
   scriptAcharCaixa,
   scriptAnexar,
   scriptBotoesPertoDaCaixa,
+  scriptCandidatosDeModelo,
+  scriptOpcoesDoMenu,
   scriptColherConversa,
   scriptContarElementos,
   scriptEstaGerando,
@@ -83,6 +85,19 @@ export interface AdaptadorDoSite extends Adaptador, MedidorDeAnexo {
   botoesPertoDaCaixa(): Promise<readonly string[] | null>;
   /** O resumo da última leitura da conversa inteira (só estrutura e contagens, pro log); null antes da primeira. */
   ultimaColheita(): ResumoDaColheita | null;
+  /** Medição: abre o seletor de modelo (clique de verdade), lê as opções e fecha com Esc. Nunca envia. */
+  medirSeletorDeModelo(): Promise<MedidaDoSeletorDeModelo>;
+}
+
+export interface MedidaDoSeletorDeModelo {
+  /** Os botões que parecem o seletor de modelo, descritos com o rótulo. */
+  readonly candidatos: readonly string[];
+  /** O que foi clicado (o primeiro que abre menu), ou null se nenhum abre. */
+  readonly clicado: string | null;
+  /** As opções que o menu mostrou. */
+  readonly opcoes: readonly string[];
+  /** O menu fechou com o Esc (null se nada foi aberto). */
+  readonly fechou: boolean | null;
 }
 
 export class AdaptadorWeb implements AdaptadorDoSite {
@@ -243,6 +258,27 @@ export class AdaptadorWeb implements AdaptadorDoSite {
 
   ultimaColheita(): ResumoDaColheita | null {
     return this.colheita;
+  }
+
+  async medirSeletorDeModelo(): Promise<MedidaDoSeletorDeModelo> {
+    const lista = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
+    const r = (await this.pagina.executar(scriptCandidatosDeModelo())) as {
+      candidatos?: unknown;
+      alvo?: unknown;
+      centro?: { x?: unknown; y?: unknown } | null;
+    } | null;
+    const candidatos = lista(r?.candidatos);
+    const centro = r?.centro;
+    if (typeof r?.alvo !== 'string' || typeof centro?.x !== 'number' || typeof centro.y !== 'number') {
+      return { candidatos, clicado: null, opcoes: [], fechou: null };
+    }
+    await this.pagina.clicar(centro.x, centro.y);
+    await this.relogio.esperar(800);
+    const opcoes = lista(await this.pagina.executar(scriptOpcoesDoMenu()));
+    await this.pagina.teclar('Escape');
+    await this.relogio.esperar(400);
+    const aindaAberto = lista(await this.pagina.executar(scriptOpcoesDoMenu())).length > 0;
+    return { candidatos, clicado: r.alvo, opcoes, fechou: !aindaAberto };
   }
 
   // O teste do anexo também fica fora do registrar: é medição, não operação do núcleo.

@@ -35,7 +35,7 @@
     lendoChatCompleto: boolean;
     podeLigarCom: { id: string; rotulo: string }[];
   }
-  interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null }
+  interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null; modelos: string | null }
   interface EstadoUi {
     aba: 'aprovacao' | 'config';
     ias: { ia: string; nome: string }[];
@@ -370,7 +370,11 @@
     const resultados = estado.testes.map((t) => {
       const ultimo = t.passos[t.passos.length - 1];
       const passou = ultimo !== undefined && ultimo.ok;
-      const partes = [ultimo === undefined ? '' : passou ? 'ok' : `${ultimo.passo} falhou`, t.anexo === null ? '' : `anexo: ${t.anexo}`].filter((p) => p !== '');
+      const partes = [
+        ultimo === undefined ? '' : passou ? 'ok' : `${ultimo.passo} falhou`,
+        t.anexo === null ? '' : `anexo: ${t.anexo}`,
+        t.modelos === null ? '' : `modelos: ${t.modelos}`,
+      ].filter((p) => p !== '');
       const r = el('div', `${t.rotulo}: ${partes.join(' · ')}`, ultimo === undefined || passou ? 'resultado ok' : 'resultado falhou');
       r.title = t.passos.map((p) => `${p.passo}: ${p.detalhe}`).join('\n');
       return r;
@@ -408,6 +412,7 @@
       el('h3', 'Testes'),
       teste('Testar adaptadores', 'testar-adaptadores', 'gasta 1 mensagem por chat'),
       teste('Testar anexo', 'testar-anexo', 'não envia nada'),
+      teste('Medir modelos', 'medir-modelos', 'abre e fecha o seletor de modelo de cada chat; não envia nada'),
       ...(estado.testando ? [el('p', 'Testando… o resultado sai aqui e no log.', 'vazio')] : resultados),
       el('h3', 'Arrumação'),
       el('p', 'A janela lembra os chats abertos, o lugar de cada um, as linhas e os grupos em memória única.', 'dica'),

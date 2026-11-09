@@ -485,3 +485,54 @@ export function scriptColherConversa(p: {
     return ${j(p.somenteContar)} ? { resumo } : { resumo, mensagens: lista.map((v) => ({ autor: v.autor, texto: v.texto })) };
   })()`;
 }
+
+// ---------- o seletor de modelo (medição) ----------
+// Pra escolher o modelo pela janela, primeiro a medição: qual botão abre o seletor de modelo em cada site e
+// que opções ele mostra. Só estrutura, o rótulo dos botões e o nome das opções (nunca com @). Nunca envia.
+
+/** Rótulo que parece de modelo (Opus, GPT, Flash, Pro, Medium...). */
+const PARECE_MODELO = String.raw`(opus|sonnet|haiku|claude|gpt|\bo\d|4o|thinking|pensamento|racioc|flash|\bpro\b|ultra|gemini|medium|high|low|auto|instant|fast|r[aá]pido|modelo|model)`;
+/** Rótulo de botão que leva pra assinatura: nunca clicar. */
+const PARECE_ASSINATURA = String.raw`(upgrade|assin|plano|\bplan|pricing|compr|buy|try|gr[aá]tis|free trial|get )`;
+
+const ROTULO_CURTO = `const rotuloCurto = (el) => (el.getAttribute('aria-label') || el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60);`;
+
+/**
+ * Os botões que parecem o seletor de modelo (descritos, com o rótulo) e o centro do primeiro que abre um
+ * menu (aria-haspopup), pra um clique de verdade. Botão de assinatura nunca entra.
+ */
+export function scriptCandidatosDeModelo(): string {
+  return `(() => { /*modelos*/
+    ${VISIVEL}
+    ${DESCREVER_ELEMENTO}
+    ${ROTULO_CURTO}
+    const modelo = new RegExp(${j(PARECE_MODELO)}, 'i');
+    const assinatura = new RegExp(${j(PARECE_ASSINATURA)}, 'i');
+    const candidatos = [...document.querySelectorAll('button, [role="button"]')]
+      .filter(visivel)
+      .map((el) => ({ el, t: rotuloCurto(el), menu: /^(menu|listbox|true|dialog)$/.test(el.getAttribute('aria-haspopup') || '') }))
+      .filter((c) => c.t !== '' && !c.t.includes('@') && modelo.test(c.t) && !assinatura.test(c.t));
+    const descrito = (c) => descrever(c.el) + ' "' + c.t + '"' + (c.menu ? ' [abre menu]' : '');
+    const alvo = candidatos.find((c) => c.menu) ?? null;
+    let centro = null;
+    if (alvo !== null) {
+      const r = alvo.el.getBoundingClientRect();
+      centro = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return { candidatos: candidatos.slice(0, 8).map(descrito), alvo: alvo === null ? null : descrito(alvo), centro };
+  })()`;
+}
+
+/** As opções do menu que estiver aberto (descritas, com o rótulo), até 30. */
+export function scriptOpcoesDoMenu(): string {
+  return `(() => { /*opcoes*/
+    ${VISIVEL}
+    ${DESCREVER_ELEMENTO}
+    ${ROTULO_CURTO}
+    return [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]')]
+      .filter(visivel)
+      .slice(0, 30)
+      .map((el) => descrever(el) + ' "' + rotuloCurto(el) + '"')
+      .filter((s) => !s.includes('@'));
+  })()`;
+}

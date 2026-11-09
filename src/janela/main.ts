@@ -89,6 +89,8 @@ interface ChatVivo {
   teste: ResultadoDoPasso[];
   /** O jeito que o último teste do anexo achou (null = ainda não testado). */
   anexo: string | null;
+  /** O que a medição do seletor de modelo achou (null = ainda não medido). */
+  modelos: string | null;
 }
 
 /** Na ordem em que foram abertos (é a ordem das fichas na barra). */
@@ -258,6 +260,7 @@ function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
     doSite: null,
     teste: [],
     anexo: null,
+    modelos: null,
   };
   vivos.set(c.id, v);
 
@@ -519,6 +522,39 @@ function copiarMemoria(chat: ChatId): void {
   }
   clipboard.writeText(m.texto);
   avisar(`Memória do grupo copiada (${plural(m.trocas, 'troca')}). Cole com Ctrl+V.`);
+}
+
+// ---------- medição do seletor de modelo ----------
+
+/**
+ * Em cada chat: acha o botão do seletor de modelo, clica (clique de verdade), lê as opções e fecha com Esc.
+ * Não envia nada. No log, MODELOS <chat> {...}: é com isso que a escolha de modelo vai ser construída.
+ */
+async function medirModelos(): Promise<void> {
+  if (testando) return;
+  testando = true;
+  enviarEstado();
+  log(`MODELOS: medição começou (não envia nada; ${vivos.size} chats abertos)`);
+  const resumo: string[] = [];
+  try {
+    for (const v of [...vivos.values()]) {
+      if (!vivos.has(v.id) || v.doSite === null) continue;
+      try {
+        const m = await comTempoLimite(v.doSite.medirSeletorDeModelo(), relogioReal, 15_000, `medirSeletorDeModelo(${v.id})`);
+        log(`MODELOS ${v.id} ${JSON.stringify(m)}`);
+        const n = m.opcoes.length;
+        v.modelos = m.clicado === null ? 'seletor não achado' : `${n} ${n === 1 ? 'opção' : 'opções'}${m.fechou === false ? ', menu não fechou' : ''}`;
+      } catch (e) {
+        log(`MODELOS ${v.id} falhou: ${mensagemDe(e)}`);
+        v.modelos = 'falhou';
+      }
+      resumo.push(`${v.rotulo}: ${v.modelos}`);
+    }
+  } finally {
+    testando = false;
+    log('MODELOS: medição terminou');
+    avisar(`Medição dos modelos: ${resumo.length === 0 ? 'nenhum chat' : resumo.join(', ')}`);
+  }
 }
 
 /** Uma linha de JSON com a estrutura da página (nunca o texto), pra consertar seletor sem chutar. */
@@ -824,8 +860,8 @@ function estadoDoPainel(): EstadoDoPainel {
     testando,
     podeTestar: vivos.size > 0,
     testes: [...vivos.values()]
-      .filter((v) => v.teste.length > 0 || v.anexo !== null)
-      .map((v) => ({ rotulo: v.rotulo, passos: v.teste, anexo: v.anexo })),
+      .filter((v) => v.teste.length > 0 || v.anexo !== null || v.modelos !== null)
+      .map((v) => ({ rotulo: v.rotulo, passos: v.teste, anexo: v.anexo, modelos: v.modelos })),
   };
 }
 
@@ -1080,6 +1116,9 @@ function executarDoPainel(c: ComandoDoPainel): void {
       return;
     case 'testar-anexo':
       void testarAnexos();
+      return;
+    case 'medir-modelos':
+      void medirModelos();
       return;
     case 'esquecer-arrumacao':
       esquecerArrumacao();
