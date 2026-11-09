@@ -122,6 +122,8 @@ export interface EstadoDoPainel {
     readonly modo: ModoDoGrupo;
     /** Um chat do grupo: é por ele que o painel pede pra mudar o modo do grupo. */
     readonly chat: ChatId;
+    /** Na memória única: quantas trocas estão guardadas e o texto, pra conferir. null no modo agente. */
+    readonly memoria: { readonly trocas: number; readonly texto: string } | null;
   }[];
   readonly aviso: string | null;
   /** Um teste está rodando (os botões de teste ficam desligados). */
@@ -139,6 +141,8 @@ export type ComandoDoPainel =
   | { readonly tipo: 'retomar-linha'; readonly a: ChatId; readonly b: ChatId }
   | { readonly tipo: 'desligar'; readonly a: ChatId; readonly b: ChatId }
   | { readonly tipo: 'modo-do-grupo'; readonly chat: ChatId; readonly modo: ModoDoGrupo }
+  /** Apaga a memória do grupo do chat (pra começar outro contexto). */
+  | { readonly tipo: 'limpar-memoria'; readonly chat: ChatId }
   | { readonly tipo: 'testar-adaptadores' }
   | { readonly tipo: 'testar-anexo' }
   | { readonly tipo: 'fechar-painel' };
@@ -229,6 +233,8 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
       const { chat, modo } = o;
       return ehChatId(chat) && (modo === 'agente' || modo === 'memoria-unica') ? { tipo: 'modo-do-grupo', chat, modo } : null;
     }
+    case 'limpar-memoria':
+      return ehChatId(o['chat']) ? { tipo: 'limpar-memoria', chat: o['chat'] } : null;
     default:
       return null;
   }

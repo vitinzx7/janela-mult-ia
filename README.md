@@ -221,12 +221,18 @@ Os chats de um grupo "viram um só": o que você conversa com um chega nos outro
   pausada não repassa.
 - **Histórico inteiro**: `⋯ › histórico` num chat do grupo anexa a conversa inteira (inclusive as trocas
   dele), sem enviar. É pra quando você abre conversa nova nele ou a IA se perde. Depois volta a ir só o que falta.
-- Fica só na memória do programa: fechar a janela apaga tudo; fechar um chat apaga as trocas dele.
+- **Ver e limpar**: no grupo em memória única, `⚙ Config › Grupos e linhas` tem "Memória (N trocas
+  guardadas)". Aberta, mostra o texto guardado (pra conferir sem abrir o arquivo no site: o Gemini não abre
+  o .txt anexado) e "limpar memória", que pede confirmação e faz o próximo anexo começar do zero.
+- A memória mora nos chats do grupo que estão abertos: chat novo ligado ao grupo recebe tudo o que eles
+  guardaram, e fechar um chat apaga só as trocas dele. Pra outro contexto: "limpar memória", ou um grupo
+  novo só com chats novos (cada grupo tem a sua memória).
+- Fica só na memória do programa: fechar a janela apaga tudo.
 
 Limites conhecidos:
 
-- Conversa de antes de ligar o modo não entra (a janela não lê a conversa inteira: o Claude parece deixar
-  na página só o pedaço visível).
+- O que um chat conversou antes de entrar no grupo (ou antes de ligar o modo) não entra: ligue primeiro,
+  converse depois. A janela não lê a conversa inteira (o Claude parece deixar na página só o pedaço visível).
 - Se você tirar o anexo antes de enviar, a janela conta como enviado e não manda de novo.
 - Se você abrir conversa nova num chat do grupo, a janela não percebe sozinha: use `⋯ › histórico`.
 - Imagem não vai: a memória leva só o texto das trocas (arquivos automáticos estão fora da v1).

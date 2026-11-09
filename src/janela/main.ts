@@ -49,6 +49,8 @@ const LARGURA_PAINEL = 400;
 /** De quanto em quanto tempo a janela lê a última resposta de cada mestre, procurando blocos. */
 const INTERVALO_VARREDURA_MS = 2000;
 const TEMPO_DO_AVISO_MS = 15_000;
+/** O texto da memória vai pro painel a cada mudança: acima disso, só o fim (o anexo leva tudo). */
+const LIMITE_DO_TEXTO_DA_MEMORIA = 50_000;
 const SMOKE = process.env['JANELA_SMOKE'] === '1';
 const BLANK = process.env['JANELA_URLS'] === 'blank';
 const USER_DATA = process.env['JANELA_USER_DATA'];
@@ -495,6 +497,12 @@ function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
   };
 }
 
+function memoriaNoPainel(chat: ChatId): { trocas: number; texto: string } | null {
+  const m = nucleo.memoriaDoGrupo(chat);
+  if (m === null || m.texto.length <= LIMITE_DO_TEXTO_DA_MEMORIA) return m;
+  return { trocas: m.trocas, texto: `(… o começo foi cortado aqui; o histórico inteiro leva tudo)\n${m.texto.slice(-LIMITE_DO_TEXTO_DA_MEMORIA)}` };
+}
+
 function estadoDoPainel(): EstadoDoPainel {
   const foto = nucleo.foto();
   const nome = (id: string | null): string | null => (id === null ? null : nucleo.nome(id));
@@ -514,6 +522,7 @@ function estadoDoPainel(): EstadoDoPainel {
       mestre: nome(g.mestre),
       modo: g.modo,
       chat: g.chats[0] ?? '',
+      memoria: memoriaNoPainel(g.chats[0] ?? ''),
     })),
     aviso,
     testando,
@@ -668,6 +677,12 @@ function executarDoPainel(c: ComandoDoPainel): void {
     case 'modo-do-grupo':
       void nucleo.mudarModoDoGrupo(c.chat, c.modo).then(avisarSeErro);
       return;
+    case 'limpar-memoria': {
+      const r = nucleo.limparMemoriaDoGrupo(c.chat);
+      if (!r.ok) avisar(r.erro);
+      else avisar(`Memória do grupo limpa: ${r.valor} troca${r.valor === 1 ? '' : 's'} apagada${r.valor === 1 ? '' : 's'}. O próximo anexo começa do zero.`);
+      return;
+    }
     case 'testar-adaptadores':
       void testarAdaptadores();
       return;
