@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM"],
+    "moduleDetection": "legacy",
     "types": []
   },
   "include": ["src/interface/**/*.ts"],
