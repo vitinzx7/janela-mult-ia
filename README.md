@@ -192,6 +192,29 @@ Regras (as com * foram decididas na construção e estão no CLAUDE.md pra confi
 - Ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu.*
 - Chat que fica sem linha perde o crachá.*
 
+## Memória única (falta testar logado)
+
+Os chats de um grupo "viram um só": o que você conversa com um chega nos outros, anexado, sem enviar.
+
+- **Ligar**: ligue os chats com linhas, como no delegar. No painel, cada grupo tem o botão `Memória única`
+  (e `Modo agente` pra voltar). O grupo perde o crachá, e cada chat dele mostra `memória` na barra de título.
+- **Guardar**: converse direto no site, como sempre. Quando a resposta termina (2 a 4 s depois de parar de
+  gerar), a janela guarda a troca: a sua mensagem e a resposta.
+- **Levar**: clique em outro chat do grupo. O que ele ainda não viu vai anexado na caixa como
+  `memoria-xxxxxxxx.txt`, **sem enviar**, e a barra avisa quantas trocas e quantos tokens. Você escreve e
+  envia; o anexo vai junto. Se você já estava nesse chat quando a troca terminou, o anexo chega sozinho.
+- Só vai o que falta: o que um chat já levou não vai de novo, e a troca dele mesmo não volta pra ele.
+  Linha pausada não repassa.
+- Fica só na memória do programa: fechar a janela apaga tudo; fechar um chat apaga as trocas dele.
+
+Limites conhecidos:
+
+- Conversa de antes de ligar o modo não entra (a janela não lê a conversa inteira: o Claude parece deixar
+  na página só o pedaço visível).
+- Se você tirar o anexo antes de enviar, a janela conta como enviado e não manda de novo.
+- Se você abrir conversa nova num chat do grupo, a janela não percebe. Pra recomeçar, feche e abra o chat.
+- A leitura da sua mensagem ainda não foi medida logada (o passo `ler-pergunta` não rodou).
+
 ## Mapa do código (src/nucleo)
 
 O núcleo não importa Electron nem mexe em HTML; `test/arquitetura.test.ts` falha se isso mudar, e o
@@ -203,7 +226,8 @@ O núcleo não importa Electron nem mexe em HTML; `test/arquitetura.test.ts` fal
 - `marcas.ts`: gera as marcas e acha os blocos e a marca de fim no texto das IAs.
 - `vigia.ts`: decide quando a IA de destino terminou (marca, plano B ou tempo máximo).
 - `textos.ts`: tudo que a janela escreve pras IAs, num lugar só.
-- `nucleo.ts`: o orquestrador que junta tudo (delegar, comparar, aprovar, recusar).
+- `nucleo.ts`: o orquestrador que junta tudo (delegar, comparar, aprovar, recusar, memória única).
+- `memoria.ts`: as trocas da memória única, o que cada chat já tem e quando uma troca terminou.
 - `custo.ts`: estimativa de tokens (~4 caracteres por token) mostrada em cada envio.
 
 Os falsos dos testes ficam em `test/falsos/`: um relógio virtual (os testes não esperam tempo de

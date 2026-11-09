@@ -24,6 +24,7 @@ Cada grupo escolhe o seu modo.
 - Rejeitado: copiar cada troca automaticamente pros outros chats (gasta assinatura) e, neste modo, a caixa única da janela.
 - A lógica fica no núcleo (decidido em 09/11). Cada troca (minha mensagem + a resposta) é guardada quando a resposta termina, porque o Claude parece deixar na página só o pedaço visível da conversa.
 - Medido em 09/11: anexar pelo programa funciona nos 3 sites (o jeito "colar", sem enviar). Falta medir a leitura das minhas mensagens (passo `ler-pergunta` do "Testar adaptadores").
+- Feito na construção, falta eu confirmar: memória única não tem mestre (ligar o modo tira o crachá do grupo); chat sozinho que entra num grupo fica no modo do grupo, e dois grupos que se ligam ficam no modo de onde a linha saiu; linha pausada para de passar a memória; o comparar não manda pra chat em memória única; troca que termina enquanto eu já estou em outro chat do grupo vai anexada nele sem eu clicar de novo; se eu tirar o anexo antes de enviar, a janela conta como enviado; a memória fica só na RAM (fechar a janela apaga) e o arquivo é .txt (o formato medido).
 
 ## Arquitetura
 - **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação, marcas e a memória única (o histórico de cada grupo). Nunca toca em HTML.

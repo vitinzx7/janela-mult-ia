@@ -159,6 +159,14 @@ export class Nucleo {
     return this.aplicar(this.estado.mudarModoDoGrupo(id, modo));
   }
 
+  /**
+   * O que está na tela agora não é troca do Vitin (ex.: o teste dos adaptadores mandou uma mensagem):
+   * a próxima olhada da memória única vira o ponto de partida de cada chat.
+   */
+  ignorarTelaAtual(): void {
+    for (const id of this.observados) this.observador.esquecer(id);
+  }
+
   /** Quantas trocas a memória única guarda agora (de todos os chats). */
   trocasGuardadas(): number {
     return this.memoria.tamanho;

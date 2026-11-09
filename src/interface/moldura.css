@@ -24,6 +24,7 @@ button.destaque:hover { background: #ffa25a; }
 button:disabled { opacity: .55; cursor: default; }
 #cracha { color: #e8c547; }
 #mestre { color: #e8c547; font-size: 12px; font-weight: 600; }
+#memoria { color: #7fc8f8; font-size: 12px; font-weight: 600; }
 /* Durante uma ligação: quem pode receber a linha fica com a borda tracejada na cor das linhas. */
 body.recebendo { border: 2px dashed #f08a3c; }
 body.origem { border: 2px solid #f08a3c; }

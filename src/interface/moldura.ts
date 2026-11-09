@@ -9,6 +9,7 @@
     frente: boolean;
     mestre: boolean;
     ligado: boolean;
+    memoria: boolean;
     ligacao: 'nenhum' | 'origem' | 'pode-receber' | 'ja-ligado';
     luz: { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] };
     alturaTitulo: number;
@@ -121,6 +122,7 @@
     const papel = e.ligacao === 'origem' ? ' origem' : e.ligacao === 'pode-receber' ? ' recebendo' : '';
     document.body.className = `${e.ia}${e.frente ? ' frente' : ''}${papel}`;
     mostrarSe('mestre', e.mestre);
+    mostrarSe('memoria', e.memoria);
     mostrarSe('ligar', e.ligacao === 'nenhum');
     mostrarSe('cancelar', e.ligacao === 'origem');
     const aqui = mostrarSe('ligar-aqui', e.ligacao === 'pode-receber' || e.ligacao === 'ja-ligado') as HTMLButtonElement | null;
@@ -128,8 +130,8 @@
       aqui.disabled = e.ligacao === 'ja-ligado';
       aqui.textContent = e.ligacao === 'ja-ligado' ? 'já ligado' : 'ligar aqui';
     }
-    // Só quem tem linha pode ser mestre; quem já é não precisa do botão.
-    mostrarSe('cracha', e.ligado && !e.mestre && e.ligacao === 'nenhum');
+    // Só quem tem linha pode ser mestre; quem já é não precisa do botão; na memória única não tem crachá.
+    mostrarSe('cracha', e.ligado && !e.mestre && !e.memoria && e.ligacao === 'nenhum');
     const rotulo = document.getElementById('rotulo');
     const luz = document.getElementById('luz');
     const falta = document.getElementById('falta');
