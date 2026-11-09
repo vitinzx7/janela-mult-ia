@@ -62,6 +62,8 @@ export type ComandoDaMoldura =
   | { readonly tipo: 'gesto'; readonly lados: Lados; readonly dx: number; readonly dy: number }
   | { readonly tipo: 'gesto-fim' }
   | { readonly tipo: 'esconder' }
+  /** Maximiza (ocupa a mesa toda) ou restaura. */
+  | { readonly tipo: 'maximizar' }
   | { readonly tipo: 'fechar' }
   /** Começa uma linha saindo deste chat. */
   | { readonly tipo: 'ligar' }
@@ -90,6 +92,8 @@ export interface EstadoDaMoldura {
   readonly ligado: boolean;
   /** Está num grupo em memória única (lá não tem crachá). */
   readonly memoria: boolean;
+  /** Ocupa a mesa toda. */
+  readonly maximizado: boolean;
   readonly ligacao: PapelNaLigacao;
   readonly luz: Luz;
   /** A moldura desenha a barra e as bordas com estas medidas (as mesmas da mesa). */
@@ -147,6 +151,8 @@ export type ComandoDoPainel =
   | { readonly tipo: 'limpar-memoria'; readonly chat: ChatId }
   | { readonly tipo: 'testar-adaptadores' }
   | { readonly tipo: 'testar-anexo' }
+  /** Apaga a arrumação salva: a próxima abertura volta pra de partida. */
+  | { readonly tipo: 'esquecer-arrumacao' }
   | { readonly tipo: 'fechar-painel' };
 
 // ---------- validação: as páginas são "de fora" do ponto de vista de confiança ----------
@@ -196,6 +202,7 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
     case 'gesto-inicio':
     case 'gesto-fim':
     case 'esconder':
+    case 'maximizar':
     case 'fechar':
     case 'ligar':
     case 'ligar-aqui':
@@ -222,6 +229,7 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     case 'fechar-painel':
     case 'testar-adaptadores':
     case 'testar-anexo':
+    case 'esquecer-arrumacao':
       return { tipo: o['tipo'] };
     case 'aprovar':
     case 'recusar':

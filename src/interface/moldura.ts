@@ -10,6 +10,7 @@
     mestre: boolean;
     ligado: boolean;
     memoria: boolean;
+    maximizado: boolean;
     ligacao: 'nenhum' | 'origem' | 'pode-receber' | 'ja-ligado';
     luz: { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] };
     alturaTitulo: number;
@@ -73,10 +74,27 @@
     void api.comando({ tipo: 'gesto-fim' });
   }
 
+  // Dois toques na barra de título maximizam ou restauram, como numa janela do sistema. É contado aqui, e
+  // não pelo dblclick: com o ponteiro capturado pro arrasto, o dblclick vai pro body e não passa pela barra.
+  const DOIS_TOQUES_MS = 400;
+  let toque = { quando: -Infinity, x: 0, y: 0 };
+  function segundoToque(e: PointerEvent): boolean {
+    const perto = Math.abs(e.clientX - toque.x) < 6 && Math.abs(e.clientY - toque.y) < 6;
+    const segundo = e.timeStamp - toque.quando < DOIS_TOQUES_MS && perto;
+    toque = segundo ? { quando: -Infinity, x: 0, y: 0 } : { quando: e.timeStamp, x: e.clientX, y: e.clientY };
+    return segundo;
+  }
+
   document.body.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button'))) return;
     const lados = ladosEm(e.clientX, e.clientY);
     if (lados === null) return;
+    const naBarra = !lados.cima && !lados.baixo && !lados.esquerda && !lados.direita;
+    if (naBarra && segundoToque(e)) {
+      e.preventDefault();
+      void api.comando({ tipo: 'maximizar' });
+      return;
+    }
     e.preventDefault();
     document.body.setPointerCapture(e.pointerId);
     gesto = { lados, x0: e.screenX, y0: e.screenY };
@@ -129,6 +147,8 @@
     document.getElementById(id)?.addEventListener('click', () => void api.comando({ tipo }));
   };
   ao('esconder', 'esconder');
+  ao('maximizar', 'maximizar');
+
   ao('fechar', 'fechar');
   ao('ligar-aqui', 'ligar-aqui');
   ao('cancelar', 'cancelar-ligar');
@@ -152,6 +172,11 @@
     document.body.className = `${e.ia}${e.frente ? ' frente' : ''}${papel}${menuAberto ? ' menu' : ''}`;
     mostrarSe('mestre', e.mestre);
     mostrarSe('memoria', e.memoria);
+    const max = document.getElementById('maximizar');
+    if (max) {
+      max.textContent = e.maximizado ? '❐' : '▢';
+      max.title = e.maximizado ? 'Restaurar o tamanho (ou dois cliques na barra de título)' : 'Maximizar: ocupar a janela toda (ou dois cliques na barra de título)';
+    }
     mostrarSe('acoes', menuAberto);
     mostrarSe('mais', e.ligacao === 'nenhum')?.classList.toggle('ativo', menuAberto);
     mostrarSe('cancelar', e.ligacao === 'origem');

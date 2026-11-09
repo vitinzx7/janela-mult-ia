@@ -22,6 +22,8 @@ export const VAO = 12;
 export const CASCATA = 32;
 /** Largura máxima de um chat novo; o Vitin aumenta se quiser. */
 export const LARGURA_PADRAO_MAXIMA = 640;
+/** Quanto um chat maximizado precisa ser arrastado pra restaurar (menos que isso é tremida de clique). */
+export const ARRASTO_QUE_RESTAURA = 4;
 
 export interface ChatNaMesa {
   readonly id: ChatId;
@@ -30,6 +32,18 @@ export interface ChatNaMesa {
   /** O quadro inteiro (moldura + página) como aparece agora, em coordenadas da janela. */
   readonly quadro: Retangulo;
   readonly visivel: boolean;
+  /** Ocupa a mesa toda; restaurar volta pro lugar escolhido. */
+  readonly maximizado: boolean;
+}
+
+/** O que a janela guarda de cada chat pra reabrir igual na próxima vez. */
+export interface ChatArrumado {
+  readonly ia: IaId;
+  readonly numero: number;
+  /** O lugar escolhido pelo Vitin (não o encaixado na janela de agora nem o maximizado). */
+  readonly quadro: Retangulo;
+  readonly visivel: boolean;
+  readonly maximizado: boolean;
 }
 
 /** Que lados um gesto puxa. Nenhum lado = arrastar o quadro inteiro (pela barra de título). */
@@ -96,10 +110,52 @@ export class Mesa {
   adicionar(ia: IaId): ChatNaMesa {
     let numero = 1;
     while (this.lista.some((c) => c.ia === ia && c.numero === numero)) numero++;
-    const chat: ChatNaMesa = { id: `${ia}-${numero}`, ia, numero, quadro: this.lugarNovo(), visivel: true };
+    const chat: ChatNaMesa = { id: `${ia}-${numero}`, ia, numero, quadro: this.lugarNovo(), visivel: true, maximizado: false };
     this.lista.push(chat);
     this.escolhidos.set(chat.id, chat.quadro);
     return chat;
+  }
+
+  /**
+   * Reabre um chat como estava na última vez: mesmo número (se estiver livre) e mesmo lugar, encaixado na
+   * janela de agora. Número ocupado ou inválido: vale o próximo livre, como no adicionar.
+   */
+  restaurar(salvo: ChatArrumado): ChatNaMesa {
+    let numero = Number.isInteger(salvo.numero) && salvo.numero >= 1 ? salvo.numero : 1;
+    while (this.lista.some((c) => c.ia === salvo.ia && c.numero === numero)) numero++;
+    const escolhido = this.encaixar(salvo.quadro);
+    const chat: ChatNaMesa = {
+      id: `${salvo.ia}-${numero}`,
+      ia: salvo.ia,
+      numero,
+      quadro: salvo.maximizado ? this.inteira() : escolhido,
+      visivel: salvo.visivel,
+      maximizado: salvo.maximizado,
+    };
+    this.lista.push(chat);
+    this.escolhidos.set(chat.id, escolhido);
+    return chat;
+  }
+
+  /** O que guardar pra reabrir igual: cada chat na ordem de empilhamento (o último na frente). */
+  arrumacao(): ChatArrumado[] {
+    return this.lista.map((c) => ({
+      ia: c.ia,
+      numero: c.numero,
+      quadro: this.escolhidos.get(c.id) ?? c.quadro,
+      visivel: c.visivel,
+      maximizado: c.maximizado,
+    }));
+  }
+
+  /** Maximiza (ocupa a mesa toda) ou restaura (volta pro lugar escolhido). Devolve false se o chat não existe. */
+  maximizar(id: ChatId): boolean {
+    const chat = this.pegar(id);
+    if (chat === undefined) return false;
+    const quadro = chat.maximizado ? this.encaixar(this.escolhidos.get(id) ?? chat.quadro) : this.inteira();
+    this.trocar(id, (c) => ({ ...c, maximizado: !c.maximizado, quadro }));
+    this.trazerPraFrente(id);
+    return true;
   }
 
   remover(id: ChatId): boolean {
@@ -142,6 +198,15 @@ export class Mesa {
    * movimento), então o quadro não "escorrega" quando bate na beira da mesa e volta.
    */
   gesto(id: ChatId, lados: Lados, dx: number, dy: number): Retangulo | null {
+    const chat = this.pegar(id);
+    if (chat?.maximizado && this.gestos.has(id)) {
+      // Arrastar um chat maximizado restaura ele, como numa janela do sistema, e o gesto segue do lugar
+      // escolhido. Tremida de clique (duplo clique pra restaurar) não conta.
+      if (Math.abs(dx) < ARRASTO_QUE_RESTAURA && Math.abs(dy) < ARRASTO_QUE_RESTAURA) return chat.quadro;
+      const restaurado = this.encaixar(this.escolhidos.get(id) ?? chat.quadro);
+      this.trocar(id, (c) => ({ ...c, maximizado: false, quadro: restaurado }));
+      this.gestos.set(id, restaurado);
+    }
     const o = this.gestos.get(id);
     if (o === undefined) return null;
     const a = this.area;
@@ -171,7 +236,12 @@ export class Mesa {
   /** A janela mudou de tamanho: cada chat aparece no lugar escolhido, empurrado pra dentro se não couber. */
   mudarArea(area: Retangulo): void {
     this.area = area;
-    this.lista = this.lista.map((c) => ({ ...c, quadro: this.encaixar(this.escolhidos.get(c.id) ?? c.quadro) }));
+    this.lista = this.lista.map((c) => ({ ...c, quadro: c.maximizado ? this.inteira() : this.encaixar(this.escolhidos.get(c.id) ?? c.quadro) }));
+  }
+
+  /** A mesa toda: é o quadro de um chat maximizado. */
+  private inteira(): Retangulo {
+    return { ...this.area };
   }
 
   /** Cabe inteiro na mesa: encolhe até o mínimo se precisar e empurra pra dentro. */

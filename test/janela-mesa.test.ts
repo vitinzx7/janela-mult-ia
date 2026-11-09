@@ -162,3 +162,57 @@ test('mexer com a janela pequena: o lugar escolhido passa a ser onde o chat fico
   m.mudarArea(AREA);
   assert.deepEqual(m.pegar('claude-1')?.quadro, ficou);
 });
+
+test('maximizar: ocupa a mesa toda e vai pra frente; restaurar volta pro lugar escolhido', () => {
+  const m = comTres();
+  const antes = m.pegar('claude-1')?.quadro;
+  assert.ok(m.maximizar('claude-1'));
+  const max = m.pegar('claude-1');
+  assert.deepEqual(max?.quadro, AREA);
+  assert.equal(max?.maximizado, true);
+  assert.equal(m.daFrente(), 'claude-1');
+  m.mudarArea({ ...AREA, width: 1000 });
+  assert.deepEqual(m.pegar('claude-1')?.quadro, { ...AREA, width: 1000 }, 'maximizado acompanha a janela');
+  m.mudarArea(AREA);
+  assert.ok(m.maximizar('claude-1'));
+  assert.deepEqual(m.pegar('claude-1')?.quadro, antes);
+  assert.equal(m.pegar('claude-1')?.maximizado, false);
+  assert.equal(m.maximizar('grok-1'), false);
+});
+
+test('arrastar um chat maximizado restaura ele e o gesto segue do lugar escolhido; tremida de clique não', () => {
+  const m = comTres();
+  const antes = m.pegar('gemini-1')?.quadro;
+  m.maximizar('gemini-1');
+  assert.ok(m.comecarGesto('gemini-1'));
+  assert.deepEqual(m.gesto('gemini-1', MOVER, 2, -1), AREA, 'tremida do duplo clique: continua maximizado');
+  assert.equal(m.pegar('gemini-1')?.maximizado, true);
+  const q = m.gesto('gemini-1', MOVER, -50, 0);
+  assert.equal(m.pegar('gemini-1')?.maximizado, false);
+  assert.equal(q?.x, (antes?.x ?? 0) - 50);
+});
+
+test('arrumação: a mesa devolve o lugar escolhido (não o maximizado) e reabre igual, com o mesmo número', () => {
+  const m = comTres();
+  m.adicionar('claude');
+  m.esconder('chatgpt-1');
+  m.maximizar('claude-2');
+  const salva = m.arrumacao();
+  assert.deepEqual(salva.map((c) => `${c.ia}-${c.numero}:${c.visivel ? 'v' : 'e'}${c.maximizado ? 'M' : ''}`), ['claude-1:v', 'chatgpt-1:e', 'gemini-1:v', 'claude-2:vM']);
+  assert.notDeepEqual(salva[3]?.quadro, AREA, 'guarda o lugar escolhido, não a mesa toda');
+
+  const n = new Mesa(AREA);
+  for (const c of salva) n.restaurar(c);
+  assert.deepEqual(n.arrumacao(), salva);
+  assert.deepEqual(n.pegar('claude-2')?.quadro, AREA, 'reabre maximizado');
+  assert.equal(n.daFrente(), 'claude-2');
+});
+
+test('restaurar: número ocupado vira o próximo livre; quadro fora da janela é encaixado', () => {
+  const m = new Mesa(AREA);
+  m.adicionar('claude');
+  const c = m.restaurar({ ia: 'claude', numero: 1, quadro: { x: 5000, y: 5000, width: 9000, height: 50 }, visivel: true, maximizado: false });
+  assert.equal(c.id, 'claude-2');
+  assert.ok(dentro(c.quadro), JSON.stringify(c.quadro));
+  assert.equal(c.quadro.height, ALTURA_MINIMA);
+});

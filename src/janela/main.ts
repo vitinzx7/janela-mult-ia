@@ -1,11 +1,13 @@
-import { app, BaseWindow, ipcMain, Menu, session, shell, View, WebContentsView } from 'electron';
+import { app, BaseWindow, ipcMain, Menu, screen, session, shell, View, WebContentsView } from 'electron';
 import type { IpcMainInvokeEvent, Session, WebContents } from 'electron';
 import { randomBytes } from 'node:crypto';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
 import { Nucleo, type AnexoDaMemoria } from '../nucleo/nucleo';
+import { IAS } from '../nucleo/tipos';
 import type { IaId, Resultado } from '../nucleo/tipos';
 import {
   CANAL_COMANDO,
@@ -31,7 +33,8 @@ import type {
   EstadoDoPainel,
   PapelNaLigacao,
 } from './ipc';
-import { ALTURA_TITULO, BORDA, Mesa, areaDaPagina, type ChatId, type Retangulo } from './mesa';
+import { escreverArrumacao, lerArrumacao, VERSAO_DA_ARRUMACAO, type Arrumacao } from './arrumacao';
+import { ALTURA_TITULO, BORDA, Mesa, areaDaPagina, type ChatArrumado, type ChatId, type Retangulo } from './mesa';
 import { opcoesDaBarra, opcoesDoPainel, PARTICAO_BARRA, PARTICAO_IAS } from './opcoes';
 import { descreverLuz, INTERVALO_SEMAFORO_MS, Semaforo } from './semaforo';
 import type { FonteDoPainel } from './semaforo';
@@ -218,9 +221,10 @@ function urlDoSite(ia: IaId): string {
   return SITES.find((s) => s.ia === ia)?.url ?? 'about:blank';
 }
 
-function abrirChat(ia: IaId): void {
-  if (janela === null) return;
-  const c = mesa.adicionar(ia);
+/** Abre um chat novo da IA, ou reabre um salvo (mesmo número e lugar). Devolve o id, ou null sem janela. */
+function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
+  if (janela === null) return null;
+  const c = salvo === undefined ? mesa.adicionar(ia) : mesa.restaurar(salvo);
   const caixa = new View();
   const moldura = new WebContentsView({ webPreferences: opcoesDaBarra(join(__dirname, 'preload-moldura.js')) });
   const pagina = new WebContentsView({ webPreferences: opcoesDoPainel() });
@@ -274,6 +278,7 @@ function abrirChat(ia: IaId): void {
   void wc.loadURL(urlDoSite(ia)).catch((e: unknown) => log(c.id, 'loadURL falhou:', String(e)));
   log(c.id, 'aberto em', JSON.stringify(c.quadro));
   enviarEstado();
+  return c.id;
 }
 
 function fecharChat(id: ChatId): void {
@@ -473,6 +478,112 @@ async function registrarRaioX(id: ChatId, doSite: AdaptadorDoSite): Promise<void
   }
 }
 
+// ---------- a arrumação lembrada entre uma abertura e outra ----------
+
+const ARQUIVO_DA_ARRUMACAO = (): string => join(app.getPath('userData'), 'arrumacao.json');
+/** Enquanto reabre a arrumação salva, nada é salvo (senão o arquivo seria reescrito pela metade). */
+let restaurando = true;
+/** O Vitin pediu pra esquecer: nesta sessão não salva mais (a próxima abre com a arrumação de partida). */
+let esquecida = false;
+let salvarDepois: ReturnType<typeof setTimeout> | null = null;
+
+function lerArrumacaoSalva(): Arrumacao | null {
+  let texto: string;
+  try {
+    texto = readFileSync(ARQUIVO_DA_ARRUMACAO(), 'utf8');
+  } catch {
+    return null; // primeira vez: não tem arquivo
+  }
+  const a = lerArrumacao(texto);
+  if (a === null) log('arrumação salva ignorada: o arquivo não está no formato (abre a de partida)');
+  return a;
+}
+
+function arrumacaoDeAgora(): Arrumacao | null {
+  if (janela === null) return null;
+  const normal = janela.getNormalBounds();
+  const foto = nucleo.foto();
+  return {
+    versao: VERSAO_DA_ARRUMACAO,
+    janela: { width: normal.width, height: normal.height, maximizada: janela.isMaximized() },
+    chats: mesa.arrumacao(),
+    linhas: foto.linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado })),
+    memoriaUnica: foto.grupos.filter((g) => g.modo === 'memoria-unica').map((g) => g.chats[0] ?? '').filter((id) => id !== ''),
+  };
+}
+
+/** Grava já (escreve num arquivo ao lado e troca, pra nunca deixar o arquivo pela metade). */
+function salvarAgora(): void {
+  if (salvarDepois !== null) clearTimeout(salvarDepois);
+  salvarDepois = null;
+  if (SMOKE || restaurando || esquecida) return;
+  const a = arrumacaoDeAgora();
+  if (a === null) return;
+  try {
+    const temporario = `${ARQUIVO_DA_ARRUMACAO()}.novo`;
+    writeFileSync(temporario, escreverArrumacao(a));
+    renameSync(temporario, ARQUIVO_DA_ARRUMACAO());
+  } catch (e) {
+    log('não consegui salvar a arrumação:', mensagemDe(e));
+  }
+}
+
+/** Salva daqui a pouco: várias mudanças seguidas (arrastar, abrir três chats) viram uma gravação só. */
+function agendarSalvar(): void {
+  if (SMOKE || restaurando || esquecida) return;
+  if (salvarDepois !== null) clearTimeout(salvarDepois);
+  salvarDepois = setTimeout(salvarAgora, 500);
+}
+
+/** Reabre os chats, as linhas e os grupos em memória única como estavam. O crachá e a memória não voltam. */
+async function restaurarArrumacao(a: Arrumacao): Promise<void> {
+  const novoId = new Map<ChatId, ChatId>();
+  // Abre numa ordem estável (é a ordem das fichas na barra) e depois empilha como estava (o último na frente).
+  const naBarra = [...a.chats].sort((x, y) => IAS.indexOf(x.ia) - IAS.indexOf(y.ia) || x.numero - y.numero);
+  for (const c of naBarra) {
+    const id = abrirChat(c.ia, c);
+    if (id !== null) novoId.set(`${c.ia}-${c.numero}`, id);
+  }
+  for (const c of a.chats) {
+    const id = novoId.get(`${c.ia}-${c.numero}`);
+    if (id === undefined) continue;
+    mesa.trazerPraFrente(id);
+    empilharNoTopo(id);
+  }
+  const qual = (id: ChatId): ChatId => novoId.get(id) ?? id;
+  for (const l of a.linhas) {
+    const r = await nucleo.ligar(qual(l.a), qual(l.b));
+    if (r.ok && l.estado === 'pausada') await nucleo.pausarLinha(qual(l.a), qual(l.b));
+  }
+  for (const id of a.memoriaUnica) await nucleo.mudarModoDoGrupo(qual(id), 'memoria-unica');
+  restaurando = false;
+  log(`arrumação reaberta: ${a.chats.length} chat(s), ${a.linhas.length} linha(s)`);
+  enviarEstado();
+}
+
+/** Esquece a arrumação salva: a próxima abertura volta pra de partida. */
+function esquecerArrumacao(): void {
+  esquecida = true;
+  if (salvarDepois !== null) clearTimeout(salvarDepois);
+  try {
+    rmSync(ARQUIVO_DA_ARRUMACAO(), { force: true });
+    avisar('Arrumação esquecida: na próxima abertura, a janela volta pra um chat de cada IA.');
+  } catch (e) {
+    avisar(`Não consegui apagar a arrumação salva: ${mensagemDe(e)}`);
+  }
+}
+
+/** Maximiza (ocupa a mesa toda) ou restaura o chat. */
+function maximizarChat(id: ChatId): void {
+  const v = vivos.get(id);
+  if (v === undefined) return;
+  if (!(mesa.pegar(id)?.visivel ?? false)) mesa.mostrar(id);
+  if (!mesa.maximizar(id)) return;
+  aplicarQuadro(id);
+  empilharNoTopo(id);
+  enviarEstado();
+}
+
 // ---------- estado e IPC ----------
 
 const ehMestre = (id: ChatId): boolean => nucleo.foto().grupos.some((g) => g.mestre === id);
@@ -518,6 +629,7 @@ function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
     mestre: ehMestre(v.id),
     ligado: nucleo.foto().linhas.some((l) => l.a === v.id || l.b === v.id),
     memoria: nucleo.foto().grupos.some((g) => g.modo === 'memoria-unica' && g.chats.includes(v.id)),
+    maximizado: mesa.pegar(v.id)?.maximizado ?? false,
     ligacao: papelNaLigacao(v.id),
     luz: semaforo.luz(v.id),
     alturaTitulo: ALTURA_TITULO,
@@ -570,6 +682,7 @@ function enviarEstadoDaMesa(): void {
 }
 
 function enviarEstado(): void {
+  agendarSalvar();
   enviarEstadoDaMesa();
   for (const v of vivos.values()) {
     if (pronta(v.moldura.webContents)) v.moldura.webContents.send(CANAL_MOLDURA_ESTADO, estadoDaMoldura(v));
@@ -645,6 +758,10 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
     case 'gesto-fim':
       mesa.terminarGesto(v.id);
       log(v.id, 'quadro', JSON.stringify(mesa.pegar(v.id)?.quadro));
+      agendarSalvar();
+      return;
+    case 'maximizar':
+      maximizarChat(v.id);
       return;
     case 'esconder':
       if (mesa.esconder(v.id)) {
@@ -719,6 +836,9 @@ function executarDoPainel(c: ComandoDoPainel): void {
       return;
     case 'testar-anexo':
       void testarAnexos();
+      return;
+    case 'esquecer-arrumacao':
+      esquecerArrumacao();
       return;
     case 'fechar-painel':
       mostrarPainel(false);
@@ -895,8 +1015,20 @@ void app.whenReady().then(() => {
     enviarEstado();
   });
   registrarIpc();
-  janela = new BaseWindow({ width: 1400, height: 900, title: 'Janela Multi-IA' });
-  janela.on('resize', reencaixarTudo);
+  const salva = SMOKE ? null : lerArrumacaoSalva();
+  // Nunca maior que a tela: no notebook (1366x768) a janela de 1400x900 passava da borda.
+  const tela = screen.getPrimaryDisplay().workAreaSize;
+  janela = new BaseWindow({
+    width: Math.min(salva?.janela?.width ?? 1400, tela.width),
+    height: Math.min(salva?.janela?.height ?? 900, tela.height),
+    title: 'Janela Multi-IA',
+  });
+  if (salva?.janela?.maximizada) janela.maximize();
+  janela.on('resize', () => {
+    reencaixarTudo();
+    agendarSalvar();
+  });
+  janela.on('close', salvarAgora);
   janela.on('closed', () => {
     janela = null;
     app.quit();
@@ -908,8 +1040,12 @@ void app.whenReady().then(() => {
   janela.contentView.addChildView(painel);
   reencaixarTudo();
   log('janela aberta, conteúdo em', JSON.stringify(janela.getContentBounds()));
-  // A arrumação de partida: um chat de cada IA, lado a lado. Daí em diante o Vitin arruma.
-  for (const s of SITES) abrirChat(s.ia);
+  // A arrumação da última vez; sem ela, a de partida: um chat de cada IA, lado a lado.
+  if (salva !== null && salva.chats.length > 0) void restaurarArrumacao(salva);
+  else {
+    for (const s of SITES) abrirChat(s.ia);
+    restaurando = false;
+  }
   if (SMOKE) {
     void rodarSmoke();
     return;

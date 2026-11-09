@@ -70,7 +70,12 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
   por isso o `+` e o `⋯` abrem na própria barra, e o resto mora no Config.
 - Partida: um chat de cada IA, lado a lado. Chat a mais nasce menor, em diagonal, sem cair exatamente em
   cima de outro. Encolher a janela empurra os chats pra dentro; crescer devolve cada um pro lugar escolhido.
-- Ainda não guarda a arrumação entre uma abertura e outra.
+- **Lembra a arrumação**: a janela reabre os mesmos chats, no mesmo lugar, escondidos ou maximizados como
+  estavam, com as linhas e os grupos em memória única (o crachá e a memória não voltam; a memória fica só na
+  RAM). Fechou um chat? Na próxima abertura ele não volta (não gasta RAM). Fica em `arrumacao.json` na pasta de
+  dados; arquivo estragado vale como "sem arrumação" e abre um chat de cada IA. A janela nunca abre maior que a tela.
+- **Maximizar**: `▢` na barra de título (ou dois toques nela) faz o chat ocupar a janela toda; `❐` (ou dois
+  toques, ou arrastar) restaura.
 - Em `⚙ Config › Testes`: "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta
   1 mensagem por chat; "Testar anexo" não envia nada (ver "Teste do anexo" abaixo). O resultado de cada
   chat aparece ali.
