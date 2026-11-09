@@ -1,5 +1,7 @@
-// A config: seções que abrem e fecham. Aprovação (o texto exato de cada envio, aprovar e recusar),
-// grupos e linhas (o modo de cada grupo; pausar, retomar, desligar) e testes. Roda no navegador: sem
+// A config: seções que abrem e fecham, com TODAS as opções da janela num lugar só. Aprovação (o texto
+// exato de cada envio, aprovar e recusar), chats (abrir e tudo o que se faz num chat, as mesmas ações da
+// barra de título e do ⋯), grupos e linhas (o modo de cada grupo; memória; pausar, retomar, desligar) e
+// avançado (testes, arrumação, atalhos). Roda no navegador: sem
 // import/export, e dentro de uma função pra não colidir com os nomes da mesa e da moldura, que compilam
 // junto. Os tipos espelham src/janela/ipc.ts.
 (() => {
@@ -13,8 +15,24 @@
     memoria: { trocas: number; texto: string } | null;
   }
   interface PassoUi { passo: string; ok: boolean; detalhe: string }
+  interface LuzUi { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] }
+  interface ChatUi {
+    id: string;
+    ia: string;
+    rotulo: string;
+    luz: LuzUi;
+    visivel: boolean;
+    maximizado: boolean;
+    frente: boolean;
+    mestre: boolean;
+    memoria: boolean;
+    podeCracha: boolean;
+    podeLigarCom: { id: string; rotulo: string }[];
+  }
   interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null }
   interface EstadoUi {
+    ias: { ia: string; nome: string }[];
+    chats: ChatUi[];
     pendentes: EnvioUi[];
     linhas: LinhaUi[];
     grupos: GrupoUi[];
@@ -25,7 +43,7 @@
   }
   interface ApiDoPainel {
     pedirEstado(): Promise<EstadoUi>;
-    comando(c: { tipo: string; id?: string; a?: string; b?: string; chat?: string; modo?: string }): Promise<boolean>;
+    comando(c: { tipo: string; id?: string; a?: string; b?: string; chat?: string; modo?: string; ia?: string; acao?: string; de?: string; para?: string }): Promise<boolean>;
     aoMudar(cb: (e: EstadoUi) => void): void;
   }
   const api = (window as unknown as { painel: ApiDoPainel }).painel;
@@ -144,7 +162,7 @@
     const doGrupo = (chats: string[]): LinhaUi[] => estado.linhas.filter((l) => chats.includes(l.nomeA) && chats.includes(l.nomeB));
     linhas.replaceChildren(
       ...(estado.grupos.length === 0
-        ? [el('p', 'Nenhuma linha. No ⋯ de um chat, "ligar"; depois "ligar aqui" em outro.', 'vazio')]
+        ? [el('p', 'Nenhuma linha. Ligue dois chats em Chats › (um chat) › Ligar a, ou pelo ⋯ › ligar e "ligar aqui" no outro.', 'vazio')]
         : estado.grupos.map((g) => {
             const bloco = el('div', '', 'grupo');
             bloco.append(el('div', g.chats.join(' · '), 'nomes'));
@@ -167,7 +185,7 @@
                   ? 'O que falta vem anexado no chat que você clicar. Conversa nova num chat? ⋯ › receber memória inteira.'
                   : g.mestre
                     ? `Mestre: ★ ${g.mestre}`
-                    : 'Sem mestre: dê o ★ pelo ⋯ de um chat.',
+                    : 'Sem mestre: dê o ★ em Chats › (um chat) › Agente, ou pelo ⋯ do chat.',
                 'info',
               ),
             );
@@ -198,14 +216,96 @@
     );
   }
 
-  function desenharTestes(estado: EstadoUi, testes: HTMLElement): void {
-    const desligado = estado.testando || !estado.podeTestar;
-    const linha = (texto: string, tipo: string, dica: string): HTMLElement => {
-      const d = el('div', '', 'teste');
-      const b = botao(texto, '', () => void api.comando({ tipo }));
-      b.disabled = desligado;
-      d.append(b, el('span', dica, 'dica'));
+  /** Os chats que o Vitin deixou abertos na lista, e quem ele escolheu pra ligar (o redesenho não perde). */
+  const chatsAbertos = new Set<string>();
+  const escolhaDeLigar = new Map<string, string>();
+
+  /** Um título curto na frente e os botões ao lado; quando quebram linha, continuam alinhados. */
+  function grupoDeBotoes(titulo: string, ...itens: HTMLElement[]): HTMLElement {
+    const g = el('div', '', 'grupo-de-botoes');
+    const lado = el('div', '', 'itens');
+    lado.append(...itens);
+    g.append(el('span', titulo, 'titulo'), lado);
+    return g;
+  }
+
+  function desenharChats(estado: EstadoUi, lista: HTMLElement): void {
+    // Escolhendo com quem ligar: redesenhar agora fecharia a lista de opções na mão dele.
+    if (document.activeElement instanceof HTMLSelectElement && lista.contains(document.activeElement)) return;
+    const n = document.getElementById('n-chats');
+    if (n) n.textContent = `(${estado.chats.length})`;
+    const abrir = grupoDeBotoes(
+      'Abrir',
+      ...estado.ias.map(({ ia, nome }) => botao(`+ ${nome}`, 'pequeno', () => void api.comando({ tipo: 'adicionar-chat', ia }), `Abrir mais um chat do ${nome}`)),
+    );
+    const linhas = estado.chats.map((c) => {
+      const d = abreFecha('chat', '', chatsAbertos, c.id);
+      d.classList.add(c.ia);
+      const resumo = d.querySelector('summary');
+      if (resumo) {
+        const selos = [
+          !c.visivel ? 'escondido' : '',
+          c.maximizado ? 'maximizado' : '',
+          c.mestre ? '★ mestre' : '',
+          c.memoria ? 'memória' : '',
+          c.luz.cor === 'vermelha' ? `falta: ${c.luz.faltando.join(', ')}` : '',
+        ].filter((t) => t !== '');
+        resumo.append(el('span', '', `luz ${c.luz.cor}`), el('span', c.rotulo, `nome ${c.ia}`), el('span', selos.join(' · '), 'selos'));
+      }
+      const acao = (texto: string, a: string, dica: string, classe = 'pequeno'): HTMLButtonElement =>
+        botao(texto, classe, () => void api.comando({ tipo: 'chat', id: c.id, acao: a }), dica);
+      d.append(
+        grupoDeBotoes(
+          'Janela',
+          acao(c.visivel ? 'trazer pra frente' : 'mostrar', 'mostrar', c.visivel ? 'Põe este chat na frente dos outros' : 'Mostra de novo (escondido continua gastando RAM)'),
+          ...(c.visivel ? [acao('esconder', 'esconder', 'Some da mesa, mas continua aberto (gastando RAM); volta pela ficha na barra')] : []),
+          acao(c.maximizado ? 'restaurar' : 'maximizar', 'maximizar', c.maximizado ? 'Volta pro tamanho e lugar de antes' : 'Ocupa a janela toda (ou dois toques na barra de título)'),
+          acao('fechar', 'fechar', 'Fecha o chat e libera a RAM (na próxima abertura ele não volta)', 'pequeno desligar'),
+        ),
+      );
+      if (c.podeLigarCom.length > 0) {
+        const select = document.createElement('select');
+        for (const o of c.podeLigarCom) {
+          const opcao = document.createElement('option');
+          opcao.value = o.id;
+          opcao.textContent = o.rotulo;
+          select.append(opcao);
+        }
+        const escolhido = escolhaDeLigar.get(c.id);
+        if (escolhido !== undefined && c.podeLigarCom.some((o) => o.id === escolhido)) select.value = escolhido;
+        select.addEventListener('change', () => escolhaDeLigar.set(c.id, select.value));
+        d.append(
+          grupoDeBotoes(
+            'Ligar a',
+            select,
+            botao('ligar', 'pequeno', () => void api.comando({ tipo: 'ligar', de: c.id, para: select.value }), 'Liga os dois por uma linha (é o mesmo que ⋯ › ligar e "ligar aqui")'),
+          ),
+        );
+      } else d.append(grupoDeBotoes('Ligar a', el('span', 'já está ligado a todos os chats abertos', 'vazio')));
+      if (c.mestre) d.append(grupoDeBotoes('Agente', el('span', 'é o mestre do grupo (★)', 'vazio')));
+      else if (c.podeCracha) d.append(grupoDeBotoes('Agente', acao('★ dar o crachá', 'cracha', 'Este chat vira o mestre do grupo: é quem pede às outras')));
+      if (c.memoria) {
+        d.append(
+          grupoDeBotoes(
+            'Memória',
+            acao('guardar esta conversa', 'guardar-conversa', 'Do chat pra memória: lê a conversa aberta (rolando a página) e guarda na memória do grupo'),
+            acao('receber memória inteira', 'receber-memoria', 'Da memória pro chat: anexa aqui tudo o que o grupo guardou, sem enviar'),
+          ),
+        );
+      }
       return d;
+    });
+    lista.replaceChildren(abrir, ...(linhas.length === 0 ? [el('p', 'Nenhum chat aberto.', 'vazio')] : linhas));
+  }
+
+  /** Avançado: o que se usa pouco, mas tem que dar pra achar. */
+  let confirmandoEsquecer = false;
+  function desenharAvancado(estado: EstadoUi, avancado: HTMLElement): void {
+    const desligado = estado.testando || !estado.podeTestar;
+    const teste = (texto: string, tipo: string, dica: string): HTMLElement => {
+      const b = botao(texto, 'pequeno', () => void api.comando({ tipo }));
+      b.disabled = desligado;
+      return grupoDeBotoes('', b, el('span', dica, 'dica'));
     };
     const resultados = estado.testes.map((t) => {
       const ultimo = t.passos[t.passos.length - 1];
@@ -215,10 +315,44 @@
       r.title = t.passos.map((p) => `${p.passo}: ${p.detalhe}`).join('\n');
       return r;
     });
-    testes.replaceChildren(
-      linha('Testar adaptadores', 'testar-adaptadores', 'gasta 1 mensagem por chat'),
-      linha('Testar anexo', 'testar-anexo', 'não envia nada'),
+    const esquecer = confirmandoEsquecer
+      ? grupoDeBotoes(
+          '',
+          el('span', 'Na próxima abertura, um chat de cada IA. Esquecer?', 'pergunta'),
+          botao('esquecer', 'pequeno desligar', () => {
+            confirmandoEsquecer = false;
+            void api.comando({ tipo: 'esquecer-arrumacao' });
+          }),
+          botao('cancelar', 'pequeno', () => {
+            confirmandoEsquecer = false;
+            if (ultimoEstado !== null) desenhar(ultimoEstado);
+          }),
+        )
+      : grupoDeBotoes(
+          '',
+          botao('esquecer a arrumação salva', 'pequeno', () => {
+            confirmandoEsquecer = true;
+            if (ultimoEstado !== null) desenhar(ultimoEstado);
+          }, 'A janela reabre os chats como você deixou; isto volta pra arrumação de partida'),
+        );
+    const atalhos = el('ul', '', 'atalhos');
+    for (const t of [
+      'Dois toques na barra de título: maximizar ou restaurar.',
+      'Arrastar pela barra de título move; pelas bordas e cantos, muda o tamanho.',
+      'O ⋯ de cada chat tem as mesmas ações da seção Chats daqui.',
+      'Clicar num chat do grupo em memória única anexa o que ele ainda não viu (sem enviar).',
+      'Esc fecha o + da barra e o ⋯ dos chats.',
+    ]) atalhos.append(el('li', t));
+    avancado.replaceChildren(
+      el('h3', 'Testes'),
+      teste('Testar adaptadores', 'testar-adaptadores', 'gasta 1 mensagem por chat'),
+      teste('Testar anexo', 'testar-anexo', 'não envia nada'),
       ...(estado.testando ? [el('p', 'Testando… o resultado sai aqui e no log.', 'vazio')] : resultados),
+      el('h3', 'Arrumação'),
+      el('p', 'A janela lembra os chats abertos, o lugar de cada um, as linhas e os grupos em memória única.', 'dica'),
+      esquecer,
+      el('h3', 'Atalhos'),
+      atalhos,
     );
   }
 
@@ -229,13 +363,15 @@
     const aviso = document.getElementById('aviso');
     const secaoFila = document.getElementById('sec-fila') as HTMLDetailsElement | null;
     const fila = document.getElementById('fila');
+    const chats = document.getElementById('chats');
     const linhas = document.getElementById('linhas');
-    const testes = document.getElementById('testes');
-    if (!aviso || !secaoFila || !fila || !linhas || !testes) return;
+    const avancado = document.getElementById('avancado');
+    if (!aviso || !secaoFila || !fila || !chats || !linhas || !avancado) return;
     aviso.textContent = estado.aviso ?? '';
     desenharFila(estado, secaoFila, fila);
+    desenharChats(estado, chats);
     desenharGrupos(estado, linhas);
-    desenharTestes(estado, testes);
+    desenharAvancado(estado, avancado);
   }
 
   document.getElementById('fechar')?.addEventListener('click', () => void api.comando({ tipo: 'fechar-painel' }));

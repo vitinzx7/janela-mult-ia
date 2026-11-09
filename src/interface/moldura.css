@@ -1,35 +1,30 @@
-:root { color-scheme: dark; --altura-titulo: 30px; --borda: 6px; --cor: #8a8aa0; --texto: #e6e6ea; }
-* { box-sizing: border-box; }
+/* A moldura de um chat: o corpo é o quadro inteiro, e a página do site cobre o meio, então só a barra de
+   título e as bordas aparecem. Cores e medidas em tokens.css; a cor de cada IA vem da classe no body. */
+:root { --altura-titulo: 30px; --largura-borda: 6px; }
 html, body { height: 100%; }
-/* O corpo é o quadro inteiro; a página do site cobre o meio, então só a barra e as bordas aparecem. */
-body { margin: 0; background: #26262d; border: 1px solid #3a3a44; border-radius: 8px; color: var(--texto); font: 13px system-ui, sans-serif; overflow: hidden; user-select: none; }
-body.frente { border-color: var(--cor); box-shadow: inset 0 0 0 1px var(--cor); }
-body.claude { --cor: #d97757; }
-body.chatgpt { --cor: #10a37f; }
-body.gemini { --cor: #4285f4; }
+body { margin: 0; background: var(--superficie-2); border: 1px solid var(--borda-forte); border-radius: var(--raio); color: var(--texto); font: var(--fonte); overflow: hidden; user-select: none; }
+body.frente { border-color: var(--cor-ia); box-shadow: inset 0 0 0 1px var(--cor-ia); }
 #titulo { height: var(--altura-titulo); display: flex; gap: 7px; align-items: center; padding: 0 6px 0 10px; cursor: move; }
-body.frente #titulo { background: color-mix(in srgb, var(--cor) 18%, transparent); }
-#rotulo { color: var(--cor); }
-#falta { color: #f2a0a3; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.frente #titulo { background: color-mix(in srgb, var(--cor-ia) 18%, transparent); }
+#rotulo { color: var(--cor-ia); font-weight: 650; }
+#falta { color: var(--erro-texto); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mestre { color: var(--mestre); font-size: 12px; font-weight: 650; }
+#memoria { color: var(--memoria); font-size: 12px; font-weight: 650; }
 .espaco { flex: 1; }
-.luz { width: 10px; height: 10px; border-radius: 50%; background: #6b6b75; flex: none; }
-.luz.verde { background: #3ecf5a; }
-.luz.vermelha { background: #e5484d; }
-button { background: transparent; color: var(--texto); border: 1px solid transparent; border-radius: 4px; width: 24px; height: 22px; padding: 0; font: 15px system-ui, sans-serif; cursor: pointer; }
-button:hover { background: #3a3a44; border-color: #4a4a55; }
-#fechar:hover { background: #a3363a; }
-button.texto { width: auto; padding: 0 8px; font-size: 12px; border-color: #4a4a55; }
-button.destaque { background: #f08a3c; color: #1b1208; border-color: #f08a3c; font-weight: 600; }
-button.destaque:hover { background: #ffa25a; }
-button:disabled { opacity: .55; cursor: default; }
-#cracha { color: #e8c547; }
+
+/* Os botões da barra de título são discretos: aparecem no passar do mouse. */
+button { background: transparent; border: 1px solid transparent; border-radius: var(--raio-pequeno); width: 24px; height: 22px; padding: 0; font: 15px system-ui, sans-serif; line-height: 1; }
+button:hover:not(:disabled) { background: var(--superficie-3); border-color: var(--borda-forte); }
+#fechar:hover:not(:disabled) { background: color-mix(in srgb, var(--erro) 70%, transparent); border-color: var(--erro); }
+#mais.ativo { background: var(--superficie-3); border-color: var(--borda-forte); }
+button.texto { width: auto; padding: 0 8px; font: 12px system-ui, sans-serif; border-color: var(--borda-forte); }
+button.destaque { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); font-weight: 650; }
+button.destaque:hover:not(:disabled) { background: var(--acento-forte); border-color: var(--acento-forte); }
+#cracha { color: var(--mestre); }
 #acoes { display: flex; gap: 6px; align-items: center; }
-#mais.ativo { background: #3a3a44; border-color: #4a4a55; }
 /* Com o menu aberto, os selos e o que falta saem pra dar lugar às ações. */
 body.menu #falta, body.menu #mestre, body.menu #memoria { display: none; }
-#mestre { color: #e8c547; font-size: 12px; font-weight: 600; }
-#memoria { color: #7fc8f8; font-size: 12px; font-weight: 600; }
+
 /* Durante uma ligação: quem pode receber a linha fica com a borda tracejada na cor das linhas. */
-body.recebendo { border: 2px dashed #f08a3c; }
-body.origem { border: 2px solid #f08a3c; }
-[hidden] { display: none !important; }
+body.recebendo { border: 2px dashed var(--acento); }
+body.origem { border: 2px solid var(--acento); }

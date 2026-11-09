@@ -79,6 +79,20 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   assert.deepEqual(validarComandoDoPainel({ tipo: 'recusar', id }), { tipo: 'recusar', id });
   for (const tipo of ['testar-adaptadores', 'testar-anexo', 'esquecer-arrumacao']) assert.deepEqual(validarComandoDoPainel({ tipo, arquivo: '/etc/passwd' }), { tipo });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'limpar-memoria', chat: 'claude-2', tudo: true }), { tipo: 'limpar-memoria', chat: 'claude-2' });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'adicionar-chat', ia: 'gemini', extra: 1 }), { tipo: 'adicionar-chat', ia: 'gemini' });
+  for (const acao of ['mostrar', 'esconder', 'maximizar', 'fechar', 'cracha', 'guardar-conversa', 'receber-memoria']) {
+    assert.deepEqual(validarComandoDoPainel({ tipo: 'chat', id: 'claude-1', acao }), { tipo: 'chat', id: 'claude-1', acao });
+  }
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'ligar', de: 'claude-1', para: 'gemini-2' }), { tipo: 'ligar', de: 'claude-1', para: 'gemini-2' });
+  for (const x of [
+    { tipo: 'adicionar-chat', ia: 'grok' },
+    { tipo: 'chat', id: 'claude-1', acao: 'apagar-tudo' },
+    { tipo: 'chat', id: 'claude', acao: 'fechar' },
+    { tipo: 'ligar', de: 'claude-1', para: 'claude-1' },
+    { tipo: 'ligar', de: 'claude-1' },
+  ]) {
+    assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x));
+  }
   for (const x of [{ tipo: 'limpar-memoria' }, { tipo: 'limpar-memoria', chat: 'grok-1' }, { tipo: 'limpar-memoria', chat: 7 }]) {
     assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x));
   }

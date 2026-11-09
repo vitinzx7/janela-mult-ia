@@ -101,7 +101,28 @@ export interface EstadoDaMoldura {
   readonly borda: number;
 }
 
-// ---------- o painel (fila de aprovação e linhas) ----------
+// ---------- o painel (a config: aprovação, chats, grupos e linhas, avançado) ----------
+
+/** O que dá pra fazer num chat pelo Config (as mesmas ações da barra de título e do ⋯). */
+export type AcaoDoChat = 'mostrar' | 'esconder' | 'maximizar' | 'fechar' | 'cracha' | 'guardar-conversa' | 'receber-memoria';
+export const ACOES_DO_CHAT: readonly AcaoDoChat[] = ['mostrar', 'esconder', 'maximizar', 'fechar', 'cracha', 'guardar-conversa', 'receber-memoria'];
+
+export interface ChatNoPainel {
+  readonly id: ChatId;
+  readonly ia: IaId;
+  readonly rotulo: string;
+  readonly luz: Luz;
+  readonly visivel: boolean;
+  readonly maximizado: boolean;
+  readonly frente: boolean;
+  readonly mestre: boolean;
+  /** Está num grupo em memória única. */
+  readonly memoria: boolean;
+  /** Pode receber o crachá: tem linha, não é mestre e o grupo não está em memória única. */
+  readonly podeCracha: boolean;
+  /** Os outros chats abertos que ainda não estão ligados direto a este. */
+  readonly podeLigarCom: readonly { readonly id: ChatId; readonly rotulo: string }[];
+}
 
 export interface EnvioNaTela {
   readonly id: string;
@@ -120,6 +141,9 @@ export interface LinhaNoPainel extends LinhaNaTela {
 }
 
 export interface EstadoDoPainel {
+  /** As IAs que dá pra abrir (pro "Abrir chat"). */
+  readonly ias: readonly { readonly ia: IaId; readonly nome: string }[];
+  readonly chats: readonly ChatNoPainel[];
   readonly pendentes: readonly EnvioNaTela[];
   readonly linhas: readonly LinhaNoPainel[];
   readonly grupos: readonly {
@@ -149,6 +173,11 @@ export type ComandoDoPainel =
   | { readonly tipo: 'modo-do-grupo'; readonly chat: ChatId; readonly modo: ModoDoGrupo }
   /** Apaga a memória do grupo do chat (pra começar outro contexto). */
   | { readonly tipo: 'limpar-memoria'; readonly chat: ChatId }
+  | { readonly tipo: 'adicionar-chat'; readonly ia: IaId }
+  /** Uma ação num chat: as mesmas da barra de título e do ⋯. */
+  | { readonly tipo: 'chat'; readonly id: ChatId; readonly acao: AcaoDoChat }
+  /** Liga dois chats por uma linha (de onde a linha sai importa: ver Estado.ligar). */
+  | { readonly tipo: 'ligar'; readonly de: ChatId; readonly para: ChatId }
   | { readonly tipo: 'testar-adaptadores' }
   | { readonly tipo: 'testar-anexo' }
   /** Apaga a arrumação salva: a próxima abertura volta pra de partida. */
@@ -246,6 +275,18 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     }
     case 'limpar-memoria':
       return ehChatId(o['chat']) ? { tipo: 'limpar-memoria', chat: o['chat'] } : null;
+    case 'adicionar-chat':
+      return ehIa(o['ia']) ? { tipo: 'adicionar-chat', ia: o['ia'] } : null;
+    case 'chat': {
+      const { id, acao } = o;
+      return ehChatId(id) && typeof acao === 'string' && (ACOES_DO_CHAT as readonly string[]).includes(acao)
+        ? { tipo: 'chat', id, acao: acao as AcaoDoChat }
+        : null;
+    }
+    case 'ligar': {
+      const { de, para } = o;
+      return ehChatId(de) && ehChatId(para) && de !== para ? { tipo: 'ligar', de, para } : null;
+    }
     default:
       return null;
   }

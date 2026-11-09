@@ -165,7 +165,7 @@
     medidas = { alturaTitulo: e.alturaTitulo, borda: e.borda };
     const raiz = document.documentElement.style;
     raiz.setProperty('--altura-titulo', `${e.alturaTitulo}px`);
-    raiz.setProperty('--borda', `${e.borda}px`);
+    raiz.setProperty('--largura-borda', `${e.borda}px`);
     const papel = e.ligacao === 'origem' ? ' origem' : e.ligacao === 'pode-receber' ? ' recebendo' : '';
     // Durante uma ligação o menu fecha: só os botões da ligação importam.
     if (e.ligacao !== 'nenhum') menuAberto = false;
