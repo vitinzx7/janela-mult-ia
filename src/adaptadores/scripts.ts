@@ -1,5 +1,6 @@
 // Scripts que rodam DENTRO da página (mundo isolado). Cada um é uma expressão autocontida:
 // os argumentos entram por JSON.stringify, nunca por concatenação de texto cru.
+// Cuidado: dentro da crase, barra invertida some ("\s" vira "s"). Regex do script leva barra dobrada: \\s, \\w.
 
 const j = (v: unknown): string => JSON.stringify(v);
 
@@ -73,5 +74,118 @@ export function scriptContarElementos(candidatos: readonly string[]): string {
     const r = {};
     for (const s of ${j(candidatos)}) r[s] = document.querySelectorAll(s).length;
     return r;
+  })()`;
+}
+
+// ---------- raio-x do teste logado ----------
+// Serve pra achar seletor medindo a página de verdade, em vez de chutar. Devolve só estrutura: tag, id
+// e classes, nomes dos data-*, valor só de atributo estrutural da lista abaixo e tamanho do texto.
+// Texto mesmo, só o rótulo dos botões perto da caixa (é onde aparece o de parar), e nunca com @.
+
+/** Define `descrever(el)` e `rotulo(el)`. Exportado pro teste conferir a trava de privacidade. */
+export const DESCREVER_ELEMENTO = `const IDENT = /^[\\w:.-]{1,40}$/;
+    const COM_VALOR = new Set(['role', 'data-testid', 'data-test-id', 'data-message-author-role', 'data-turn', 'data-is-streaming', 'data-state', 'aria-busy', 'aria-live', 'aria-hidden']);
+    const descrever = (el) => {
+      let d = el.tagName.toLowerCase();
+      if (el.id && IDENT.test(el.id)) d += '#' + el.id;
+      for (const a of el.attributes) {
+        if (COM_VALOR.has(a.name)) d += IDENT.test(a.value) ? '[' + a.name + '=' + a.value + ']' : '[' + a.name + ']';
+        else if (a.name.startsWith('data-')) d += '[' + a.name + ']';
+      }
+      const classes = [...el.classList].slice(0, 6).map((c) => c.slice(0, 40));
+      return classes.length > 0 ? d + '.' + classes.join('.') : d;
+    };
+    const rotulo = (el) => {
+      // Espaço em branco vira um espaço só: rótulo com quebra de linha não forja linha no log.
+      const r = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.innerText || '').slice(0, 24)).replace(/\\s+/g, ' ').trim();
+      if (r === '') return '';
+      return r.includes('@') ? ' "(rótulo com arroba omitido)"' : ' "' + r.slice(0, 40) + '"';
+    };`;
+
+// Tamanho do texto do elemento e se ele está escondido (sem caixa na tela, ou por CSS).
+const TAMANHO = `const tamanho = (el) => {
+      const css = getComputedStyle(el);
+      const oculto = el.getClientRects().length === 0 ? ',oculto' : css.visibility === 'hidden' || css.opacity === '0' ? ',oculto-por-css' : '';
+      return '{' + (el.innerText || '').length + oculto + '}';
+    };`;
+
+/**
+ * Os botões visíveis perto da caixa, descritos (ou null sem caixa). Sobe da caixa até um form ou até
+ * achar 3 botões; durante a geração o de parar aparece aqui, então a lista ao longo do tempo mostra qual é.
+ */
+export function scriptBotoesPertoDaCaixa(candidatosCaixa: readonly string[]): string {
+  return `(() => { /*botoes*/
+    ${VISIVEL}
+    ${DESCREVER_ELEMENTO}
+    ${TAMANHO}
+    let caixa = null;
+    for (const s of ${j(candidatosCaixa)}) {
+      const el = document.querySelector(s);
+      if (el && visivel(el)) { caixa = el; break; }
+    }
+    if (!caixa) return null;
+    const botoes = (area) => [...area.querySelectorAll('button, [role="button"]')].filter(visivel);
+    let area = caixa.parentElement ?? document.body;
+    for (let nivel = 0; nivel < 10 && area !== document.body && area.tagName !== 'FORM' && botoes(area).length < 3; nivel++) {
+      area = area.parentElement ?? document.body;
+    }
+    return botoes(area).slice(0, 25).map((b) => descrever(b) + tamanho(b) + rotulo(b));
+  })()`;
+}
+
+/**
+ * Raio-x da página: quantos elementos cada candidato acha, o esboço (4 níveis) da última resposta de cada
+ * candidato de resposta e onde o texto procurado aparece (a cadeia de pais de cada lugar, de dentro pra fora).
+ */
+export function scriptRaioX(p: {
+  readonly procurar: string;
+  readonly caixa: readonly string[];
+  readonly parar: readonly string[];
+  readonly resposta: readonly string[];
+}): string {
+  return `(() => { /*raio-x*/
+    ${VISIVEL}
+    ${DESCREVER_ELEMENTO}
+    ${TAMANHO}
+    const contar = (lista) => {
+      const r = {};
+      for (const s of lista) {
+        const achados = [...document.querySelectorAll(s)];
+        r[s] = achados.length + ' (' + achados.filter(visivel).length + ' visíveis)';
+      }
+      return r;
+    };
+    const esbocar = (el, niveis, recuo, linhas) => {
+      if (linhas.length >= 60) return;
+      linhas.push(recuo + descrever(el) + tamanho(el));
+      if (niveis > 0) for (const filho of [...el.children].slice(0, 10)) esbocar(filho, niveis - 1, recuo + '  ', linhas);
+    };
+    const ultimaResposta = {};
+    for (const s of ${j(p.resposta)}) {
+      const achados = document.querySelectorAll(s);
+      if (achados.length === 0) continue;
+      const linhas = [];
+      esbocar(achados[achados.length - 1], 4, '', linhas);
+      ultimaResposta[s] = linhas;
+    }
+    const procurado = ${j(p.procurar)};
+    const ondeAparece = [];
+    const vistos = new Set();
+    const andar = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (andar.nextNode() && ondeAparece.length < 8) {
+      const el = andar.currentNode.parentElement;
+      if (!el || vistos.has(el) || !andar.currentNode.nodeValue.includes(procurado)) continue;
+      if (el.closest('script, style, noscript, template')) continue;
+      vistos.add(el);
+      const cadeia = [];
+      for (let a = el; a && a !== document.body && cadeia.length < 30; a = a.parentElement) cadeia.push(descrever(a) + tamanho(a));
+      ondeAparece.push(cadeia);
+    }
+    return {
+      caminho: location.pathname.split('/').slice(0, 2).join('/'),
+      contagens: { caixa: contar(${j(p.caixa)}), parar: contar(${j(p.parar)}), resposta: contar(${j(p.resposta)}) },
+      ultimaResposta,
+      ondeAparece,
+    };
   })()`;
 }

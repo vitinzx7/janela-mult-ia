@@ -157,3 +157,34 @@ test('host parecido mas de outro dono não passa por o do site', async () => {
 test('criarAdaptador devolve o adaptador do site pedido', () => {
   for (const ia of IAS) assert.equal(criarAdaptador(ia, new PaginaFalsa()).ia, ia);
 });
+
+test('raioX leva pra página os candidatos do site e o texto procurado, e devolve o que ela mediu', async () => {
+  const { pagina, ad } = montar('chatgpt');
+  const medido = { contagens: {} };
+  pagina.responder = (t) => (t === 'raio-x' ? medido : '#caixa');
+  assert.equal(await ad.raioX('OK'), medido);
+  const script = pagina.scripts.at(-1) ?? '';
+  const site = SITES_WEB.chatgpt;
+  for (const s of [...site.caixa, ...site.parar, ...site.resposta, 'OK']) {
+    assert.ok(script.includes(JSON.stringify(s)), `faltou ${s} no script`);
+  }
+});
+
+test('botoesPertoDaCaixa: lista de textos, ou null quando a página não achou a caixa', async () => {
+  const { pagina, ad } = montar();
+  pagina.responder = (t) => (t === 'botoes' ? ['button[data-testid=stop-button]{0}'] : '#caixa');
+  assert.deepEqual(await ad.botoesPertoDaCaixa(), ['button[data-testid=stop-button]{0}']);
+  pagina.responder = (t) => (t === 'botoes' ? null : '#caixa');
+  assert.equal(await ad.botoesPertoDaCaixa(), null);
+});
+
+test('medição que falha não acende o semáforo', async () => {
+  const { pagina, ad } = montar();
+  pagina.responder = (t) => {
+    if (t === 'raio-x' || t === 'botoes') throw new Error('página fechou');
+    return '#caixa';
+  };
+  await assert.rejects(ad.raioX('OK'), /página fechou/);
+  await assert.rejects(ad.botoesPertoDaCaixa(), /página fechou/);
+  assert.deepEqual(await ad.checarSaude(), { ok: true });
+});

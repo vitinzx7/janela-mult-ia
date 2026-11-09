@@ -12,6 +12,19 @@ import { IAS, type IaId } from '../../src/nucleo/tipos';
 const PASTA = join(__dirname, '..', '..', '..', 'test', 'electron', 'fixtures');
 const TEXTO = 'primeira linha\nsegunda linha\n\nquarta linha depois de uma vazia';
 
+// O que o raio-x deve achar em cada fixture (quem define é o fixture, não o site de verdade).
+const ESPERADO: Readonly<Record<IaId, { readonly parar: string; readonly resposta: string }>> = {
+  claude: { parar: '"Stop response"', resposta: 'div.font-claude-response{' },
+  chatgpt: { parar: '[data-testid=stop-button]', resposta: 'div[data-message-author-role=assistant]{' },
+  gemini: { parar: 'button.stop{', resposta: 'message-content{' },
+};
+
+interface RaioXVisto {
+  readonly contagens?: { readonly resposta?: Readonly<Record<string, string>> };
+  readonly ultimaResposta?: Readonly<Record<string, readonly string[]>>;
+  readonly ondeAparece?: readonly (readonly string[])[];
+}
+
 const dorme = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 async function ate(cond: () => Promise<boolean>, ms: number): Promise<boolean> {
@@ -63,6 +76,9 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere((await ad.checarSaude()).ok, 'saúde ok com a página aberta');
     confere((await ad.lerUltimaResposta()) === 'resposta antiga', 'lerUltimaResposta devolve só a última (a antiga, antes de enviar)');
     confere(!(await ad.estaGerando()), 'estaGerando é false antes de enviar');
+    const botoesAntes = (await ad.botoesPertoDaCaixa()) ?? [];
+    confere(botoesAntes.some((b) => b.includes('[data-testid=send-button]')), `antes de enviar, os botões perto da caixa mostram o de enviar (${botoesAntes.join(' | ')})`);
+    confere(!botoesAntes.join(' ').includes('@'), 'rótulo com @ não sai na lista de botões');
 
     await espiar('document.querySelector("[contenteditable]").textContent = "lixo que ja estava"');
     await ad.escrever(TEXTO);
@@ -73,6 +89,8 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
 
     await ad.enviar();
     confere(await ate(() => ad.estaGerando(), 3000), 'estaGerando virou true depois de enviar');
+    const botoesGerando = (await ad.botoesPertoDaCaixa()) ?? [];
+    confere(botoesGerando.some((b) => b.includes(ESPERADO[ia].parar)), `gerando, os botões perto da caixa mostram o de parar (${botoesGerando.join(' | ')})`);
     let parcial: string | null = null;
     confere(
       await ate(async () => {
@@ -88,6 +106,13 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere((await ad.lerUltimaResposta()) === `RESPOSTA: ${TEXTO}`, 'lerUltimaResposta devolve a resposta nova completa (não a antiga)');
     confere((await caixaTexto()).trim() === '', 'caixa esvaziou depois de enviar');
     confere((await ad.checarSaude()).ok, 'saúde ok no fim');
+
+    const primeiro = SITES_WEB[ia].resposta[0] ?? '';
+    const raio = (await ad.raioX('RESPOSTA')) as RaioXVisto;
+    confere(!/secreta|segredo|@|primeira linha/.test(JSON.stringify(raio)), 'o raio-x não traz texto da página (título de conversa, @, a conversa)');
+    confere((raio.contagens?.resposta?.[primeiro] ?? '').startsWith('2 '), `o raio-x conta as 2 respostas (${JSON.stringify(raio.contagens?.resposta)})`);
+    confere((raio.ondeAparece ?? []).some((c) => c[0]?.startsWith(ESPERADO[ia].resposta) === true), `o raio-x acha a resposta pelo texto procurado (${JSON.stringify(raio.ondeAparece)})`);
+    confere((raio.ultimaResposta?.[primeiro] ?? []).length > 0, 'o raio-x esboça a última resposta');
 
     const d = await ad.diagnosticar();
     confere(d.caixa !== null, `diagnosticar acha a caixa (${d.caixa})`);
