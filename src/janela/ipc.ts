@@ -249,7 +249,13 @@ export interface EstadoDoPainel {
   /** Tem chat aberto pra testar. */
   readonly podeTestar: boolean;
   /** O último resultado dos testes de cada chat: os passos do teste dos adaptadores e o jeito do anexo. */
-  readonly testes: readonly { readonly rotulo: string; readonly passos: readonly ResultadoDoPasso[]; readonly anexo: string | null }[];
+  readonly testes: readonly {
+    readonly rotulo: string;
+    readonly passos: readonly ResultadoDoPasso[];
+    readonly anexo: string | null;
+    /** O que a medição do seletor de modelo achou (ex.: "7 opções"), ou null se não mediu. */
+    readonly modelos: string | null;
+  }[];
 }
 
 export type ComandoDoPainel =
@@ -273,6 +279,8 @@ export type ComandoDoPainel =
   | { readonly tipo: 'aba'; readonly aba: AbaDoPainel }
   | { readonly tipo: 'testar-adaptadores' }
   | { readonly tipo: 'testar-anexo' }
+  /** Medição: abre e fecha o seletor de modelo de cada chat e registra as opções (não envia nada). */
+  | { readonly tipo: 'medir-modelos' }
   /** Apaga a arrumação salva: a próxima abertura volta pra de partida. */
   | { readonly tipo: 'esquecer-arrumacao' }
   | { readonly tipo: 'fechar-painel' };
@@ -363,6 +371,7 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     case 'fechar-painel':
     case 'testar-adaptadores':
     case 'testar-anexo':
+    case 'medir-modelos':
     case 'esquecer-arrumacao':
       return { tipo: o['tipo'] };
     case 'aprovar':

@@ -57,6 +57,10 @@ export class PaginaFalsa implements Pagina {
     this.chamadas.push(`tecla:${[tecla, ...modificadores].join('+')}`);
   }
 
+  async clicar(x: number, y: number): Promise<void> {
+    this.chamadas.push(`clique:${x},${y}`);
+  }
+
   async navegar(url: string): Promise<void> {
     this.chamadas.push(`navegar:${url}`);
     this.urlAtual = url;

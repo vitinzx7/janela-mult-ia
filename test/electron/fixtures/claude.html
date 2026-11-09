@@ -3,6 +3,11 @@
 <title>fixture claude</title>
 <!-- Imita só o pedaço do DOM (como o raio-x de 09/11 mediu) de claude que src/adaptadores/seletores.ts usa. Não é o site. -->
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
+<header>
+<button type="button" id="upgrade">Upgrade to Pro</button>
+<button type="button" id="seletor-modelo" aria-haspopup="menu">Opus 5</button>
+<div id="menu-modelo" role="menu" hidden><div role="menuitem">Opus 5</div><div role="menuitem">Sonnet 5</div><div role="menuitem">Haiku 5</div></div>
+</header>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
   <div class="user" data-testid="user-message">pergunta antiga</div>
@@ -67,4 +72,13 @@
     cartao.querySelector('.nome').textContent = f.name.replace(/\.[^.]+$/, '');
     document.querySelector('form').prepend(cartao);
   });
+</script>
+<!-- Seletor de modelo inventado no molde do Radix (o do ChatGPT): abre só no pointerdown, então o click() de
+     script não abre; Esc fecha. O "Upgrade to Pro" é a armadilha: a medição não pode clicar nele. -->
+<script>
+  document.getElementById('upgrade').addEventListener('click', () => { document.body.dataset.upgrade = 'clicado'; });
+  const seletorModelo = document.getElementById('seletor-modelo');
+  const menuModelo = document.getElementById('menu-modelo');
+  seletorModelo.addEventListener('pointerdown', (e) => { if (e.button === 0) menuModelo.hidden = !menuModelo.hidden; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menuModelo.hidden = true; });
 </script>
