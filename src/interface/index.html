@@ -3,12 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Barra da Janela Multi-IA</title>
+<title>Mesa da Janela Multi-IA</title>
 <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-<div id="linha-paineis"></div>
-<div id="linha-teste"><button id="testar" type="button">Testar adaptadores (gasta 1 mensagem por IA)</button><span id="resumo-teste"></span></div>
+<header id="barra">
+<strong class="marca">Janela Multi-IA</strong>
+<span id="adicionar"></span>
+<span id="chats"></span>
+<span class="espaco"></span>
+<button id="testar" type="button" title="Gasta 1 mensagem em cada chat aberto">Testar adaptadores</button>
+<span id="resumo-teste"></span>
+</header>
 <script src="ui.js"></script>
 </body>
 </html>

@@ -12,9 +12,9 @@ import { RelogioTravado, soltar } from './falsos/relogio-travado';
 function montar(fontes: Partial<Record<IaId, FonteDoPainel>>, relogio = new RelogioTravado()) {
   const mudancas: string[] = [];
   const s = new Semaforo({
-    ias: IAS,
+    ids: () => IAS,
     relogio,
-    fonte: (ia) => fontes[ia] ?? null,
+    fonte: (id) => fontes[id as IaId] ?? null,
     aoMudar: (ia, antes, depois) => mudancas.push(`${ia}: ${descreverLuz(antes)} -> ${descreverLuz(depois)}`),
   });
   return { s, mudancas, relogio };
@@ -132,4 +132,18 @@ test('comTempoLimite: devolve o valor se chega antes; erra se o limite chega ant
 test('Luz exportada tem o formato esperado', () => {
   const l: Luz = { cor: 'cinza', faltando: [] };
   assert.equal(descreverLuz(l), 'cinza');
+});
+
+test('chats nascem e somem: o ciclo lê a lista de novo; esquecer tira a luz de um chat fechado', async () => {
+  const ids: string[] = ['claude-1'];
+  const fontes: Record<string, FonteDoPainel> = { 'claude-1': { adaptador: adaptador('claude') } };
+  const s = new Semaforo({ ids: () => ids, relogio: new RelogioTravado(), fonte: (id) => fontes[id] ?? null, aoMudar: () => undefined });
+  await s.ciclo();
+  assert.equal(s.luz('claude-2').cor, 'cinza', 'chat que ainda não existe é cinza');
+  ids.push('claude-2');
+  fontes['claude-2'] = { adaptador: adaptador('claude') };
+  await s.ciclo();
+  assert.equal(s.luz('claude-2').cor, 'verde');
+  s.esquecer('claude-2');
+  assert.equal(s.luz('claude-2').cor, 'cinza');
 });
