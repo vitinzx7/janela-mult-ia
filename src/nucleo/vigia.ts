@@ -34,7 +34,6 @@ export async function vigiarAteTerminar(p: {
   const { adaptador, relogio } = p;
   const o = { ...OPCOES_PADRAO_VIGIA, ...p.opcoes };
   const inicio = relogio.agora();
-  let viuGerando = false;
   let ultimoTexto: string | null = null;
   let textoDesde = inicio;
   let ultimoErro: string | null = null;
@@ -52,9 +51,9 @@ export async function vigiarAteTerminar(p: {
     try {
       const resposta = await adaptador.lerUltimaResposta();
       const gerando = await adaptador.estaGerando();
-      if (gerando) viuGerando = true;
-      // Sem isso a resposta velha da conversa viraria "resultado".
-      const nova = resposta !== null && (resposta !== p.respostaAntes || viuGerando);
+      // Sem isso a resposta velha da conversa viraria "resultado". Ter visto "gerando" não basta:
+      // o site pode mostrar o botão de parar e desistir sem criar resposta nova.
+      const nova = resposta !== null && resposta !== p.respostaAntes;
       if (nova) {
         if (resposta !== ultimoTexto) {
           ultimoTexto = resposta;

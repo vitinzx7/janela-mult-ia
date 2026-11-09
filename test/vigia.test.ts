@@ -136,3 +136,23 @@ test('falso: aoEnviar responde conforme o enviado e abrirConversaNova zera', asy
   assert.equal(await a.lerUltimaResposta(), null);
   assert.equal(a.conversasNovas, 1);
 });
+
+test('gerou e parou sem resposta nova: a resposta velha não volta como resultado', async () => {
+  const relogio = new RelogioFalso();
+  const a = new AdaptadorFalso('gemini', relogio);
+  a.definirRespostaAnterior('resposta velha');
+  a.aoEnviar = () => [
+    { emMs: 0, texto: null, gerando: true },
+    { emMs: 2000, texto: null, gerando: false },
+  ];
+  await a.enviar();
+  const fim = await vigiarAteTerminar({
+    adaptador: a,
+    terminou: (r) => r.trimEnd().endsWith('[[PRONTO X]]'),
+    respostaAntes: 'resposta velha',
+    relogio,
+    opcoes: { intervaloMs: 1000, tempoMaximoMs: 20000, estabilidadeMs: 3000 },
+  });
+  assert.equal(fim.como, 'tempo-esgotado');
+  assert.equal(fim.texto, null);
+});
