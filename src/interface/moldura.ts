@@ -12,6 +12,7 @@
     memoria: boolean;
     maximizado: boolean;
     podePassarContexto: boolean;
+    temChatCompleto: boolean;
     ligacao: 'nenhum' | 'origem' | 'pode-receber' | 'ja-ligado';
     luz: { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] };
     alturaTitulo: number;
@@ -143,7 +144,8 @@
   doMenu('cracha', 'cracha');
   doMenu('contexto', 'passar-contexto');
   doMenu('receber', 'receber-memoria');
-  doMenu('guardar', 'guardar-conversa');
+  doMenu('completo', 'chat-completo');
+  doMenu('copiar', 'copiar-de-novo');
 
   const ao = (id: string, tipo: string): void => {
     document.getElementById(id)?.addEventListener('click', () => void api.comando({ tipo }));
@@ -191,7 +193,7 @@
     mostrarSe('cracha', e.ligado && !e.mestre && !e.memoria);
     mostrarSe('contexto', e.podePassarContexto);
     mostrarSe('receber', e.memoria);
-    mostrarSe('guardar', e.memoria);
+    mostrarSe('copiar', e.temChatCompleto);
     const rotulo = document.getElementById('rotulo');
     const luz = document.getElementById('luz');
     const falta = document.getElementById('falta');

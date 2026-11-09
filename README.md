@@ -58,8 +58,8 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
 
 - Arrastar pela barra de título; redimensionar pelas bordas e cantos; clicar num chat (na barra ou dentro
   da página) traz ele pra frente, sem perder o foco do teclado.
-- Na barra de título de cada chat ficam só `⋯ – ×`. O `⋯` abre ali mesmo `ligar`, `★ crachá` (em chat com
-  linha, no modo agente), `guardar esta conversa` e `receber memória inteira` (na memória única). `–` esconde (continua gastando RAM; volta pela
+- Na barra de título de cada chat ficam só `⋯ – ×`. O `⋯` abre ali mesmo `ligar`, `★ crachá` e `passar contexto` (no modo
+  agente), `chat completo`, `copiar de novo` e `receber memória inteira` (na memória única). `–` esconde (continua gastando RAM; volta pela
   ficha dele na barra de cima); `×` fecha (libera a RAM).
 - Na barra de cima: uma ficha por chat, com a bolinha do semáforo (verde: o adaptador acha o que precisa;
   vermelha: com o que falta, ex.: `caixa`, `login`; cinza: carregando), o `+`, que abre ali mesmo as 3 IAs
@@ -239,15 +239,17 @@ Os chats de um grupo "viram um só": o que você conversa com um chega nos outro
 - Só vai o que falta (escolha do Vitin em 09/11): o que um chat já levou não vai de novo, e a troca dele mesmo
   não volta pra ele. Cada arquivo diz qual parte é ("parte 2: continua das partes anteriores"). Linha
   pausada não repassa.
-- **Guardar esta conversa** (do chat pra memória): `⋯ › guardar esta conversa` num chat do grupo lê a conversa aberta nele inteira
-  (rolando a página até o começo e voltando) e põe na memória do grupo, palavra por palavra, antes do que foi
-  guardado depois. Os outros chats recebem quando você clica neles. Ler de novo não repete. No log,
-  `CONVERSA <chat> {...}` com contagens e estrutura (se precisou rolar, se carregou mais), nunca o texto.
+- **Chat completo**: `⋯ › chat completo` (em qualquer chat, ou Config › Chats › Conversa) lê a conversa aberta
+  inteira, rolando a página até o começo e voltando, e **copia pra área de transferência**, pra você colar onde
+  quiser (o jeito manual). `copiar de novo` recopia o último lido na hora, sem ler tudo outra vez. Se o chat está
+  num grupo em memória única, as trocas também entram na memória do grupo, antes do que foi guardado depois (ler
+  de novo não repete). A área de transferência é do sistema: qualquer programa aberto pode ler o que está nela.
+  No log, `CONVERSA <chat> {...}` com contagens e estrutura, nunca o texto.
 - **Receber memória inteira** (da memória pro chat): `⋯ › receber memória inteira` num chat do grupo anexa tudo
   o que o grupo guardou (inclusive as trocas dele), sem enviar. É pra quando você abre conversa nova nele ou a IA se perde. Depois volta a ir só o que falta.
-- **Ver e limpar**: no grupo em memória única, `⚙ Config › Grupos e linhas` tem "Memória (N trocas
+- **Ver, copiar e limpar**: no grupo em memória única, `⚙ Config › Grupos e linhas` tem "Memória (N trocas
   guardadas)". Aberta, mostra o texto guardado (pra conferir sem abrir o arquivo no site: o Gemini não abre
-  o .txt anexado) e "limpar memória", que pede confirmação e faz o próximo anexo começar do zero.
+  o .txt anexado), "copiar" e "limpar memória", que pede confirmação e faz o próximo anexo começar do zero.
 - A memória mora nos chats do grupo que estão abertos: chat novo ligado ao grupo recebe tudo o que eles
   guardaram, e fechar um chat apaga só as trocas dele. Pra outro contexto: "limpar memória", ou um grupo
   novo só com chats novos (cada grupo tem a sua memória).
@@ -256,7 +258,7 @@ Os chats de um grupo "viram um só": o que você conversa com um chega nos outro
 Limites conhecidos:
 
 - O que um chat conversou antes de entrar no grupo (ou antes de ligar o modo) não entra sozinho: use
-  `⋯ › guardar esta conversa`. A leitura rola a página porque o Claude só desenha as mensagens perto da tela e o
+  `⋯ › chat completo`. A leitura rola a página porque o Claude só desenha as mensagens perto da tela e o
   Gemini só carrega as antigas quando a conversa sobe; nas páginas falsas leu as 20 trocas nos 3, nos sites
   ainda não foi medida.
 - Se você tirar o anexo antes de enviar, a janela conta como enviado e não manda de novo.
