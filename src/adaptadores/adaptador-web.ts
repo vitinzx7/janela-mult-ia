@@ -12,6 +12,9 @@ import {
 
 export const ESPERA_CAIXA_MS = 20_000;
 const PASSO_ESPERA_MS = 250;
+// Tecla (sendInputEvent) e texto (insertText) chegam na página por caminhos diferentes e podem
+// se cruzar; esta pausa deixa a tecla chegar antes do texto seguinte.
+export const PAUSA_TECLA_MS = 40;
 
 const relogioReal: Relogio = {
   agora: () => Date.now(),
@@ -76,7 +79,10 @@ export class AdaptadorWeb implements Adaptador {
       if (vazia !== true) throw new ErroElemento('caixa', this.ia, 'não consegui limpar o que já estava escrito');
       const linhas = texto.replace(/\r\n?/g, '\n').split('\n');
       for (const [i, linha] of linhas.entries()) {
-        if (i > 0) await this.pagina.teclar('Enter', ['shift']); // nova linha sem enviar
+        if (i > 0) {
+          await this.pagina.teclar('Enter', ['shift']); // nova linha sem enviar
+          await this.relogio.esperar(PAUSA_TECLA_MS);
+        }
         if (linha !== '') await this.pagina.inserirTexto(linha);
       }
     });

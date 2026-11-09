@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AdaptadorWeb, ESPERA_CAIXA_MS } from '../src/adaptadores/adaptador-web';
+import { AdaptadorWeb, ESPERA_CAIXA_MS, PAUSA_TECLA_MS } from '../src/adaptadores/adaptador-web';
 import { criarAdaptador } from '../src/adaptadores/index';
 import { SITES_WEB } from '../src/adaptadores/seletores';
 import { IAS } from '../src/nucleo/tipos';
@@ -26,6 +26,12 @@ test('escrever digita linha por linha, com Shift+Enter entre elas e sem Enter pu
     'tecla:Enter+shift',
     'inserir:tres',
   ]);
+});
+
+test('escrever dá uma pausa depois de cada Shift+Enter, pro texto seguinte não passar na frente', async () => {
+  const { relogio, ad } = montar();
+  await ad.escrever('a\nb\nc');
+  assert.equal(relogio.agora(), 2 * PAUSA_TECLA_MS);
 });
 
 test('escrever aceita fim de linha do Windows', async () => {
