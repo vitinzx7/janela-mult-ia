@@ -1,5 +1,5 @@
 // Contrato compartilhado do núcleo. O núcleo não importa electron nem mexe em HTML:
-// fala com cada site só pelas seis operações de Adaptador.
+// fala com cada site só pelas operações de Adaptador.
 
 /** O site de um chat. Pode haver mais de um chat do mesmo site. */
 export type IaId = 'claude' | 'chatgpt' | 'gemini';
@@ -24,6 +24,13 @@ export type Saude =
   | { readonly ok: true }
   | { readonly ok: false; readonly faltando: readonly string[] };
 
+/** Um arquivo de texto pra anexar na caixa de um chat (é assim que a memória única chega nele). */
+export interface ArquivoDeTexto {
+  /** Precisa ser único na página: o adaptador confere pelo nome (sem a extensão) se o arquivo apareceu. */
+  readonly nome: string;
+  readonly conteudo: string;
+}
+
 /** As operações que todo adaptador (um por chat, do site do chat) oferece. Só o adaptador toca no HTML. */
 export interface Adaptador {
   readonly ia: IaId;
@@ -34,6 +41,10 @@ export interface Adaptador {
   lerUltimaResposta(): Promise<string | null>;
   estaGerando(): Promise<boolean>;
   checarSaude(): Promise<Saude>;
+  /** A última mensagem do Vitin na conversa (a pergunta). null quando a conversa ainda não tem nenhuma. */
+  lerUltimaPergunta(): Promise<string | null>;
+  /** Anexa o arquivo na caixa, sem enviar. Dá erro se o arquivo não aparecer na página. */
+  anexar(arquivo: ArquivoDeTexto): Promise<void>;
 }
 
 export type Resultado<T> =

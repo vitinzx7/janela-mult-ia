@@ -64,20 +64,29 @@
     }, PASSO_MS);
   }
 </script>
-<!-- Anexo: este fixture só aceita SOLTAR o arquivo (inventado; não é o que o site faz). Quem ouve é o form,
-     por fora da caixa: o evento sobe da caixa até ele. -->
+<!-- Anexo: aceita COLAR, como o site no teste logado de 09/11, e também SOLTAR o arquivo (no site o soltar não
+     foi medido; aqui é pra exercitar esse caminho). Quem ouve o soltar é o form, por fora da caixa. -->
 <script>
   const zona = document.querySelector('form');
-  zona.addEventListener('dragover', (e) => e.preventDefault());
-  zona.addEventListener('drop', async (e) => {
-    const f = e.dataTransfer && e.dataTransfer.files[0];
-    if (!f) return;
-    e.preventDefault();
+  async function anexarCartao(f) {
     const texto = await f.text();
     const cartao = document.createElement('div');
     cartao.className = 'anexo';
     cartao.textContent = f.name;
     cartao.dataset.conteudo = texto;
     zona.prepend(cartao);
+  }
+  caixa.addEventListener('paste', (e) => {
+    const f = e.clipboardData && e.clipboardData.files[0];
+    if (!f) return;
+    e.preventDefault();
+    void anexarCartao(f);
+  });
+  zona.addEventListener('dragover', (e) => e.preventDefault());
+  zona.addEventListener('drop', (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    void anexarCartao(f);
   });
 </script>

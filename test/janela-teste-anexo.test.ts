@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { OlharDoAnexo, TentativaDeAnexo } from '../src/adaptadores/adaptador-web';
-import type { ArquivoDeTexto, JeitoDeAnexar } from '../src/adaptadores/scripts';
+import type { JeitoDeAnexar } from '../src/adaptadores/scripts';
+import type { ArquivoDeTexto } from '../src/nucleo/tipos';
 import { arquivoDeTeste, CONTEUDO_DO_TESTE, ESPERA_DO_ANEXO_MS, testarAnexo, type AlvoDoTesteDeAnexo } from '../src/janela/teste-anexo';
 import { RelogioFalso } from './falsos/relogio-falso';
 import { RelogioTravado, soltar } from './falsos/relogio-travado';

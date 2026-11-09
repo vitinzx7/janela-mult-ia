@@ -17,11 +17,12 @@ const PASTA = join(__dirname, '..', '..', '..', 'test', 'electron', 'fixtures');
 const TEXTO = 'primeira linha\nsegunda linha\n\nquarta linha depois de uma vazia';
 
 // O que o raio-x deve achar em cada fixture (quem define é o fixture, não o site de verdade).
-// O jeito de anexar de cada fixture é inventado: um diferente em cada, pra exercitar os três caminhos.
-const ESPERADO: Readonly<Record<IaId, { readonly parar: string; readonly resposta: string; readonly anexo: JeitoDeAnexar }>> = {
-  claude: { parar: '[data-testid=chat-input-stop]', resposta: 'div.standard-markdown{', anexo: 'colar' },
-  chatgpt: { parar: 'aria-label="Stop"', resposta: 'div[data-markdown-text-style]{', anexo: 'input' },
-  gemini: { parar: 'aria-label="Parar resposta"', resposta: 'message-content{', anexo: 'soltar' },
+// Anexo: os 3 fixtures aceitam colar, como os sites no teste logado de 09/11. Dois aceitam também outro
+// jeito, pra esses caminhos continuarem testados (o teste do anexo para no primeiro que dá certo).
+const ESPERADO: Readonly<Record<IaId, { readonly parar: string; readonly resposta: string; readonly outroJeito: JeitoDeAnexar | null }>> = {
+  claude: { parar: '[data-testid=chat-input-stop]', resposta: 'div.standard-markdown{', outroJeito: null },
+  chatgpt: { parar: 'aria-label="Stop"', resposta: 'div[data-markdown-text-style]{', outroJeito: 'input' },
+  gemini: { parar: 'aria-label="Parar resposta"', resposta: 'message-content{', outroJeito: 'soltar' },
 };
 
 interface RaioXVisto {
@@ -134,12 +135,31 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     // lê é o JavaScript da página (outro mundo): se o conteúdo chega inteiro, o caminho funciona.
     const linhas: string[] = [];
     const anexo = await testarAnexo(ad, arquivoDeTeste('teste1'), relogioReal, (l) => linhas.push(l), { esperaMs: 1500 });
-    confere(anexo.jeito === ESPERADO[ia].anexo, `o teste do anexo achou o jeito do fixture: ${anexo.jeito} (${linhas.join(' / ')})`);
-    const conteudos = await espiar<string[]>('[...document.querySelectorAll(".anexo")].map(a => a.dataset.conteudo)');
-    confere(conteudos.length === 1, `um anexo só: parou no primeiro jeito que deu certo (${conteudos.length})`);
-    confere(conteudos[0] === CONTEUDO_DO_TESTE, `a página leu o arquivo inteiro (${JSON.stringify(conteudos[0])})`);
-    confere((await mensagens()).length === 1, 'o teste do anexo não enviou nada');
+    confere(anexo.jeito === 'colar', `o teste do anexo para no colar, como nos sites: ${anexo.jeito} (${linhas.join(' / ')})`);
+    const conteudos = (): Promise<string[]> => espiar<string[]>('[...document.querySelectorAll(".anexo")].map(a => a.dataset.conteudo)');
+    const anexados = (await ate(async () => (await conteudos()).length > 0, 2000)) ? await conteudos() : [];
+    confere(anexados.length === 1, `um anexo só: parou no primeiro jeito que deu certo (${anexados.length})`);
+    confere(anexados[0] === CONTEUDO_DO_TESTE, `a página leu o arquivo inteiro (${JSON.stringify(anexados[0])})`);
     confere(!/secreta|segredo|@|pergunta antiga|Arquivo de teste/.test(linhas.join(' ')), 'as linhas do teste do anexo não trazem texto da página');
+
+    const outro = ESPERADO[ia].outroJeito;
+    if (outro !== null) {
+      const t = await ad.tentarAnexar(outro, { nome: 'anexo-outro1.txt', conteudo: 'pelo outro caminho' });
+      const apareceu = await ate(async () => (await conteudos()).includes('pelo outro caminho'), 2000);
+      confere(t.disparou && apareceu, `o ${outro} também anexa, com o conteúdo inteiro (${t.detalhe})`);
+    }
+
+    // A operação de verdade: anexa do jeito do site e só dá certo quando o nome aparece.
+    await ad.anexar({ nome: 'memoria-abc123.txt', conteudo: 'memória do grupo' });
+    confere(await ate(async () => (await conteudos()).includes('memória do grupo'), 2000), `anexar põe o arquivo na caixa, com o conteúdo inteiro (${JSON.stringify(await conteudos())})`);
+    let repetido = '';
+    try {
+      await ad.anexar({ nome: 'memoria-abc123.txt', conteudo: 'de novo' });
+    } catch (e) {
+      repetido = e instanceof Error ? e.message : String(e);
+    }
+    confere(/já tem/.test(repetido), `anexar com um nome que já está na página é erro, em vez de dar certo sem conferir (${repetido})`);
+    confere((await mensagens()).length === 1, 'anexar e o teste do anexo não enviaram nada');
   } catch (e) {
     confere(false, `exceção: ${e instanceof Error ? e.message : String(e)}`);
   }

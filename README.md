@@ -63,7 +63,7 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
 - Partida: um chat de cada IA, lado a lado. Chat a mais nasce menor, em diagonal, sem cair exatamente em
   cima de outro. Encolher a janela empurra os chats pra dentro; crescer devolve cada um pro lugar escolhido.
 - Ainda não guarda a arrumação entre uma abertura e outra.
-- "Testar adaptadores" roda as 6 operações em cada chat aberto e gasta 1 mensagem por chat. "Testar
+- "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta 1 mensagem por chat. "Testar
   anexo" não envia nada (ver "Teste do anexo" abaixo).
 
 Como foi medido (Electron 45, mouse e teclado de verdade simulados com XTest no Xvfb):
@@ -82,7 +82,7 @@ Como foi medido (Electron 45, mouse e teclado de verdade simulados com XTest no 
 - `src/janela/`: processo principal (`main.ts`), a mesa (`mesa.ts`: geometria e ordem, testada sem
   Electron), IPC validado da mesa e das molduras, segurança das páginas, semáforo, teste dos adaptadores.
 - `src/interface/`: a mesa (`index.html`, `ui.ts`) e a moldura de cada chat (`moldura.html`, `moldura.ts`).
-- `npm run test:electron`: roda as 6 operações no Chromium de verdade contra páginas falsas locais
+- `npm run test:electron`: roda as operações no Chromium de verdade contra páginas falsas locais
   (sem rede).
 - Conhecido: deslogado, o ChatGPT mostra uma caixa diferente e o semáforo diz `caixa` em vez de `login`.
 
@@ -197,7 +197,7 @@ Regras (as com * foram decididas na construção e estão no CLAUDE.md pra confi
 O núcleo não importa Electron nem mexe em HTML; `test/arquitetura.test.ts` falha se isso mudar, e o
 `tsconfig` não inclui a lib DOM.
 
-- `tipos.ts`: o contrato. As seis operações do adaptador, chat, linha, grupos, efeitos e envio pendente.
+- `tipos.ts`: o contrato. As operações do adaptador, chat, linha, grupos, efeitos e envio pendente.
 - `estado.ts`: decide o que muda (modo, linhas, grupos, mestres) e devolve uma lista de efeitos; não executa nada.
 - `fila.ts`: fila de aprovação. O envio sai congelado: o que é aprovado é o que a prévia mostrou.
 - `marcas.ts`: gera as marcas e acha os blocos e a marca de fim no texto das IAs.

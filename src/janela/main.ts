@@ -358,7 +358,6 @@ async function testarAdaptadores(): Promise<void> {
               sonda: async () => (await doSite.botoesPertoDaCaixa())?.join(' | ') ?? 'caixa não achada',
               aoObservar: (linha) => log(`TESTE ${v.id} viu ${linha}`),
             },
-        doSite === null ? undefined : () => doSite.lerUltimaPergunta(),
       );
       if (doSite !== null && vivos.has(v.id)) await registrarRaioX(v.id, doSite);
     }

@@ -12,6 +12,7 @@
 // língua: no raio-x de 09/11 o Claude e o Gemini estavam em português e o ChatGPT em inglês.
 
 import type { IaId } from '../nucleo/tipos';
+import type { JeitoDeAnexar } from './scripts';
 
 /** Como ler uma mensagem (da IA ou sua): a mensagem inteira e, dentro dela, só o texto. */
 export interface LeituraDeMensagem {
@@ -37,8 +38,10 @@ export interface SiteWeb {
   /** Botão de parar: visível = a IA está gerando. */
   readonly parar: readonly string[];
   readonly resposta: readonly LeituraDeMensagem[];
-  /** As suas mensagens (a pergunta). Por enquanto só o teste logado lê; é medição pra memória única. */
+  /** As suas mensagens (a pergunta), pra memória única. */
   readonly pergunta: readonly LeituraDeMensagem[];
+  /** Como anexar um arquivo na caixa sem enviar. */
+  readonly anexar: JeitoDeAnexar;
 }
 
 export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
@@ -64,6 +67,7 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       // visto no raio-x de 09/11: tem só o texto enviado (41 caracteres, os mesmos do texto do teste)
       { mensagem: '[data-testid="user-message"]' },
     ],
+    anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
   },
   chatgpt: {
     ia: 'chatgpt',
@@ -89,6 +93,7 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       // visto no raio-x de 09/11: tem só o texto enviado (41 caracteres, os mesmos do texto do teste)
       { mensagem: '[data-user-message-bubble]' },
     ],
+    anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
   },
   gemini: {
     ia: 'gemini',
@@ -112,6 +117,7 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       // texto com um rótulo; o texto fica num p.query-text-line por linha.
       { mensagem: 'user-query', conteudo: '.query-text-line', juntar: '\n' },
     ],
+    anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
   },
 };
 

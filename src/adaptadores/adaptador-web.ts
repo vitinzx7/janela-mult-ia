@@ -1,4 +1,4 @@
-import type { Adaptador, IaId, Relogio, Saude } from '../nucleo/tipos';
+import type { Adaptador, ArquivoDeTexto, IaId, Relogio, Saude } from '../nucleo/tipos';
 import type { Pagina } from './pagina';
 import { SITES_WEB, seletoresDeResposta, type SiteWeb } from './seletores';
 import {
@@ -13,11 +13,12 @@ import {
   scriptLimparCaixa,
   scriptOlharAnexo,
   scriptRaioX,
-  type ArquivoDeTexto,
   type JeitoDeAnexar,
 } from './scripts';
 
 export const ESPERA_CAIXA_MS = 20_000;
+/** Quanto esperar o arquivo aparecer depois de anexar (no teste logado de 09/11 levou de 0,3 a 0,6 s). */
+export const ESPERA_ANEXO_MS = 10_000;
 const PASSO_ESPERA_MS = 250;
 // Tecla (sendInputEvent) e texto (insertText) chegam na página por caminhos diferentes e podem
 // se cruzar; esta pausa deixa a tecla chegar antes do texto seguinte.
@@ -28,7 +29,7 @@ const relogioReal: Relogio = {
   esperar: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
-type Operacao = 'abrirConversaNova' | 'escrever' | 'enviar' | 'lerUltimaResposta' | 'estaGerando';
+type Operacao = 'abrirConversaNova' | 'escrever' | 'enviar' | 'lerUltimaResposta' | 'estaGerando' | 'lerUltimaPergunta' | 'anexar';
 
 /** Erro de elemento: carrega o nome do elemento que falhou ('caixa', 'resposta', 'parar'...). */
 export class ErroElemento extends Error {
@@ -70,14 +71,12 @@ export interface MedidorDeAnexo {
   inputsDeArquivo(): Promise<readonly string[]>;
 }
 
-/** O adaptador de um site: as seis operações do núcleo e as medições do teste logado. */
+/** O adaptador de um site: as operações do núcleo e as medições do teste logado. */
 export interface AdaptadorDoSite extends Adaptador, MedidorDeAnexo {
   /** Estrutura da página (nunca o texto), pra achar seletor medindo em vez de chutar. */
   raioX(procurar: string): Promise<unknown>;
   /** Os botões visíveis perto da caixa, descritos; null se não achou a caixa. */
   botoesPertoDaCaixa(): Promise<readonly string[] | null>;
-  /** Texto da sua última mensagem na conversa, ou null. Medição pra memória única. */
-  lerUltimaPergunta(): Promise<string | null>;
 }
 
 export class AdaptadorWeb implements AdaptadorDoSite {
@@ -189,9 +188,33 @@ export class AdaptadorWeb implements AdaptadorDoSite {
   }
 
   async lerUltimaPergunta(): Promise<string | null> {
-    const r = await this.pagina.executar(scriptLerUltimaMensagem(this.site.pergunta));
-    if (r !== null && typeof r !== 'string') throw new ErroElemento('pergunta', this.ia, 'o script devolveu algo que não é texto');
-    return r;
+    return this.registrar('lerUltimaPergunta', 'pergunta', async () => {
+      const r = await this.pagina.executar(scriptLerUltimaMensagem(this.site.pergunta));
+      if (r === null) return null;
+      if (typeof r !== 'string') throw new ErroElemento('pergunta', this.ia, 'o script devolveu algo que não é texto');
+      return r;
+    });
+  }
+
+  /** Anexa do jeito medido pro site e só dá certo quando o nome do arquivo aparece na página. Nunca envia. */
+  async anexar(arquivo: ArquivoDeTexto): Promise<void> {
+    await this.registrar('anexar', 'anexo', async () => {
+      const procurar = arquivo.nome.replace(/\.[^.]+$/, '');
+      if (procurar.length < 6) throw new ErroElemento('anexo', this.ia, `nome curto demais pra conferir: ${JSON.stringify(arquivo.nome)}`);
+      if ((await this.olharAnexo(procurar)).cadeias.length > 0) {
+        throw new ErroElemento('anexo', this.ia, `já tem um "${procurar}" na página; não dá pra conferir se este apareceu`);
+      }
+      const t = await this.tentarAnexar(this.site.anexar, arquivo);
+      if (!t.disparou) throw new ErroElemento('anexo', this.ia, t.detalhe);
+      const inicio = this.relogio.agora();
+      for (;;) {
+        if ((await this.olharAnexo(procurar)).cadeias.length > 0) return;
+        if (this.relogio.agora() - inicio >= ESPERA_ANEXO_MS) {
+          throw new ErroElemento('anexo', this.ia, `o arquivo não apareceu na caixa em ${ESPERA_ANEXO_MS / 1000} s (${t.detalhe})`);
+        }
+        await this.relogio.esperar(PASSO_ESPERA_MS);
+      }
+    });
   }
 
   // O teste do anexo também fica fora do registrar: é medição, não operação do núcleo.
