@@ -18,6 +18,7 @@ button.aprovar { background: #1f5133; border-color: #2c7a4b; }
 button.aprovar:hover { background: #2a6a43; }
 button.recusar:hover, button.desligar:hover { background: #6a2a2d; }
 .grupo { border-left: 3px solid var(--linha); padding: 2px 0 2px 8px; margin-bottom: 10px; }
+.modo { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 4px; }
 .linha { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .linha span { flex: 1; }
 .linha.pausada span { color: #8a8a96; text-decoration: line-through dotted; }

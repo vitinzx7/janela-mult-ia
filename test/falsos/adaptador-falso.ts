@@ -1,4 +1,4 @@
-import type { Adaptador, IaId, Relogio, Saude } from '../../src/nucleo/tipos';
+import type { Adaptador, ArquivoDeTexto, IaId, Relogio, Saude } from '../../src/nucleo/tipos';
 
 export interface Quadro {
   /** Instante (ms depois do enviar) a partir do qual o quadro vale. */
@@ -11,6 +11,12 @@ export interface Quadro {
 export class AdaptadorFalso implements Adaptador {
   readonly escritos: string[] = [];
   readonly enviados: string[] = [];
+  /** O que o Vitin mandou digitando direto no site (sem passar pela janela). */
+  readonly doVitin: string[] = [];
+  /** Os arquivos anexados na caixa, na ordem. */
+  readonly anexos: ArquivoDeTexto[] = [];
+  /** Se não for null, o próximo anexar falha com esta mensagem (e volta a null). */
+  falhaAoAnexar: string | null = null;
   conversasNovas = 0;
   saude: Saude = { ok: true };
   /** Responde conforme o que foi enviado; null = a IA fica quieta (até um responderCom). */
@@ -19,6 +25,8 @@ export class AdaptadorFalso implements Adaptador {
   aoLer?: () => void;
 
   private caixa = '';
+  /** A última mensagem enviada na conversa (pela janela ou pelo Vitin). */
+  private pergunta: string | null = null;
   /** O que estava na tela quando a troca atual começou. */
   private resposta: string | null = null;
   private roteiro: readonly Quadro[] = [];
@@ -47,6 +55,7 @@ export class AdaptadorFalso implements Adaptador {
 
   async abrirConversaNova(): Promise<void> {
     this.resposta = null;
+    this.pergunta = null;
     this.roteiro = [];
     this.caixa = '';
     this.enviouAlgo = false;
@@ -62,10 +71,21 @@ export class AdaptadorFalso implements Adaptador {
     const enviado = this.caixa;
     this.enviados.push(enviado);
     this.caixa = '';
+    this.comecarTroca(enviado, this.aoEnviar?.(enviado) ?? []);
+  }
+
+  /** O Vitin digitou e enviou direto no site; a IA responde conforme os quadros (contados a partir de agora). */
+  vitinMandou(texto: string, quadros: readonly Quadro[]): void {
+    this.doVitin.push(texto);
+    this.comecarTroca(texto, quadros);
+  }
+
+  private comecarTroca(pergunta: string, quadros: readonly Quadro[]): void {
     // Como num chat de verdade: a resposta que estava na tela fica lá até a nova aparecer.
     this.resposta = this.naTela();
+    this.pergunta = pergunta;
     this.t0 = this.relogio.agora();
-    this.roteiro = this.aoEnviar?.(enviado) ?? [];
+    this.roteiro = quadros;
     this.enviouAlgo = true;
   }
 
@@ -82,6 +102,18 @@ export class AdaptadorFalso implements Adaptador {
 
   async checarSaude(): Promise<Saude> {
     return this.saude;
+  }
+
+  async lerUltimaPergunta(): Promise<string | null> {
+    this.talvezFalhar();
+    return this.pergunta;
+  }
+
+  async anexar(arquivo: ArquivoDeTexto): Promise<void> {
+    const falha = this.falhaAoAnexar;
+    this.falhaAoAnexar = null;
+    if (falha !== null) throw new Error(falha);
+    this.anexos.push(arquivo);
   }
 
   private naTela(): string | null {

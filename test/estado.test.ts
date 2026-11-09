@@ -213,3 +213,94 @@ test('mudarModo troca o modo sem efeitos', () => {
   assert.deepEqual(efeitosDe(e.mudarModo('comparar')), []);
   assert.equal(e.foto().modo, 'comparar');
 });
+
+// ---------- modo de cada grupo (agente ou memória única) ----------
+
+const modos = (e: Estado) => e.foto().grupos.map((g) => ({ chats: [...g.chats], modo: g.modo }));
+
+test('modo do grupo: começa agente; mudar vale pro grupo todo; chat sem linha não tem modo', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['claude-1', 'gemini-1'],
+    ['gemini-1', 'chatgpt-1'],
+  ]);
+  assert.deepEqual(modos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1'], modo: 'agente' }]);
+  assert.deepEqual(efeitosDe(e.mudarModoDoGrupo('chatgpt-1', 'memoria-unica')), []);
+  assert.deepEqual(modos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1'], modo: 'memoria-unica' }]);
+  assert.deepEqual(e.chatsEmMemoriaUnica(), ['claude-1', 'gemini-1', 'chatgpt-1']);
+  assert.match(erroDe(e.mudarModoDoGrupo('claude-2', 'memoria-unica')), /não está ligado/);
+  assert.match(erroDe(e.mudarModoDoGrupo('claude-9', 'memoria-unica')), /fechado/);
+  assert.deepEqual(efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica')), [], 'mudar pro mesmo modo não faz nada');
+});
+
+test('memória única não tem mestre: mudar tira o crachá (revoga e descarta) e não deixa dar crachá', () => {
+  const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
+  efeitosDe(e.passarCracha('claude-1'));
+  assert.deepEqual(efeitosDe(e.mudarModoDoGrupo('gemini-1', 'memoria-unica')), sai('claude-1'));
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1'], mestre: null }]);
+  assert.match(erroDe(e.passarCracha('claude-1')), /memória única/);
+  assert.deepEqual(efeitosDe(e.mudarModoDoGrupo('gemini-1', 'agente')), [], 'voltar pro agente não dá crachá a ninguém');
+  assert.deepEqual(efeitosDe(e.passarCracha('claude-1')), [{ tipo: 'instruir-mestre', chat: 'claude-1' }]);
+});
+
+test('ligar: chat sozinho entra no modo do grupo; em memória única, sem conversa nova nem contexto', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [['claude-1', 'gemini-1']]);
+  efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica'));
+  // A linha sai do chat sozinho e chega no grupo: ele entra no modo do grupo.
+  assert.deepEqual(efeitosDe(e.ligar('chatgpt-1', 'gemini-1')), []);
+  assert.deepEqual(modos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1'], modo: 'memoria-unica' }]);
+  // Dois chats sozinhos: o grupo novo começa agente.
+  const f = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
+  assert.deepEqual(modos(f), [{ chats: ['claude-1', 'gemini-1'], modo: 'agente' }]);
+});
+
+test('ligar dois grupos de modos diferentes: fica o modo de onde a linha saiu (memória tira o crachá do outro)', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['claude-1', 'gemini-1'],
+    ['chatgpt-1', 'claude-2'],
+  ]);
+  efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica'));
+  efeitosDe(e.passarCracha('chatgpt-1'));
+  assert.deepEqual(efeitosDe(e.ligar('gemini-1', 'claude-2')), sai('chatgpt-1'));
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], mestre: null }]);
+  assert.deepEqual(modos(e)[0]?.modo, 'memoria-unica');
+
+  // Ao contrário: a linha sai do grupo agente com mestre; o grupo em memória vira agente e o mestre fica.
+  const f = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['claude-1', 'gemini-1'],
+    ['chatgpt-1', 'claude-2'],
+  ]);
+  efeitosDe(f.mudarModoDoGrupo('claude-1', 'memoria-unica'));
+  efeitosDe(f.passarCracha('chatgpt-1'));
+  assert.deepEqual(efeitosDe(f.ligar('chatgpt-1', 'gemini-1')), entra('chatgpt-1', 'gemini-1'));
+  assert.deepEqual(modos(f)[0]?.modo, 'agente');
+  assert.equal(f.mestreDoGrupo('claude-1'), 'chatgpt-1');
+});
+
+test('desligar: cada pedaço continua no modo; o chat que fica sozinho volta a não ter modo', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [
+    ['claude-1', 'gemini-1'],
+    ['gemini-1', 'chatgpt-1'],
+  ]);
+  efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica'));
+  efeitosDe(e.desligar('gemini-1', 'chatgpt-1'));
+  assert.deepEqual(modos(e), [{ chats: ['claude-1', 'gemini-1'], modo: 'memoria-unica' }]);
+  assert.equal(e.emMemoriaUnica('chatgpt-1'), false);
+  // Ligado de novo a um chat sozinho, começa agente (o modo de antes não volta).
+  efeitosDe(e.desligar('claude-1', 'gemini-1'));
+  efeitosDe(e.ligar('chatgpt-1', 'claude-1'));
+  assert.equal(e.modoDe('claude-1'), 'agente');
+});
+
+test('memória passa por linha ativa: pausar corta o repasse; o comparar não vai pra quem está em memória única', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['claude-1', 'gemini-1'],
+    ['gemini-1', 'chatgpt-1'],
+    ['claude-2', 'chatgpt-1'],
+  ]);
+  assert.deepEqual(e.alcancaveisPorLinhaAtiva('claude-1'), ['gemini-1', 'chatgpt-1', 'claude-2']);
+  e.pausarLinha('gemini-1', 'chatgpt-1');
+  assert.deepEqual(e.alcancaveisPorLinhaAtiva('claude-1'), ['gemini-1']);
+  assert.deepEqual(e.alcancaveisPorLinhaAtiva('claude-2'), ['chatgpt-1']);
+  efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica'));
+  assert.deepEqual(e.destinatariosDoComparar(), []);
+});

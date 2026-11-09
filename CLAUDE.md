@@ -22,11 +22,13 @@ Cada grupo escolhe o seu modo.
 - **Agente** (o delegar de hoje): o contexto de entrada só vai quando eu apertar "passar contexto". Não sai sozinho quando o grupo ganha o primeiro mestre.
 - **Memória única**: os chats do grupo "viram um só", como no Hermes (troca de IA sem perder contexto). A janela grava num arquivo do grupo tudo o que eu converso com qualquer chat dele: minhas mensagens e as respostas (não é diário de decisões). Quando eu clico em outro chat do grupo, a janela anexa esse arquivo na caixa dele, sem enviar; eu digito, envio, e o anexo vai junto. Dá pra tirar o anexo antes de enviar. Só anexa se tiver coisa nova que aquele chat ainda não viu. Plano B, se anexar não der num site: o histórico escrito na caixa, sem enviar.
 - Rejeitado: copiar cada troca automaticamente pros outros chats (gasta assinatura) e, neste modo, a caixa única da janela.
+- A lógica fica no núcleo (decidido em 09/11). Cada troca (minha mensagem + a resposta) é guardada quando a resposta termina, porque o Claude parece deixar na página só o pedaço visível da conversa.
 - Medido em 09/11: anexar pelo programa funciona nos 3 sites (o jeito "colar", sem enviar). Falta medir a leitura das minhas mensagens (passo `ler-pergunta` do "Testar adaptadores").
+- Feito na construção, falta eu confirmar: memória única não tem mestre (ligar o modo tira o crachá do grupo); chat sozinho que entra num grupo fica no modo do grupo, e dois grupos que se ligam ficam no modo de onde a linha saiu; linha pausada para de passar a memória; o comparar não manda pra chat em memória única; troca que termina enquanto eu já estou em outro chat do grupo vai anexada nele sem eu clicar de novo; se eu tirar o anexo antes de enviar, a janela conta como enviado; a memória fica só na RAM (fechar a janela apaga) e o arquivo é .txt (o formato medido).
 
 ## Arquitetura
-- **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação e marcas. Nunca toca em HTML.
-- **Adaptadores** (um por site), todos com as mesmas operações: abrir conversa nova, escrever, enviar, ler a última resposta, dizer se ainda está gerando e checar a própria saúde.
+- **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação, marcas e a memória única (o histórico de cada grupo). Nunca toca em HTML.
+- **Adaptadores** (um por site), todos com as mesmas operações: abrir conversa nova, escrever, enviar, ler a última resposta, dizer se ainda está gerando, checar a própria saúde, ler a minha última mensagem e anexar um arquivo de texto na caixa sem enviar (as duas últimas pra memória única, decididas em 09/11).
 - Seletores de cada site num arquivo só. Um semáforo na interface mostra qual adaptador parou de achar o elemento.
 - Quem procura os blocos no texto é o núcleo, então qualquer IA pode segurar o crachá.
 

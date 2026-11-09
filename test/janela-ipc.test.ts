@@ -82,7 +82,14 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
     assert.deepEqual(validarComandoDoPainel({ tipo, a: 'claude-1', b: 'gemini-2' }), { tipo, a: 'claude-1', b: 'gemini-2' });
   }
   assert.deepEqual(validarComandoDoPainel({ tipo: 'fechar-painel' }), { tipo: 'fechar-painel' });
+  for (const modo of ['agente', 'memoria-unica']) {
+    assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-do-grupo', chat: 'gemini-1', modo, a: 'x' }), { tipo: 'modo-do-grupo', chat: 'gemini-1', modo });
+  }
   const ruins = [
+    { tipo: 'modo-do-grupo', chat: 'gemini-1' },
+    { tipo: 'modo-do-grupo', chat: 'gemini-1', modo: 'comparar' },
+    { tipo: 'modo-do-grupo', chat: 'grok-1', modo: 'agente' },
+    { tipo: 'modo-do-grupo', modo: 'memoria-unica' },
     { tipo: 'aprovar' },
     { tipo: 'aprovar', id: 7 },
     { tipo: 'aprovar', id: 'a b' },

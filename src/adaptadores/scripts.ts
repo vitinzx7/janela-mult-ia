@@ -2,6 +2,7 @@
 // os argumentos entram por JSON.stringify, nunca por concatenação de texto cru.
 // Cuidado: dentro da crase, barra invertida some ("\s" vira "s"). Regex do script leva barra dobrada: \\s, \\w.
 
+import type { ArquivoDeTexto } from '../nucleo/tipos';
 import type { LeituraDeMensagem } from './seletores';
 
 const j = (v: unknown): string => JSON.stringify(v);
@@ -221,11 +222,6 @@ export function scriptRaioX(p: {
 export type JeitoDeAnexar = 'colar' | 'soltar' | 'input';
 /** Na ordem em que o teste tenta: o primeiro que faz o nome do arquivo aparecer na página, vence. */
 export const JEITOS_DE_ANEXAR: readonly JeitoDeAnexar[] = ['colar', 'soltar', 'input'];
-
-export interface ArquivoDeTexto {
-  readonly nome: string;
-  readonly conteudo: string;
-}
 
 /** Acha a caixa visível (a mesma regra do scriptAcharCaixa) e guarda em `caixa`. */
 const ACHAR_CAIXA = (candidatos: readonly string[]): string => `let caixa = null;

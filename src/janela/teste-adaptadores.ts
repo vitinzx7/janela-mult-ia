@@ -1,4 +1,4 @@
-import type { Adaptador, IaId, Relogio, Saude } from '../nucleo/tipos';
+import type { Adaptador, ArquivoDeTexto, IaId, Relogio, Saude } from '../nucleo/tipos';
 import { vigiarAteTerminar, type FimDaResposta } from '../nucleo/vigia';
 import { comTempoLimite } from './tempo';
 
@@ -85,6 +85,14 @@ class Espiao implements Adaptador {
     return this.alvo.checarSaude();
   }
 
+  lerUltimaPergunta(): Promise<string | null> {
+    return this.alvo.lerUltimaPergunta();
+  }
+
+  anexar(arquivo: ArquivoDeTexto): Promise<void> {
+    return this.alvo.anexar(arquivo);
+  }
+
   async lerUltimaResposta(): Promise<string | null> {
     try {
       const r = await this.alvo.lerUltimaResposta();
@@ -140,8 +148,6 @@ export async function testarAdaptador(
   relogioDeLimite: Relogio = relogio,
   /** Opcional: acompanha a espera da resposta (o teste logado usa pra ver o gerando e o botão de parar). */
   observador?: Observador,
-  /** Opcional: lê a última pergunta da conversa; com isto, o teste confere se ela é o texto enviado. */
-  lerPergunta?: () => Promise<string | null>,
 ): Promise<readonly ResultadoDoPasso[]> {
   const feitos: ResultadoDoPasso[] = [];
   const registrar = (r: ResultadoDoPasso): boolean => {
@@ -196,14 +202,12 @@ export async function testarAdaptador(
     if (r === null) throw new Error('lerUltimaResposta devolveu null depois de a IA responder');
     return `leu: ${JSON.stringify(r.length > 80 ? r.slice(0, 80) + '…' : r)}`;
   });
-  if (lerPergunta !== undefined) {
-    await passo('ler-pergunta', async () => {
-      const p = await lerPergunta();
-      if (p === null) throw new Error('não achei a pergunta enviada');
-      // O texto é o do teste (nosso), então pode ir pro log quando vier diferente.
-      if (linhasDe(p) !== linhasDe(TEXTO_DO_TESTE)) throw new Error(`leu outra coisa: ${JSON.stringify(p.length > 120 ? p.slice(0, 120) + '…' : p)}`);
-      return 'leu a pergunta igual ao texto enviado';
-    });
-  }
+  await passo('ler-pergunta', async () => {
+    const p = await adaptador.lerUltimaPergunta();
+    if (p === null) throw new Error('não achei a pergunta enviada');
+    // O texto é o do teste (nosso), então pode ir pro log quando vier diferente.
+    if (linhasDe(p) !== linhasDe(TEXTO_DO_TESTE)) throw new Error(`leu outra coisa: ${JSON.stringify(p.length > 120 ? p.slice(0, 120) + '…' : p)}`);
+    return 'leu a pergunta igual ao texto enviado';
+  });
   return feitos;
 }

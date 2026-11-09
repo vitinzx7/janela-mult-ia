@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
-import { Nucleo } from '../nucleo/nucleo';
+import { Nucleo, type AnexoDaMemoria } from '../nucleo/nucleo';
 import type { IaId, Resultado } from '../nucleo/tipos';
 import {
   CANAL_COMANDO,
@@ -246,8 +246,12 @@ function abrirChat(ia: IaId): void {
   };
   wc.once('did-finish-load', carregado);
   wc.once('did-fail-load', carregado);
-  // Clicar dentro de um chat de trás traz ele pra frente, como numa janela do sistema.
-  wc.on('focus', () => trazerPraFrente(c.id));
+  // Clicar dentro de um chat de trás traz ele pra frente, como numa janela do sistema. Na memória única,
+  // o clique também anexa o que falta (o teste dos adaptadores foca o chat sozinho: aí não conta).
+  wc.on('focus', () => {
+    trazerPraFrente(c.id);
+    if (!testando) void nucleo.chatFocado(c.id).then((r) => avisarDoAnexo(c.id, r));
+  });
   try {
     const adaptador = criarAdaptador(ia, new PaginaElectron(wc));
     v.fonte = { adaptador };
@@ -311,12 +315,28 @@ function avisarSeErro(r: Resultado<unknown>): void {
   if (!r.ok) avisar(r.erro);
 }
 
-/** Lê a última resposta de cada mestre procurando blocos; uma varredura de cada vez. */
+/** Memória única: conta o que foi anexado (nunca enviado) ou por que não deu. */
+function avisarDoAnexo(id: ChatId, r: Resultado<AnexoDaMemoria>): void {
+  if (!r.ok) {
+    avisar(r.erro);
+    return;
+  }
+  const { trocas, tokens } = r.valor;
+  if (trocas === 0) return;
+  const rotulo = vivos.get(id)?.rotulo ?? id;
+  avisar(`Memória anexada em ${rotulo}: ${trocas} troca${trocas === 1 ? '' : 's'}, ~${tokens} tokens. Não foi enviada: vai junto com a sua próxima mensagem.`);
+}
+
+/**
+ * Lê a última resposta de cada mestre procurando blocos e guarda as trocas da memória única; uma varredura
+ * de cada vez. Durante um teste a memória não olha: o texto do teste não é conversa do Vitin.
+ */
 async function varrer(): Promise<void> {
   if (varrendo) return;
   varrendo = true;
   try {
     await nucleo.varrerMestres();
+    if (!testando) for (const a of await nucleo.varrerMemoria()) avisarDoAnexo(a.chat, a.resultado);
   } catch (e) {
     log('varredura falhou:', mensagemDe(e));
   } finally {
@@ -358,12 +378,13 @@ async function testarAdaptadores(): Promise<void> {
               sonda: async () => (await doSite.botoesPertoDaCaixa())?.join(' | ') ?? 'caixa não achada',
               aoObservar: (linha) => log(`TESTE ${v.id} viu ${linha}`),
             },
-        doSite === null ? undefined : () => doSite.lerUltimaPergunta(),
       );
       if (doSite !== null && vivos.has(v.id)) await registrarRaioX(v.id, doSite);
     }
   } finally {
     testando = false;
+    // O que o teste deixou na tela não é troca do Vitin: a memória única recomeça a olhar dali.
+    nucleo.ignorarTelaAtual();
     log('TESTE dos adaptadores terminou');
     enviarEstado();
   }
@@ -390,6 +411,7 @@ async function testarAnexos(): Promise<void> {
     }
   } finally {
     testando = false;
+    nucleo.ignorarTelaAtual();
     log('ANEXO: teste terminou');
     avisar(`Teste do anexo: ${resumo.length === 0 ? 'nenhum chat testado' : resumo.join(', ')}`);
   }
@@ -451,6 +473,7 @@ function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
     frente: mesa.daFrente() === v.id,
     mestre: ehMestre(v.id),
     ligado: nucleo.foto().linhas.some((l) => l.a === v.id || l.b === v.id),
+    memoria: nucleo.foto().grupos.some((g) => g.modo === 'memoria-unica' && g.chats.includes(v.id)),
     ligacao: papelNaLigacao(v.id),
     luz: semaforo.luz(v.id),
     alturaTitulo: ALTURA_TITULO,
@@ -472,7 +495,12 @@ function estadoDoPainel(): EstadoDoPainel {
       tokens: e.tokensEstimados,
     })),
     linhas: foto.linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado, nomeA: nucleo.nome(l.a), nomeB: nucleo.nome(l.b) })),
-    grupos: foto.grupos.map((g) => ({ chats: g.chats.map((c) => nucleo.nome(c)), mestre: nome(g.mestre) })),
+    grupos: foto.grupos.map((g) => ({
+      chats: g.chats.map((c) => nucleo.nome(c)),
+      mestre: nome(g.mestre),
+      modo: g.modo,
+      chat: g.chats[0] ?? '',
+    })),
     aviso,
   };
 }
@@ -620,6 +648,9 @@ function executarDoPainel(c: ComandoDoPainel): void {
       return;
     case 'desligar':
       void nucleo.desligar(c.a, c.b).then(avisarSeErro);
+      return;
+    case 'modo-do-grupo':
+      void nucleo.mudarModoDoGrupo(c.chat, c.modo).then(avisarSeErro);
       return;
     case 'fechar-painel':
       mostrarPainel(false);

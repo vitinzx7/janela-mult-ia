@@ -1,6 +1,6 @@
 // Contrato entre as páginas locais (a mesa, as molduras dos chats e o painel) e o processo principal.
 // Sem electron: tudo aqui é puro e testado.
-import type { EstadoLinha, IaId, TipoEnvio } from '../nucleo/tipos';
+import type { EstadoLinha, IaId, ModoDoGrupo, TipoEnvio } from '../nucleo/tipos';
 import { IAS } from '../nucleo/tipos';
 import type { ChatId, Lados, Retangulo } from './mesa';
 import type { Luz } from './semaforo';
@@ -88,6 +88,8 @@ export interface EstadoDaMoldura {
   readonly mestre: boolean;
   /** Tem pelo menos uma linha (só quem tem linha pode receber o crachá). */
   readonly ligado: boolean;
+  /** Está num grupo em memória única (lá não tem crachá). */
+  readonly memoria: boolean;
   readonly ligacao: PapelNaLigacao;
   readonly luz: Luz;
   /** A moldura desenha a barra e as bordas com estas medidas (as mesmas da mesa). */
@@ -116,7 +118,13 @@ export interface LinhaNoPainel extends LinhaNaTela {
 export interface EstadoDoPainel {
   readonly pendentes: readonly EnvioNaTela[];
   readonly linhas: readonly LinhaNoPainel[];
-  readonly grupos: readonly { readonly chats: readonly string[]; readonly mestre: string | null }[];
+  readonly grupos: readonly {
+    readonly chats: readonly string[];
+    readonly mestre: string | null;
+    readonly modo: ModoDoGrupo;
+    /** Um chat do grupo: é por ele que o painel pede pra mudar o modo do grupo. */
+    readonly chat: ChatId;
+  }[];
   readonly aviso: string | null;
 }
 
@@ -126,6 +134,7 @@ export type ComandoDoPainel =
   | { readonly tipo: 'pausar-linha'; readonly a: ChatId; readonly b: ChatId }
   | { readonly tipo: 'retomar-linha'; readonly a: ChatId; readonly b: ChatId }
   | { readonly tipo: 'desligar'; readonly a: ChatId; readonly b: ChatId }
+  | { readonly tipo: 'modo-do-grupo'; readonly chat: ChatId; readonly modo: ModoDoGrupo }
   | { readonly tipo: 'fechar-painel' };
 
 // ---------- validação: as páginas são "de fora" do ponto de vista de confiança ----------
@@ -206,6 +215,10 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     case 'desligar': {
       const { a, b } = o;
       return ehChatId(a) && ehChatId(b) && a !== b ? { tipo: o['tipo'], a, b } : null;
+    }
+    case 'modo-do-grupo': {
+      const { chat, modo } = o;
+      return ehChatId(chat) && (modo === 'agente' || modo === 'memoria-unica') ? { tipo: 'modo-do-grupo', chat, modo } : null;
     }
     default:
       return null;

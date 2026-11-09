@@ -17,7 +17,7 @@ test('caminho feliz: manda o texto do teste, espera o OK e lê a resposta', asyn
   ];
   const vistos: string[] = [];
   const rs = await testarAdaptador(a, relogio, (r) => vistos.push(r.passo), new RelogioTravado());
-  assert.equal(nomes(rs), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok');
+  assert.equal(nomes(rs), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok ler-pergunta:ok');
   assert.deepEqual(vistos, rs.map((r) => r.passo));
   assert.deepEqual(a.escritos, [TEXTO_DO_TESTE]);
   assert.equal(a.enviados.length, 1);
@@ -75,7 +75,7 @@ test('observador: uma linha por mudança de gerando, tipo de resposta ou sonda, 
     sonda: async () => ((await a.estaGerando()) ? 'botão parar' : 'botão enviar'),
     aoObservar: (l) => linhas.push(l),
   });
-  assert.equal(nomes(rs), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok');
+  assert.equal(nomes(rs), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok ler-pergunta:ok');
   assert.deepEqual(linhas, [
     '+0 ms: gerando sim; resposta nenhuma; perto da caixa: botão parar',
     '+2000 ms: gerando sim; resposta 1 caractere, sem OK; perto da caixa: botão parar',
@@ -96,7 +96,7 @@ test('observador: leitura que falha e sonda que falha viram linha, sem derrubar 
     sonda: () => Promise.reject(new Error('caixa sumiu')),
     aoObservar: (l) => linhas.push(l),
   });
-  assert.equal(nomes(rs), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok');
+  assert.equal(nomes(rs), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok ler-pergunta:ok');
   assert.deepEqual(linhas, [
     '+0 ms: gerando ?; resposta erro (falha injetada na leitura); perto da caixa: sonda falhou (caixa sumiu)',
     '+1000 ms: gerando não; resposta 2 caracteres, com OK; perto da caixa: sonda falhou (caixa sumiu)',
@@ -115,15 +115,14 @@ test('observador: quando a espera falha, a linha do fim diz como terminou', asyn
   assert.deepEqual(linhas, ['+0 ms: gerando não; resposta nenhuma', `fim (tempo-esgotado) em ${TEMPO_DA_RESPOSTA_MS} ms: gerando não; resposta nenhuma`]);
 });
 
-test('ler-pergunta: só roda com o leitor, e confere linha a linha com o texto enviado', async () => {
-  const montar = (): AdaptadorFalso => {
+test('ler-pergunta: confere linha a linha com o texto enviado; rótulo a mais ou nada lido é falha', async () => {
+  const rodarCom = async (lida: string | null): Promise<readonly ResultadoDoPasso[]> => {
     const relogio = new RelogioFalso();
     const a = new AdaptadorFalso('gemini', relogio);
     a.aoEnviar = () => [{ emMs: 0, texto: 'OK', gerando: false }];
-    return a;
+    a.lerUltimaPergunta = async () => lida;
+    return testarAdaptador(a, relogio, () => undefined, new RelogioTravado());
   };
-  const rodarCom = async (lida: string | null): Promise<readonly ResultadoDoPasso[]> =>
-    testarAdaptador(montar(), new RelogioFalso(), () => undefined, new RelogioTravado(), undefined, async () => lida);
 
   const igual = await rodarCom(' Teste da Janela Multi-IA. \n\nResponda só OK.\n');
   assert.equal(nomes(igual), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok ler-pergunta:ok');

@@ -2,8 +2,8 @@
 // Não envia nada. Abre conversa nova (pra não mexer na conversa aberta), tenta cada jeito de anexar
 // e para no primeiro que faz o nome do arquivo aparecer na página. O arquivo fica na caixa, sem enviar.
 import type { MedidorDeAnexo } from '../adaptadores/adaptador-web';
-import { JEITOS_DE_ANEXAR, type ArquivoDeTexto, type JeitoDeAnexar } from '../adaptadores/scripts';
-import type { Relogio } from '../nucleo/tipos';
+import { JEITOS_DE_ANEXAR, type JeitoDeAnexar } from '../adaptadores/scripts';
+import type { ArquivoDeTexto, Relogio } from '../nucleo/tipos';
 import { comTempoLimite } from './tempo';
 
 /** Quanto esperar o nome aparecer depois de cada jeito, antes de tentar o próximo. */

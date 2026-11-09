@@ -52,15 +52,12 @@
     }, PASSO_MS);
   }
 </script>
-<!-- Anexo: este fixture só aceita pelo INPUT de arquivo (inventado; não é o que o site faz). O de imagem vem
-     antes e não aceita .txt; arquivo colado é ignorado; o nome do arquivo só aparece no title do cartão. -->
+<!-- Anexo: aceita COLAR, como o site no teste logado de 09/11, e também pelo INPUT de arquivo (o site tem um
+     input que aceita .txt, e os de imagem vêm antes). O nome do arquivo só aparece no title do cartão. -->
 <input type="file" accept="image/*" hidden>
 <input type="file" id="arquivos" multiple hidden>
 <script>
-  caixa.addEventListener('paste', () => undefined); // ouve o colar, mas só pra texto
-  document.getElementById('arquivos').addEventListener('change', async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
+  async function anexarCartao(f) {
     const texto = await f.text();
     const cartao = document.createElement('div');
     cartao.className = 'anexo';
@@ -68,5 +65,15 @@
     cartao.textContent = 'documento';
     cartao.dataset.conteudo = texto;
     document.querySelector('form').prepend(cartao);
+  }
+  caixa.addEventListener('paste', (e) => {
+    const f = e.clipboardData && e.clipboardData.files[0];
+    if (!f) return;
+    e.preventDefault();
+    void anexarCartao(f);
+  });
+  document.getElementById('arquivos').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (f) void anexarCartao(f);
   });
 </script>

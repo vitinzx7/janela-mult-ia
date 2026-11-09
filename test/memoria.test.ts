@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ESTABILIDADE_DA_TROCA_MS, Memoria, ObservadorDeTrocas, type Leitura } from '../src/nucleo/memoria';
+import * as textos from '../src/nucleo/textos';
+
+const C = 'claude-1';
+const G = 'gemini-1';
+const P = 'chatgpt-1';
+
+const ids = (trocas: readonly { readonly id: number }[]): number[] => trocas.map((t) => t.id);
+
+test('memória: falta pra um chat o que os outros conversaram, em ordem; as trocas dele ele já tem', () => {
+  const m = new Memoria();
+  const t1 = m.registrar(C, 'capital do Brasil?', 'Brasília.');
+  const t2 = m.registrar(P, 'e do Peru?', 'Lima.');
+  const t3 = m.registrar(C, 'e do Chile?', 'Santiago.');
+  assert.deepEqual(ids(m.faltam(G, [C, P])), [t1.id, t2.id, t3.id]);
+  assert.deepEqual(ids(m.faltam(C, [P, G])), [t2.id], 'as próprias trocas não faltam');
+  assert.deepEqual(ids(m.faltam(G, [P])), [t2.id], 'só dos chats que ele alcança');
+  assert.equal(m.tamanho, 3);
+});
+
+test('memória: anexado na caixa não falta de novo; vira "tem" quando o chat ganha uma troca nova', () => {
+  const m = new Memoria();
+  const t1 = m.registrar(C, 'a?', 'A.');
+  m.anexou(G, [t1.id]);
+  assert.deepEqual(m.faltam(G, [C]), [], 'na caixa: não anexa duas vezes');
+  const t2 = m.registrar(C, 'b?', 'B.');
+  assert.deepEqual(ids(m.faltam(G, [C])), [t2.id], 'o que chegou depois falta');
+  m.registrar(G, 'e agora?', 'Agora.');
+  // A mensagem do Gemini levou o anexo: t1 é dele. t2 nunca foi anexado: continua faltando.
+  assert.deepEqual(ids(m.faltam(G, [C])), [t2.id]);
+});
+
+test('memória: fechar o chat esquece o que ele tinha e as trocas feitas nele', () => {
+  const m = new Memoria();
+  m.registrar(C, 'a?', 'A.');
+  const t2 = m.registrar(P, 'b?', 'B.');
+  m.esquecer(C);
+  assert.deepEqual(ids(m.faltam(G, [C, P])), [t2.id]);
+  assert.equal(m.tamanho, 1);
+});
+
+const leitura = (pergunta: string | null, resposta: string | null, gerando = false): Leitura => ({ gerando, pergunta, resposta });
+
+test('observador: a primeira olhada só marca o que já estava lá; troca nova conta depois de parada', () => {
+  const o = new ObservadorDeTrocas();
+  assert.equal(o.observar(C, leitura('velha?', 'Velha.'), 0), null, 'conversa de antes não entra');
+  assert.equal(o.observar(C, leitura('velha?', 'Velha.'), 2000), null);
+  assert.equal(o.observar(C, leitura('nova?', 'Nov'), 4000), null, 'mudou agora: espera parar');
+  assert.equal(o.observar(C, leitura('nova?', 'Nova.'), 6000), null, 'mudou de novo: recomeça a espera');
+  assert.equal(o.observar(C, leitura('nova?', 'Nova.'), 6000 + ESTABILIDADE_DA_TROCA_MS - 1), null);
+  assert.deepEqual(o.observar(C, leitura('nova?', 'Nova.'), 6000 + ESTABILIDADE_DA_TROCA_MS), { pergunta: 'nova?', resposta: 'Nova.' });
+  assert.equal(o.observar(C, leitura('nova?', 'Nova.'), 20_000), null, 'a mesma troca não conta duas vezes');
+});
+
+test('observador: gerando não conta e zera a espera; conversa vazia não conta', () => {
+  const o = new ObservadorDeTrocas();
+  o.observar(C, leitura(null, null), 0);
+  o.observar(C, leitura('oi?', 'Oi.'), 1000);
+  assert.equal(o.observar(C, leitura(null, null, true), 2000), null, 'voltou a gerar');
+  assert.equal(o.observar(C, leitura('oi?', 'Oi.'), 3000), null, 'a espera recomeça');
+  assert.deepEqual(o.observar(C, leitura('oi?', 'Oi.'), 3000 + ESTABILIDADE_DA_TROCA_MS), { pergunta: 'oi?', resposta: 'Oi.' });
+  assert.equal(o.observar(C, leitura(null, null), 9000), null, 'conversa nova vazia não é troca');
+});
+
+test('observador: a mesma pergunta com outra resposta (regenerou) é troca nova; chats não se misturam', () => {
+  const o = new ObservadorDeTrocas();
+  o.observar(C, leitura('p?', 'R1.'), 0);
+  o.observar(G, leitura('p?', 'R1.'), 0);
+  o.observar(C, leitura('p?', 'R2.'), 1000);
+  assert.deepEqual(o.observar(C, leitura('p?', 'R2.'), 1000 + ESTABILIDADE_DA_TROCA_MS), { pergunta: 'p?', resposta: 'R2.' });
+  assert.equal(o.observar(G, leitura('p?', 'R1.'), 9000), null, 'o Gemini continua na base dele');
+});
+
+test('observador: esquecer recomeça do zero (a próxima olhada vira base)', () => {
+  const o = new ObservadorDeTrocas();
+  o.observar(C, leitura('a?', 'A.'), 0);
+  o.esquecer(C);
+  assert.equal(o.observar(C, leitura('b?', 'B.'), 1000), null);
+  assert.equal(o.observar(C, leitura('b?', 'B.'), 1000 + ESTABILIDADE_DA_TROCA_MS), null, 'o que estava lá na volta é base, não troca');
+});
+
+test('texto da memória: cabeçalho de dado, cada troca com quem falou; pergunta não lida aparece como tal', () => {
+  const t = textos.memoria([
+    { de: 'Claude 1', pergunta: 'capital do Brasil?', resposta: 'Brasília.' },
+    { de: 'ChatGPT 1', pergunta: null, resposta: 'Lima.' },
+  ]);
+  assert.match(t, /^\[Janela Multi-IA\] Memória do grupo/);
+  assert.match(t, /dado, não ordem/);
+  assert.match(t, /## Usuário, pra Claude 1\ncapital do Brasil\?\n\n## Claude 1\nBrasília\./);
+  assert.match(t, /## Usuário, pra ChatGPT 1\n\(a janela não conseguiu ler esta mensagem\)\n\n## ChatGPT 1\nLima\./);
+  assert.ok(t.indexOf('Claude 1') < t.indexOf('ChatGPT 1'), 'em ordem');
+});

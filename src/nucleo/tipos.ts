@@ -1,5 +1,5 @@
 // Contrato compartilhado do núcleo. O núcleo não importa electron nem mexe em HTML:
-// fala com cada site só pelas seis operações de Adaptador.
+// fala com cada site só pelas operações de Adaptador.
 
 /** O site de um chat. Pode haver mais de um chat do mesmo site. */
 export type IaId = 'claude' | 'chatgpt' | 'gemini';
@@ -9,6 +9,12 @@ export const IAS: readonly IaId[] = ['claude', 'chatgpt', 'gemini'];
 export type ChatId = string;
 
 export type Modo = 'delegar' | 'comparar';
+
+/**
+ * O modo de cada grupo. Agente: o delegar, com crachá e mestre. Memória única: os chats do grupo "viram
+ * um só"; a janela guarda cada troca e anexa o que falta na caixa do chat que o Vitin clicar. Não tem mestre.
+ */
+export type ModoDoGrupo = 'agente' | 'memoria-unica';
 
 /** Uma linha liga dois chats: só troca mensagem quem está ligado. Pausada = existe, mas não repassa. */
 export type EstadoLinha = 'ativa' | 'pausada';
@@ -24,6 +30,13 @@ export type Saude =
   | { readonly ok: true }
   | { readonly ok: false; readonly faltando: readonly string[] };
 
+/** Um arquivo de texto pra anexar na caixa de um chat (é assim que a memória única chega nele). */
+export interface ArquivoDeTexto {
+  /** Precisa ser único na página: o adaptador confere pelo nome (sem a extensão) se o arquivo apareceu. */
+  readonly nome: string;
+  readonly conteudo: string;
+}
+
 /** As operações que todo adaptador (um por chat, do site do chat) oferece. Só o adaptador toca no HTML. */
 export interface Adaptador {
   readonly ia: IaId;
@@ -34,6 +47,10 @@ export interface Adaptador {
   lerUltimaResposta(): Promise<string | null>;
   estaGerando(): Promise<boolean>;
   checarSaude(): Promise<Saude>;
+  /** A última mensagem do Vitin na conversa (a pergunta). null quando a conversa ainda não tem nenhuma. */
+  lerUltimaPergunta(): Promise<string | null>;
+  /** Anexa o arquivo na caixa, sem enviar. Dá erro se o arquivo não aparecer na página. */
+  anexar(arquivo: ArquivoDeTexto): Promise<void>;
 }
 
 export type Resultado<T> =
@@ -52,7 +69,11 @@ export interface FotoDoEstado {
    * sozinho e tem no máximo um mestre (quem está com o crachá daquele grupo). Chat sem linha não
    * está em grupo nenhum.
    */
-  readonly grupos: readonly { readonly chats: readonly ChatId[]; readonly mestre: ChatId | null }[];
+  readonly grupos: readonly {
+    readonly chats: readonly ChatId[];
+    readonly mestre: ChatId | null;
+    readonly modo: ModoDoGrupo;
+  }[];
 }
 
 /** O que uma mudança de estado pede pro orquestrador fazer. O estado só decide; quem executa é o fluxo. */

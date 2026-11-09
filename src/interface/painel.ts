@@ -4,10 +4,11 @@
 (() => {
   interface EnvioUi { id: string; tipo: string; destino: string; origem: string | null; sobre: string | null; texto: string; tokens: number }
   interface LinhaUi { a: string; b: string; estado: 'ativa' | 'pausada'; nomeA: string; nomeB: string }
-  interface EstadoUi { pendentes: EnvioUi[]; linhas: LinhaUi[]; grupos: { chats: string[]; mestre: string | null }[]; aviso: string | null }
+  interface GrupoUi { chats: string[]; mestre: string | null; modo: 'agente' | 'memoria-unica'; chat: string }
+  interface EstadoUi { pendentes: EnvioUi[]; linhas: LinhaUi[]; grupos: GrupoUi[]; aviso: string | null }
   interface ApiDoPainel {
     pedirEstado(): Promise<EstadoUi>;
-    comando(c: { tipo: string; id?: string; a?: string; b?: string }): Promise<boolean>;
+    comando(c: { tipo: string; id?: string; a?: string; b?: string; chat?: string; modo?: string }): Promise<boolean>;
     aoMudar(cb: (e: EstadoUi) => void): void;
   }
   const api = (window as unknown as { painel: ApiDoPainel }).painel;
@@ -82,7 +83,22 @@
         ? [el('p', 'Nenhuma linha. Clique em "ligar" num chat e depois em "ligar aqui" em outro.', 'vazio')]
         : estado.grupos.map((g) => {
             const bloco = el('div', '', 'grupo');
-            bloco.append(el('div', g.mestre ? `Mestre: ★ ${g.mestre}` : 'Sem mestre (dê o crachá ★ a um chat do grupo)'));
+            const memoria = g.modo === 'memoria-unica';
+            const modo = el('div', '', 'modo');
+            modo.append(
+              el(
+                'span',
+                memoria
+                  ? 'Memória única: o que falta vem anexado no chat que você clicar (sem enviar).'
+                  : g.mestre
+                    ? `Mestre: ★ ${g.mestre}`
+                    : 'Sem mestre (dê o crachá ★ a um chat do grupo)',
+              ),
+              memoria
+                ? botao('Modo agente', '', () => void api.comando({ tipo: 'modo-do-grupo', chat: g.chat, modo: 'agente' }), 'Volta pro delegar, com crachá; a memória para de olhar o grupo')
+                : botao('Memória única', '', () => void api.comando({ tipo: 'modo-do-grupo', chat: g.chat, modo: 'memoria-unica' }), 'Os chats do grupo viram um só: cada troca é guardada e o que falta vai anexado no chat que você clicar. Tira o crachá do grupo.'),
+            );
+            bloco.append(modo);
             for (const l of doGrupo(g.chats)) {
               const linha = el('div', '', `linha ${l.estado}`);
               const pausada = l.estado === 'pausada';

@@ -52,8 +52,8 @@
     }, PASSO_MS);
   }
 </script>
-<!-- Anexo: este fixture só aceita COLAR o arquivo (inventado pra exercitar esse caminho; não é o que o site
-     faz). O cartão mostra o nome sem a extensão, com o tipo separado. -->
+<!-- Anexo: aceita COLAR o arquivo, como o site no teste logado de 09/11. O cartão mostra o nome sem a
+     extensão, com o tipo separado (isso é inventado: no site o cartão é outro). -->
 <script>
   caixa.addEventListener('paste', async (e) => {
     const f = e.clipboardData && e.clipboardData.files[0];
