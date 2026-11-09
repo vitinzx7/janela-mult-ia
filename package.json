@@ -1,0 +1,18 @@
+{
+  "name": "janela-multi-ia",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Janela pessoal que junta os chats web do Claude, do ChatGPT e do Gemini.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test --test-concurrency=2 \"dist/test/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "electron": "45.2.3",
+    "typescript": "7.0.2"
+  }
+}
