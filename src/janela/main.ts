@@ -8,7 +8,7 @@ import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
 import { Nucleo, type AnexoDaMemoria } from '../nucleo/nucleo';
 import { IAS } from '../nucleo/tipos';
-import type { IaId, Resultado } from '../nucleo/tipos';
+import type { IaId, Modo, Resultado } from '../nucleo/tipos';
 import {
   CANAL_COMANDO,
   CANAL_ESTADO,
@@ -48,6 +48,8 @@ import { arquivoDeTeste, testarAnexo } from './teste-anexo';
 
 /** Altura da barra de ferramentas da mesa; os chats ficam sempre abaixo dela. */
 const ALTURA_BARRA = 44;
+/** Altura da caixa de comparar, embaixo da janela; no modo comparar os chats ficam acima dela. */
+const ALTURA_COMPARAR = 104;
 const TEMPO_DO_RAIO_X_MS = 10_000;
 /** O painel (fila e linhas) fica na direita, por cima dos chats. */
 const LARGURA_PAINEL = 400;
@@ -102,6 +104,8 @@ let limparAviso: ReturnType<typeof setTimeout> | null = null;
 let pendentesVistos = 0;
 let varrendo = false;
 let testando = false;
+/** A caixa de comparar: se está mandando agora e quantos envios já deram certo (a caixa se esvazia a cada um). */
+const compararAgora = { enviando: false, enviados: 0 };
 /** Chats com a conversa sendo lida (a página rola sozinha): um pedido de cada vez por chat. */
 const lendoConversa = new Set<ChatId>();
 let semaforo: Semaforo;
@@ -187,9 +191,13 @@ function protegerPaginaLocal(wc: WebContents, rotulo: string): void {
 
 // ---------- a mesa e os chats ----------
 
+const comparando = (): boolean => nucleo.foto().modo === 'comparar';
+/** Quanto a caixa de comparar ocupa embaixo (0 fora do modo comparar). */
+const alturaDeBaixo = (): number => (comparando() ? ALTURA_COMPARAR : 0);
+
 function areaDaMesa(): Retangulo {
   const { width, height } = janela?.getContentBounds() ?? { width: 0, height: 0 };
-  return { x: 0, y: ALTURA_BARRA, width, height: Math.max(0, height - ALTURA_BARRA) };
+  return { x: 0, y: ALTURA_BARRA, width, height: Math.max(0, height - ALTURA_BARRA - alturaDeBaixo()) };
 }
 
 /** Põe as views de um chat onde a mesa diz que ele está. */
@@ -301,7 +309,12 @@ function reencaixarTudo(): void {
   if (janela === null) return;
   const { width, height } = janela.getContentBounds();
   fundo?.setBounds({ x: 0, y: 0, width, height });
-  painel?.setBounds({ x: Math.max(0, width - LARGURA_PAINEL), y: ALTURA_BARRA, width: Math.min(LARGURA_PAINEL, width), height: Math.max(0, height - ALTURA_BARRA) });
+  painel?.setBounds({
+    x: Math.max(0, width - LARGURA_PAINEL),
+    y: ALTURA_BARRA,
+    width: Math.min(LARGURA_PAINEL, width),
+    height: Math.max(0, height - ALTURA_BARRA - alturaDeBaixo()),
+  });
   mesa.mudarArea(areaDaMesa());
   for (const id of vivos.keys()) aplicarQuadro(id);
 }
@@ -612,6 +625,13 @@ function estadoDaMesa(): EstadoDaMesa {
     pendentes: nucleo.pendentes().length,
     painelAberto,
     aviso,
+    comparar: {
+      ligado: comparando(),
+      destinos: nucleo.destinatariosDoComparar().map((id) => nucleo.nome(id)),
+      enviando: compararAgora.enviando,
+      enviados: compararAgora.enviados,
+      altura: ALTURA_COMPARAR,
+    },
   };
 }
 
@@ -693,6 +713,8 @@ function estadoDoPainel(): EstadoDoPainel {
       memoria: memoriaNoPainel(g.chats[0] ?? ''),
     })),
     aviso,
+    modoDaJanela: nucleo.foto().modo,
+    destinosDoComparar: nucleo.destinatariosDoComparar().map((id) => nucleo.nome(id)),
     testando,
     podeTestar: vivos.size > 0,
     testes: [...vivos.values()]
@@ -757,6 +779,12 @@ function executarDaMesa(c: ComandoDaMesa): void {
       return;
     case 'alternar-painel':
       mostrarPainel(!painelAberto);
+      return;
+    case 'modo-da-janela':
+      void mudarModoDaJanela(c.modo);
+      return;
+    case 'comparar-enviar':
+      void compararEnviar(c.texto);
       return;
     case 'mostrar-chat':
       if (!vivos.has(c.id) || !mesa.mostrar(c.id)) return;
@@ -863,6 +891,34 @@ function executarAcaoDoChat(v: ChatVivo, acao: AcaoDoChat): void {
   }
 }
 
+/** Delegar ou comparar. No comparar, a caixa aparece embaixo e os chats sobem pra caber. */
+async function mudarModoDaJanela(modo: Modo): Promise<void> {
+  const r = await nucleo.mudarModo(modo);
+  if (!r.ok) {
+    avisar(r.erro);
+    return;
+  }
+  reencaixarTudo();
+  enviarEstado();
+}
+
+/** A caixa de comparar: o Vitin escreveu e enviou (já é o OK dele), então vai direto, sem fila. */
+async function compararEnviar(texto: string): Promise<void> {
+  if (compararAgora.enviando) return;
+  compararAgora.enviando = true;
+  enviarEstado();
+  try {
+    const r = await nucleo.compararEnviar(texto);
+    if (r.ok) {
+      compararAgora.enviados++;
+      avisar(`Enviado pra ${r.valor.map((id) => nucleo.nome(id)).join(', ')}.`);
+    } else avisar(r.erro);
+  } finally {
+    compararAgora.enviando = false;
+    enviarEstado();
+  }
+}
+
 /** Liga dois chats por uma linha (pela barra de título ou pelo Config). */
 function ligarChats(de: ChatId, para: ChatId): void {
   log(`ligando ${de} -> ${para}`);
@@ -914,6 +970,9 @@ function executarDoPainel(c: ComandoDoPainel): void {
     }
     case 'ligar':
       if (vivos.has(c.de) && vivos.has(c.para)) ligarChats(c.de, c.para);
+      return;
+    case 'modo-da-janela':
+      void mudarModoDaJanela(c.modo);
       return;
     case 'fechar-painel':
       mostrarPainel(false);

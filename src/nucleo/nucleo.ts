@@ -161,6 +161,11 @@ export class Nucleo {
     return this.aplicar(this.estado.mudarModo(modo));
   }
 
+  /** Pra quem o comparar manda agora: quem tem linha ativa, fora quem está em memória única. */
+  destinatariosDoComparar(): ChatId[] {
+    return this.estado.destinatariosDoComparar();
+  }
+
   /** Modo agente: o mestre do grupo escreve pra esse chat o contexto de entrada (o pedido vai pra fila). */
   passarContexto(id: ChatId): Promise<Resultado<void>> {
     return this.aplicar(this.estado.passarContexto(id));

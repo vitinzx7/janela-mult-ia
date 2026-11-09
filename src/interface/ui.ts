@@ -13,11 +13,12 @@ interface EstadoUi {
   pendentes: number;
   painelAberto: boolean;
   aviso: string | null;
+  comparar: { ligado: boolean; destinos: string[]; enviando: boolean; enviados: number; altura: number };
 }
 
 interface ApiDaJanela {
   pedirEstado(): Promise<EstadoUi>;
-  comando(c: { tipo: string; ia?: string; id?: string }): Promise<boolean>;
+  comando(c: { tipo: string; ia?: string; id?: string; texto?: string; modo?: string }): Promise<boolean>;
   aoMudar(cb: (e: EstadoUi) => void): void;
 }
 // Exposta pelo preload via contextBridge.
@@ -126,8 +127,44 @@ function desenhar(estado: EstadoUi): void {
   const chats = document.getElementById('chats');
   if (chats) chats.replaceChildren(...estado.chats.map(ficha));
   desenharNovo();
+  desenharComparar(estado);
 }
 
+/** A caixa de comparar: o texto só sai da caixa quando o envio deu certo (o contador de enviados muda). */
+let enviadosVistos = -1;
+function desenharComparar(estado: EstadoUi): void {
+  const caixa = document.getElementById('comparar');
+  const texto = document.getElementById('texto-comparar') as HTMLTextAreaElement | null;
+  const destinos = document.getElementById('destinos-comparar');
+  const enviar = document.getElementById('enviar-comparar') as HTMLButtonElement | null;
+  if (!caixa || !texto || !destinos || !enviar) return;
+  const c = estado.comparar;
+  caixa.hidden = !c.ligado;
+  document.documentElement.style.setProperty('--altura-comparar', `${c.altura}px`);
+  if (enviadosVistos >= 0 && c.enviados > enviadosVistos) texto.value = '';
+  enviadosVistos = c.enviados;
+  texto.disabled = c.enviando;
+  destinos.textContent = c.destinos.length === 0 ? 'Nenhum chat ligado: ligue chats pra comparar' : `Vai pra: ${c.destinos.join(', ')}`;
+  enviar.textContent = c.enviando ? 'Enviando…' : 'Enviar';
+  enviar.disabled = c.enviando || c.destinos.length === 0;
+}
+
+function enviarComparar(): void {
+  const texto = document.getElementById('texto-comparar') as HTMLTextAreaElement | null;
+  if (!texto || texto.value.trim() === '' || ultimo === null || ultimo.comparar.enviando || ultimo.comparar.destinos.length === 0) return;
+  void api.comando({ tipo: 'comparar-enviar', texto: texto.value });
+}
+
+document.getElementById('enviar-comparar')?.addEventListener('click', enviarComparar);
+document.getElementById('texto-comparar')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    enviarComparar();
+  }
+});
+document.getElementById('sair-comparar')?.addEventListener('click', () => {
+  void api.comando({ tipo: 'modo-da-janela', modo: 'delegar' });
+});
 document.getElementById('botao-painel')?.addEventListener('click', () => {
   void api.comando({ tipo: 'alternar-painel' });
 });

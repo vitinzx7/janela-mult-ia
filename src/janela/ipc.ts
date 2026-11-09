@@ -1,6 +1,6 @@
 // Contrato entre as páginas locais (a mesa, as molduras dos chats e o painel) e o processo principal.
 // Sem electron: tudo aqui é puro e testado.
-import type { EstadoLinha, IaId, ModoDoGrupo, TipoEnvio } from '../nucleo/tipos';
+import type { EstadoLinha, IaId, Modo, ModoDoGrupo, TipoEnvio } from '../nucleo/tipos';
 import { IAS } from '../nucleo/tipos';
 import type { ChatId, Lados, Retangulo } from './mesa';
 import type { Luz } from './semaforo';
@@ -20,10 +20,28 @@ export const CANAL_PAINEL_ESTADO = 'painel:estado';
 
 // ---------- a mesa (fundo da janela, com a barra de ferramentas e as linhas) ----------
 
+/** O maior texto que a caixa de comparar manda de uma vez. */
+export const LIMITE_DO_COMPARAR = 20_000;
+
 export type ComandoDaMesa =
   | { readonly tipo: 'adicionar-chat'; readonly ia: IaId }
   | { readonly tipo: 'mostrar-chat'; readonly id: ChatId }
-  | { readonly tipo: 'alternar-painel' };
+  | { readonly tipo: 'alternar-painel' }
+  /** A caixa de comparar: o que o Vitin escreveu vai pra todos os chats ligados (digitar e enviar já é o OK). */
+  | { readonly tipo: 'comparar-enviar'; readonly texto: string }
+  | { readonly tipo: 'modo-da-janela'; readonly modo: Modo };
+
+/** A caixa de comparar, embaixo da janela, enquanto o modo comparar está ligado. */
+export interface CompararNaTela {
+  readonly ligado: boolean;
+  /** Os nomes de quem recebe (quem tem linha ativa, fora a memória única). */
+  readonly destinos: readonly string[];
+  readonly enviando: boolean;
+  /** Quantos envios deram certo: quando muda, a caixa se esvazia. */
+  readonly enviados: number;
+  /** Altura da caixa: os chats ficam acima dela. */
+  readonly altura: number;
+}
 
 export interface ChatNaBarra {
   readonly id: ChatId;
@@ -53,6 +71,7 @@ export interface EstadoDaMesa {
   readonly painelAberto: boolean;
   /** Última mensagem pro Vitin (ex.: por que um envio não saiu), ou null. */
   readonly aviso: string | null;
+  readonly comparar: CompararNaTela;
 }
 
 // ---------- a moldura de cada chat (barra de título e bordas) ----------
@@ -179,6 +198,10 @@ export interface EstadoDoPainel {
     readonly memoria: { readonly trocas: number; readonly texto: string } | null;
   }[];
   readonly aviso: string | null;
+  /** Delegar (o principal) ou comparar (a caixa embaixo da janela manda pra todos os ligados). */
+  readonly modoDaJanela: Modo;
+  /** Os nomes de quem recebe o comparar agora. */
+  readonly destinosDoComparar: readonly string[];
   /** Um teste está rodando (os botões de teste ficam desligados). */
   readonly testando: boolean;
   /** Tem chat aberto pra testar. */
@@ -201,6 +224,7 @@ export type ComandoDoPainel =
   | { readonly tipo: 'chat'; readonly id: ChatId; readonly acao: AcaoDoChat }
   /** Liga dois chats por uma linha (de onde a linha sai importa: ver Estado.ligar). */
   | { readonly tipo: 'ligar'; readonly de: ChatId; readonly para: ChatId }
+  | { readonly tipo: 'modo-da-janela'; readonly modo: Modo }
   | { readonly tipo: 'testar-adaptadores' }
   | { readonly tipo: 'testar-anexo' }
   /** Apaga a arrumação salva: a próxima abertura volta pra de partida. */
@@ -210,6 +234,7 @@ export type ComandoDoPainel =
 // ---------- validação: as páginas são "de fora" do ponto de vista de confiança ----------
 
 const ehIa = (x: unknown): x is IaId => typeof x === 'string' && (IAS as readonly string[]).includes(x);
+const ehModo = (x: unknown): x is Modo => x === 'delegar' || x === 'comparar';
 
 /** claude-1, chatgpt-12...: a IA e um número de 1 a 999. */
 export function ehChatId(x: unknown): x is ChatId {
@@ -242,6 +267,11 @@ export function validarComandoDaMesa(x: unknown): ComandoDaMesa | null {
   const o = objeto(x);
   if (o === null) return null;
   if (o['tipo'] === 'alternar-painel') return { tipo: 'alternar-painel' };
+  if (o['tipo'] === 'modo-da-janela') return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;
+  if (o['tipo'] === 'comparar-enviar') {
+    const t = o['texto'];
+    return typeof t === 'string' && t.trim() !== '' && t.length <= LIMITE_DO_COMPARAR ? { tipo: 'comparar-enviar', texto: t } : null;
+  }
   if (o['tipo'] === 'adicionar-chat' && ehIa(o['ia'])) return { tipo: 'adicionar-chat', ia: o['ia'] };
   if (o['tipo'] === 'mostrar-chat' && ehChatId(o['id'])) return { tipo: 'mostrar-chat', id: o['id'] };
   return null;
@@ -311,6 +341,8 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
       const { de, para } = o;
       return ehChatId(de) && ehChatId(para) && de !== para ? { tipo: 'ligar', de, para } : null;
     }
+    case 'modo-da-janela':
+      return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;
     default:
       return null;
   }

@@ -40,6 +40,17 @@ test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
   assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), { tipo: 'adicionar-chat', ia: 'claude' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), { tipo: 'mostrar-chat', id: 'gemini-2' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'alternar-painel', x: 1 }), { tipo: 'alternar-painel' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'modo-da-janela', modo: 'comparar' }), { tipo: 'modo-da-janela', modo: 'comparar' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'comparar-enviar', texto: 'oi\ntudo bem?', para: 'x' }), { tipo: 'comparar-enviar', texto: 'oi\ntudo bem?' });
+  for (const x of [
+    { tipo: 'modo-da-janela', modo: 'memoria-unica' },
+    { tipo: 'comparar-enviar' },
+    { tipo: 'comparar-enviar', texto: '   ' },
+    { tipo: 'comparar-enviar', texto: 7 },
+    { tipo: 'comparar-enviar', texto: 'x'.repeat(20_001) },
+  ]) {
+    assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x).slice(0, 80));
+  }
   // Os testes saíram da barra e foram pra config: a barra não dispara mais.
   for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'testar-adaptadores' }, { tipo: 'testar-anexo' }, { tipo: 'adicionar-chat' }, { tipo: 'adicionar-chat', ia: 'grok' }, { tipo: 'mostrar-chat', id: 'claude' }, { tipo: 'mostrar-chat', id: 7 }]) {
     assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x));
@@ -84,6 +95,8 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
     assert.deepEqual(validarComandoDoPainel({ tipo: 'chat', id: 'claude-1', acao }), { tipo: 'chat', id: 'claude-1', acao });
   }
   assert.deepEqual(validarComandoDoPainel({ tipo: 'ligar', de: 'claude-1', para: 'gemini-2' }), { tipo: 'ligar', de: 'claude-1', para: 'gemini-2' });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'delegar' }), { tipo: 'modo-da-janela', modo: 'delegar' });
+  assert.equal(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'agente' }), null);
   for (const x of [
     { tipo: 'adicionar-chat', ia: 'grok' },
     { tipo: 'chat', id: 'claude-1', acao: 'apagar-tudo' },

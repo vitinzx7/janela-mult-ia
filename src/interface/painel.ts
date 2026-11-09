@@ -38,6 +38,8 @@
     linhas: LinhaUi[];
     grupos: GrupoUi[];
     aviso: string | null;
+    modoDaJanela: 'delegar' | 'comparar';
+    destinosDoComparar: string[];
     testando: boolean;
     podeTestar: boolean;
     testes: TesteUi[];
@@ -309,6 +311,33 @@
     lista.replaceChildren(abrir, ...(linhas.length === 0 ? [el('p', 'Nenhum chat aberto.', 'vazio')] : linhas));
   }
 
+  /** Comparar: liga o modo; a caixa fica embaixo da janela, visível enquanto o Vitin compara. */
+  function desenharComparar(estado: EstadoUi, secao: HTMLElement): void {
+    const modo = document.getElementById('modo-janela');
+    if (modo) modo.textContent = estado.modoDaJanela === 'comparar' ? '(ligado)' : '';
+    const opcao = (alvo: 'delegar' | 'comparar', texto: string, dica: string): HTMLButtonElement =>
+      botao(texto, estado.modoDaJanela === alvo ? 'seg ativo' : 'seg', () => {
+        if (estado.modoDaJanela !== alvo) void api.comando({ tipo: 'modo-da-janela', modo: alvo });
+      }, dica);
+    const segmentos = el('div', '', 'segmentos');
+    segmentos.append(
+      opcao('delegar', 'Delegar', 'O modo principal: o mestre (★) de cada grupo pede às outras, com o seu OK'),
+      opcao('comparar', 'Comparar', 'Uma caixa embaixo da janela manda o mesmo texto pra todos os chats ligados'),
+    );
+    secao.replaceChildren(
+      grupoDeBotoes('Modo', segmentos),
+      el(
+        'p',
+        estado.modoDaJanela === 'comparar'
+          ? estado.destinosDoComparar.length === 0
+            ? 'A caixa está embaixo da janela, mas nenhum chat está ligado: ligue chats pra comparar.'
+            : `A caixa está embaixo da janela e vai pra: ${estado.destinosDoComparar.join(', ')}. O que você escreve na caixa de cada IA fica só nela.`
+          : 'Ligado, aparece uma caixa embaixo da janela: escreva uma vez e vai pra todos os chats ligados (fora os de memória única).',
+        'dica',
+      ),
+    );
+  }
+
   /** Avançado: o que se usa pouco, mas tem que dar pra achar. */
   let confirmandoEsquecer = false;
   function desenharAvancado(estado: EstadoUi, avancado: HTMLElement): void {
@@ -351,6 +380,7 @@
       'Dois toques na barra de título: maximizar ou restaurar.',
       'Arrastar pela barra de título move; pelas bordas e cantos, muda o tamanho.',
       'O ⋯ de cada chat tem as mesmas ações da seção Chats daqui.',
+      'No modo comparar, Ctrl+Enter na caixa de baixo envia pra todos os chats ligados.',
       'Clicar num chat do grupo em memória única anexa o que ele ainda não viu (sem enviar).',
       'Esc fecha o + da barra e o ⋯ dos chats.',
     ]) atalhos.append(el('li', t));
@@ -377,11 +407,13 @@
     const chats = document.getElementById('chats');
     const linhas = document.getElementById('linhas');
     const avancado = document.getElementById('avancado');
-    if (!aviso || !secaoFila || !fila || !chats || !linhas || !avancado) return;
+    const comparar = document.getElementById('comparar');
+    if (!aviso || !secaoFila || !fila || !chats || !linhas || !avancado || !comparar) return;
     aviso.textContent = estado.aviso ?? '';
     desenharFila(estado, secaoFila, fila);
     desenharChats(estado, chats);
     desenharGrupos(estado, linhas);
+    desenharComparar(estado, comparar);
     desenharAvancado(estado, avancado);
   }
 

@@ -30,3 +30,12 @@ body {
 #linhas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
 #linhas line { stroke: var(--acento); stroke-width: 3; stroke-linecap: round; }
 #linhas line.pausada { stroke: #7a7a86; stroke-dasharray: 7 7; }
+
+/* A caixa de comparar, embaixo da janela (só no modo comparar): os chats ficam acima dela. */
+#comparar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--altura-comparar, 104px); display: flex; gap: 10px; padding: 10px; background: var(--superficie); border-top: 1px solid var(--borda); }
+#texto-comparar { flex: 1; resize: none; padding: 8px 10px; border-radius: var(--raio-pequeno); border: 1px solid var(--borda-forte); background: var(--fundo); color: var(--texto); font: var(--fonte); user-select: text; }
+#texto-comparar:focus { outline: none; box-shadow: var(--foco); }
+#comparar .lado { width: 230px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+#destinos-comparar { color: var(--apagado); font-size: 12px; white-space: normal; overflow: hidden; }
+button.destaque { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); font-weight: 650; }
+button.destaque:hover:not(:disabled) { background: var(--acento-forte); border-color: var(--acento-forte); }
