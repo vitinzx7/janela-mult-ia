@@ -10,6 +10,12 @@ export type ChatId = string;
 
 export type Modo = 'delegar' | 'comparar';
 
+/**
+ * O modo de cada grupo. Agente: o delegar, com crachá e mestre. Memória única: os chats do grupo "viram
+ * um só"; a janela guarda cada troca e anexa o que falta na caixa do chat que o Vitin clicar. Não tem mestre.
+ */
+export type ModoDoGrupo = 'agente' | 'memoria-unica';
+
 /** Uma linha liga dois chats: só troca mensagem quem está ligado. Pausada = existe, mas não repassa. */
 export type EstadoLinha = 'ativa' | 'pausada';
 
@@ -63,7 +69,11 @@ export interface FotoDoEstado {
    * sozinho e tem no máximo um mestre (quem está com o crachá daquele grupo). Chat sem linha não
    * está em grupo nenhum.
    */
-  readonly grupos: readonly { readonly chats: readonly ChatId[]; readonly mestre: ChatId | null }[];
+  readonly grupos: readonly {
+    readonly chats: readonly ChatId[];
+    readonly mestre: ChatId | null;
+    readonly modo: ModoDoGrupo;
+  }[];
 }
 
 /** O que uma mudança de estado pede pro orquestrador fazer. O estado só decide; quem executa é o fluxo. */

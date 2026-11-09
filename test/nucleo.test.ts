@@ -704,3 +704,155 @@ test('linha pausada também segura a volta: o resultado espera a linha ser retom
   ok(await b.nucleo.aprovar(resultado.id));
   assert.equal(ia(b, C1).escritos.length, 2);
 });
+
+// ---------- memória única ----------
+
+/** Ciclos da janela: varre a memória e anda o relógio o tanto da varredura (2 s). */
+async function varrerMemoria(b: Bancada, vezes = 1): Promise<void> {
+  for (let i = 0; i < vezes; i++) {
+    await b.nucleo.varrerMemoria();
+    b.relogio.avancar(2000);
+  }
+}
+
+/** O Vitin escreve direto no site e a IA responde na hora, sem gerar. */
+function conversar(a: AdaptadorFalso, pergunta: string, resposta: string): void {
+  a.vitinMandou(pergunta, [{ emMs: 0, texto: resposta, gerando: false }]);
+}
+
+/** Grupo em memória única, já com a primeira olhada feita (o que estava na tela não entra). */
+async function memoriaUnica(abertos: readonly ChatId[] = [C1, M1], linhas: readonly [ChatId, ChatId][] = [[C1, M1]]): Promise<Bancada> {
+  let n = 0;
+  const b = await montar(abertos, linhas, { sufixoDeArquivo: () => `arq${++n}` });
+  ok(await b.nucleo.mudarModoDoGrupo(abertos[0] ?? C1, 'memoria-unica'));
+  await varrerMemoria(b);
+  return b;
+}
+
+test('memória única ponta a ponta: a troca no Claude vai anexada no Gemini clicado, sem enviar; e a volta', async () => {
+  const b = await memoriaUnica();
+  conversar(ia(b, C1), 'Qual a capital do Brasil?', 'Brasília.');
+  await varrerMemoria(b, 2); // vê a troca nova e espera ela ficar parada
+  assert.equal(b.nucleo.trocasGuardadas(), 1);
+
+  const r = ok(await b.nucleo.chatFocado(M1));
+  assert.equal(r.trocas, 1);
+  assert.ok(r.tokens > 0);
+  const [arquivo, ...resto] = ia(b, M1).anexos;
+  assert.equal(resto.length, 0);
+  assert.equal(arquivo?.nome, 'memoria-arq1.txt');
+  assert.match(arquivo?.conteudo ?? '', /## Usuário, pra Claude 1\nQual a capital do Brasil\?\n\n## Claude 1\nBrasília\./);
+  assert.deepEqual(escritoEm(b), [], 'a janela não escreveu nem enviou nada: quem envia é o Vitin');
+
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'clicar de novo não anexa outra vez');
+  assert.equal(ok(await b.nucleo.chatFocado(C1)).trocas, 0, 'a troca do Claude não volta pra ele');
+
+  // O Vitin pergunta no Gemini (o anexo vai junto) e a troca de lá chega no Claude, só ela.
+  conversar(ia(b, M1), 'E a do Peru?', 'Lima.');
+  await varrerMemoria(b, 2);
+  assert.equal(ok(await b.nucleo.chatFocado(C1)).trocas, 1);
+  const voltou = ia(b, C1).anexos[0]?.conteudo ?? '';
+  assert.match(voltou, /## Usuário, pra Gemini 1\nE a do Peru\?\n\n## Gemini 1\nLima\./);
+  assert.doesNotMatch(voltou, /capital do Brasil/);
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'o Gemini já levou a troca do Claude junto com a mensagem dele');
+});
+
+test('memória única: a troca só conta quando termina; o que estava na tela quando o modo ligou não entra', async () => {
+  let n = 0;
+  const b = await montar([C1, M1], [[C1, M1]], { sufixoDeArquivo: () => `arq${++n}` });
+  conversar(ia(b, C1), 'antes?', 'Antes.');
+  ok(await b.nucleo.mudarModoDoGrupo(C1, 'memoria-unica'));
+  await varrerMemoria(b, 3);
+  assert.equal(b.nucleo.trocasGuardadas(), 0);
+
+  ia(b, C1).vitinMandou('nova?', [
+    { emMs: 0, texto: null, gerando: true },
+    { emMs: 3000, texto: 'Parcial', gerando: true },
+    { emMs: 6000, texto: 'Nova completa.', gerando: false },
+  ]);
+  await varrerMemoria(b, 3); // +0, +2 s e +4 s: gerando
+  assert.equal(b.nucleo.trocasGuardadas(), 0, 'gerando não conta');
+  await varrerMemoria(b); // +6 s: acabou agora
+  assert.equal(b.nucleo.trocasGuardadas(), 0, 'acabou de parar: ainda espera');
+  await varrerMemoria(b); // +8 s: parada há 2 s
+  assert.equal(b.nucleo.trocasGuardadas(), 1);
+  ok(await b.nucleo.chatFocado(M1));
+  const conteudo = ia(b, M1).anexos[0]?.conteudo ?? '';
+  assert.match(conteudo, /nova\?\n\n## Claude 1\nNova completa\./);
+  assert.doesNotMatch(conteudo, /Antes\.|Parcial/);
+});
+
+test('grupo agente não guarda nem anexa; voltar pro agente para de olhar, e na volta recomeça do zero', async () => {
+  const agente = await montar([C1, M1], [[C1, M1]]);
+  conversar(ia(agente, C1), 'a?', 'A.');
+  await varrerMemoria(agente, 3);
+  assert.equal(agente.nucleo.trocasGuardadas(), 0);
+  assert.equal(ok(await agente.nucleo.chatFocado(M1)).trocas, 0);
+
+  const b = await memoriaUnica();
+  conversar(ia(b, C1), 'a?', 'A.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.mudarModoDoGrupo(C1, 'agente'));
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'fora da memória única, clicar não anexa');
+  conversar(ia(b, C1), 'b?', 'B.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.mudarModoDoGrupo(C1, 'memoria-unica'));
+  await varrerMemoria(b, 2);
+  assert.equal(b.nucleo.trocasGuardadas(), 1, 'o que foi conversado no modo agente não entra');
+  ok(await b.nucleo.chatFocado(M1));
+  assert.match(ia(b, M1).anexos[0]?.conteudo ?? '', /\na\?\n/);
+});
+
+test('memória única: linha pausada segura o repasse; retomar libera', async () => {
+  const b = await memoriaUnica();
+  conversar(ia(b, C1), 'a?', 'A.');
+  ok(await b.nucleo.pausarLinha(C1, M1));
+  await varrerMemoria(b, 2);
+  assert.equal(b.nucleo.trocasGuardadas(), 1, 'com a linha pausada a troca é guardada');
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'mas não passa');
+  ok(await b.nucleo.retomarLinha(C1, M1));
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 1);
+});
+
+test('memória única: anexar que falha dá erro e não marca nada; clique repetido enquanto anexa não duplica', async () => {
+  const b = await memoriaUnica();
+  conversar(ia(b, C1), 'a?', 'A.');
+  await varrerMemoria(b, 2);
+  ia(b, M1).falhaAoAnexar = 'caixa sumiu';
+  assert.match(falhou(await b.nucleo.chatFocado(M1)), /Não consegui anexar a memória em Gemini 1: caixa sumiu/);
+
+  const gemini = ia(b, M1);
+  let soltar: () => void = () => undefined;
+  gemini.anexar = (arquivo) =>
+    new Promise((resolver) => {
+      soltar = () => {
+        gemini.anexos.push(arquivo);
+        resolver();
+      };
+    });
+  const primeiro = b.nucleo.chatFocado(M1);
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'o segundo clique não anexa enquanto o primeiro anexa');
+  soltar();
+  assert.equal(ok(await primeiro).trocas, 1, 'depois da falha, o próximo clique tentou de novo');
+  assert.equal(gemini.anexos.length, 1);
+});
+
+test('memória única com três: o arquivo leva o que falta de cada um, em ordem; fechar um chat esquece as trocas dele', async () => {
+  const b = await memoriaUnica([C1, G1, M1], [
+    [C1, G1],
+    [C1, M1],
+  ]);
+  conversar(ia(b, C1), 'um?', '1.');
+  await varrerMemoria(b, 2);
+  conversar(ia(b, G1), 'dois?', '2.');
+  await varrerMemoria(b, 2);
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 2);
+  const conteudo = ia(b, M1).anexos[0]?.conteudo ?? '';
+  assert.ok(conteudo.indexOf('um?') < conteudo.indexOf('dois?'), conteudo);
+  assert.match(conteudo, /## ChatGPT 1\n2\./, 'o Gemini recebe a troca do ChatGPT pelo Claude, no meio do caminho');
+
+  conversar(ia(b, G1), 'três?', '3.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.fecharChat(G1));
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'a troca do chat fechado foi esquecida');
+});

@@ -1,0 +1,130 @@
+// Memória única: o histórico das trocas (a mensagem do Vitin e a resposta) de cada chat, e o que cada
+// chat já tem. Quem decide quem está ligado a quem é o Estado; aqui só se guarda, se conta e se decide
+// quando uma troca terminou. Fica só na memória do programa: fechar a janela apaga.
+import type { ChatId } from './tipos';
+
+export interface Troca {
+  readonly id: number;
+  /** O chat onde a troca aconteceu. */
+  readonly chat: ChatId;
+  /** A mensagem do Vitin; null se o adaptador não conseguiu ler. */
+  readonly pergunta: string | null;
+  readonly resposta: string;
+}
+
+export class Memoria {
+  private trocas: Troca[] = [];
+  private proximo = 1;
+  /** O que cada chat já tem na conversa: as trocas dele e as que chegaram anexadas e foram enviadas. */
+  private readonly tem = new Map<ChatId, Set<number>>();
+  /** Anexadas na caixa e ainda não enviadas. */
+  private readonly naCaixa = new Map<ChatId, Set<number>>();
+
+  /**
+   * Guarda uma troca nova do chat. O que estava anexado na caixa dele foi junto com essa mensagem e passa
+   * a ser dele. (Se o Vitin tirou o anexo antes de enviar, a janela não sabe: conta como enviado.)
+   */
+  registrar(chat: ChatId, pergunta: string | null, resposta: string): Troca {
+    const troca: Troca = Object.freeze({ id: this.proximo++, chat, pergunta, resposta });
+    this.trocas.push(troca);
+    const tem = this.conjunto(this.tem, chat);
+    tem.add(troca.id);
+    for (const id of this.naCaixa.get(chat) ?? []) tem.add(id);
+    this.naCaixa.delete(chat);
+    return troca;
+  }
+
+  /** As trocas feitas nos chats `de` que `chat` ainda não tem nem estão na caixa dele, em ordem. */
+  faltam(chat: ChatId, de: readonly ChatId[]): Troca[] {
+    const tem = this.tem.get(chat);
+    const naCaixa = this.naCaixa.get(chat);
+    return this.trocas.filter((t) => de.includes(t.chat) && !tem?.has(t.id) && !naCaixa?.has(t.id));
+  }
+
+  /** Essas trocas foram anexadas na caixa do chat (ainda sem enviar). */
+  anexou(chat: ChatId, ids: readonly number[]): void {
+    const naCaixa = this.conjunto(this.naCaixa, chat);
+    for (const id of ids) naCaixa.add(id);
+  }
+
+  /** O chat fechou: some o que ele tinha e as trocas feitas nele. */
+  esquecer(chat: ChatId): void {
+    this.tem.delete(chat);
+    this.naCaixa.delete(chat);
+    this.trocas = this.trocas.filter((t) => t.chat !== chat);
+  }
+
+  /** Quantas trocas estão guardadas, de todos os chats. */
+  get tamanho(): number {
+    return this.trocas.length;
+  }
+
+  private conjunto(mapa: Map<ChatId, Set<number>>, chat: ChatId): Set<number> {
+    let c = mapa.get(chat);
+    if (c === undefined) {
+      c = new Set();
+      mapa.set(chat, c);
+    }
+    return c;
+  }
+}
+
+// ---------- quando uma troca terminou ----------
+
+/** Quanto tempo a troca nova precisa ficar parada, sem gerar, pra contar como terminada. */
+export const ESTABILIDADE_DA_TROCA_MS = 2000;
+
+/** O que a janela leu de um chat numa olhada. */
+export interface Leitura {
+  readonly gerando: boolean;
+  readonly pergunta: string | null;
+  readonly resposta: string | null;
+}
+
+export interface TrocaNova {
+  readonly pergunta: string | null;
+  readonly resposta: string;
+}
+
+/**
+ * Olha cada chat de tempos em tempos e diz quando uma troca nova terminou: a última mensagem do Vitin e a
+ * última resposta mudaram e ficaram paradas, sem gerar, por ESTABILIDADE_DA_TROCA_MS. A primeira olhada
+ * num chat só marca o que já estava lá (conversa de antes não entra). Conversa vazia não conta.
+ */
+export class ObservadorDeTrocas {
+  /** O par (pergunta, resposta) da última troca que já contou, por chat. '' = conversa sem resposta. */
+  private readonly base = new Map<ChatId, string>();
+  private readonly candidato = new Map<ChatId, { readonly par: string; readonly desde: number }>();
+
+  observar(chat: ChatId, leitura: Leitura, agora: number): TrocaNova | null {
+    if (leitura.gerando) {
+      this.candidato.delete(chat);
+      return null;
+    }
+    const par = leitura.resposta === null ? '' : JSON.stringify([leitura.pergunta, leitura.resposta]);
+    const base = this.base.get(chat);
+    if (base === undefined) {
+      this.base.set(chat, par);
+      return null;
+    }
+    if (leitura.resposta === null || par === base) {
+      this.candidato.delete(chat);
+      return null;
+    }
+    const c = this.candidato.get(chat);
+    if (c === undefined || c.par !== par) {
+      this.candidato.set(chat, { par, desde: agora });
+      return null;
+    }
+    if (agora - c.desde < ESTABILIDADE_DA_TROCA_MS) return null;
+    this.base.set(chat, par);
+    this.candidato.delete(chat);
+    return { pergunta: leitura.pergunta, resposta: leitura.resposta };
+  }
+
+  /** Para de olhar o chat (saiu da memória única ou fechou): a próxima olhada recomeça do zero. */
+  esquecer(chat: ChatId): void {
+    this.base.delete(chat);
+    this.candidato.delete(chat);
+  }
+}

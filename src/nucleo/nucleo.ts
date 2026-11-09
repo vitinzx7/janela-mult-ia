@@ -1,10 +1,14 @@
 // Orquestrador do núcleo: o Estado decide e devolve efeitos; aqui os efeitos são executados, os
 // blocos de cada mestre viram envios na fila e cada OK do Vitin vira escrita no chat de destino.
+// Na memória única, as trocas de cada chat são guardadas e o que falta vai anexado no chat clicado.
+import { randomUUID } from 'node:crypto';
+import { estimarTokens } from './custo';
 import { Estado } from './estado';
 import { FilaDeAprovacao } from './fila';
 import { acharBlocos, gerarMarca, removerPronto, terminouComMarca } from './marcas';
+import { Memoria, ObservadorDeTrocas, type Leitura } from './memoria';
 import * as textos from './textos';
-import type { Adaptador, ChatId, Efeito, EnvioPendente, FotoDoEstado, Modo, Relogio, Resultado } from './tipos';
+import type { Adaptador, ChatId, Efeito, EnvioPendente, FotoDoEstado, Modo, ModoDoGrupo, Relogio, Resultado } from './tipos';
 import { vigiarAteTerminar, type OpcoesVigia } from './vigia';
 
 type TipoMarca = 'pedido' | 'contexto' | 'pronto';
@@ -24,7 +28,17 @@ export interface OpcoesNucleo {
   readonly opcoesVigia?: Partial<OpcoesVigia>;
   readonly sortear?: (max: number) => number;
   readonly gerarId?: () => string;
+  /** O que vai no nome de cada arquivo da memória única (memoria-<isto>.txt); tem que mudar a cada um. */
+  readonly sufixoDeArquivo?: () => string;
 }
+
+/** O que foi anexado no chat clicado: quantas trocas e os tokens estimados (0 trocas = nada a anexar). */
+export interface AnexoDaMemoria {
+  readonly trocas: number;
+  readonly tokens: number;
+}
+
+const NADA_A_ANEXAR: Resultado<AnexoDaMemoria> = { ok: true, valor: { trocas: 0, tokens: 0 } };
 
 type EfeitoSemEspera = Exclude<Efeito, { readonly tipo: 'abrir-conversa-nova' }>;
 type Efeitos = readonly Efeito[];
@@ -47,12 +61,20 @@ export class Nucleo {
   private readonly enviando = new Set<string>();
   private readonly vigias = new Set<Promise<void>>();
   private readonly ouvintes = new Set<() => void>();
+  private readonly memoria = new Memoria();
+  private readonly observador = new ObservadorDeTrocas();
+  /** Os chats que a varredura da memória está olhando (pra esquecer quem saiu da memória única). */
+  private readonly observados = new Set<ChatId>();
+  /** Um anexo por vez em cada chat: clique repetido enquanto anexa não anexa de novo. */
+  private readonly anexando = new Set<ChatId>();
+  private readonly sufixoDeArquivo: () => string;
 
   constructor(opcoes: OpcoesNucleo) {
     this.relogio = opcoes.relogio;
     this.opcoesVigia = opcoes.opcoesVigia;
     this.sortear = opcoes.sortear;
     this.fila = new FilaDeAprovacao(opcoes.gerarId);
+    this.sufixoDeArquivo = opcoes.sufixoDeArquivo ?? (() => randomUUID().slice(0, 8));
   }
 
   foto(): FotoDoEstado {
@@ -91,6 +113,9 @@ export class Nucleo {
   async fecharChat(id: ChatId): Promise<Resultado<void>> {
     const r = await this.aplicar(this.estado.fecharChat(id));
     this.adaptadores.delete(id);
+    this.memoria.esquecer(id);
+    this.observador.esquecer(id);
+    this.observados.delete(id);
     return r;
   }
 
@@ -118,6 +143,77 @@ export class Nucleo {
 
   mudarModo(modo: Modo): Promise<Resultado<void>> {
     return this.aplicar(this.estado.mudarModo(modo));
+  }
+
+  /** Muda o modo do grupo do chat (agente ou memória única). */
+  mudarModoDoGrupo(id: ChatId, modo: ModoDoGrupo): Promise<Resultado<void>> {
+    return this.aplicar(this.estado.mudarModoDoGrupo(id, modo));
+  }
+
+  /** Quantas trocas a memória única guarda agora (de todos os chats). */
+  trocasGuardadas(): number {
+    return this.memoria.tamanho;
+  }
+
+  /**
+   * Olha cada chat em memória única e guarda a troca que terminou (a mensagem do Vitin e a resposta).
+   * A janela chama de tempos em tempos, como a varredura dos mestres.
+   */
+  async varrerMemoria(): Promise<void> {
+    const emMemoria = new Set(this.estado.chatsEmMemoriaUnica());
+    for (const id of [...this.observados]) {
+      if (emMemoria.has(id)) continue;
+      // Saiu da memória única: se voltar, recomeça do zero (o que foi conversado fora do modo não entra).
+      this.observador.esquecer(id);
+      this.observados.delete(id);
+    }
+    for (const id of emMemoria) {
+      const adaptador = this.adaptadores.get(id);
+      if (adaptador === undefined) continue;
+      this.observados.add(id);
+      let leitura: Leitura;
+      try {
+        const gerando = await adaptador.estaGerando();
+        leitura = gerando
+          ? { gerando, pergunta: null, resposta: null }
+          : { gerando, resposta: await adaptador.lerUltimaResposta(), pergunta: await adaptador.lerUltimaPergunta() };
+      } catch {
+        // Leitura que falha fica pra próxima varredura; a saúde do adaptador aparece no semáforo.
+        continue;
+      }
+      // As leituras deram tempo pro chat sair do modo ou fechar.
+      if (!this.estado.emMemoriaUnica(id) || !this.observados.has(id)) continue;
+      const nova = this.observador.observar(id, leitura, this.relogio.agora());
+      if (nova === null) continue;
+      this.memoria.registrar(id, nova.pergunta, nova.resposta);
+      this.avisar();
+    }
+  }
+
+  /**
+   * O Vitin clicou no chat. Se ele está em memória única e falta alguma troca dos chats que ele alcança
+   * por linha ativa, a janela anexa o arquivo da memória na caixa dele, sem enviar. Quem envia é o Vitin.
+   */
+  async chatFocado(id: ChatId): Promise<Resultado<AnexoDaMemoria>> {
+    if (!this.estado.emMemoriaUnica(id) || this.anexando.has(id)) return NADA_A_ANEXAR;
+    const adaptador = this.adaptadores.get(id);
+    if (adaptador === undefined) return NADA_A_ANEXAR;
+    const faltam = this.memoria.faltam(id, this.estado.alcancaveisPorLinhaAtiva(id));
+    if (faltam.length === 0) return NADA_A_ANEXAR;
+
+    const conteudo = textos.memoria(faltam.map((t) => ({ de: this.nome(t.chat), pergunta: t.pergunta, resposta: t.resposta })));
+    this.anexando.add(id);
+    try {
+      await adaptador.anexar({ nome: `memoria-${this.sufixoDeArquivo()}.txt`, conteudo });
+    } catch (e) {
+      // Nada é marcado: o próximo clique tenta de novo.
+      return erro(`Não consegui anexar a memória em ${this.nome(id)}: ${mensagemDe(e)}`);
+    } finally {
+      this.anexando.delete(id);
+    }
+    this.memoria.anexou(id, faltam.map((t) => t.id));
+    this.avisar();
+    return { ok: true, valor: { trocas: faltam.length, tokens: estimarTokens(conteudo) } };
   }
 
   /** Procura blocos na última resposta do mestre de cada grupo. */

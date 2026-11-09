@@ -1,4 +1,4 @@
-import type { ChatId, Efeito, FotoDoEstado, Linha, Modo, Resultado } from './tipos';
+import type { ChatId, Efeito, FotoDoEstado, Linha, Modo, ModoDoGrupo, Resultado } from './tipos';
 
 type Efeitos = readonly Efeito[];
 
@@ -24,12 +24,19 @@ const saiDoCracha = (id: ChatId): Efeito[] => [
  * - Ligar alguém ao mestre abre conversa nova nesse alguém e pede ao mestre o contexto de entrada.
  * - Ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu.*
  * - Chat que perde a última linha volta a chat normal e perde o crachá.*
+ * - Cada grupo tem um modo: agente (o de sempre) ou memória única.
+ * - Memória única não tem mestre: mudar pra ela tira o crachá do grupo, e ninguém recebe crachá nela.*
+ * - Chat sozinho que entra num grupo fica no modo do grupo; dois grupos que se ligam ficam no modo do
+ *   grupo de onde a linha saiu.*
+ * - O comparar não vai pra quem está em memória única (lá não tem caixa única).*
  */
 export class Estado {
   private modo: Modo = 'delegar';
   private abertos: ChatId[] = [];
   private readonly linhas = new Map<string, Linha>();
   private readonly mestres = new Set<ChatId>();
+  /** O modo de cada chat; todos os chats de um grupo têm o mesmo. Vale só pra quem tem linha. */
+  private readonly modos = new Map<ChatId, ModoDoGrupo>();
 
   foto(): FotoDoEstado {
     return Object.freeze({
@@ -37,7 +44,9 @@ export class Estado {
       chats: Object.freeze([...this.abertos]),
       linhas: Object.freeze([...this.linhas.values()].map((l) => Object.freeze({ ...l }))),
       grupos: Object.freeze(
-        this.componentes().map((chats) => Object.freeze({ chats: Object.freeze(chats), mestre: this.mestreEntre(chats) })),
+        this.componentes().map((chats) =>
+          Object.freeze({ chats: Object.freeze(chats), mestre: this.mestreEntre(chats), modo: this.modoDe(chats[0] ?? '') }),
+        ),
       ),
     });
   }
@@ -52,6 +61,7 @@ export class Estado {
     const estavaLigado = this.linhasDe(id).length > 0 || this.mestres.has(id);
     for (const l of this.linhasDe(id)) this.linhas.delete(chave(l.a, l.b));
     this.mestres.delete(id);
+    this.modos.delete(id);
     this.abertos = this.abertos.filter((c) => c !== id);
     return ok(estavaLigado ? saiDoCracha(id) : []);
   }
@@ -62,6 +72,8 @@ export class Estado {
     for (const id of [de, para]) if (!this.aberto(id)) return erro(`O chat ${id} está fechado.`);
     if (this.linhas.has(chave(de, para))) return erro(`${de} e ${para} já estão ligados.`);
 
+    // O modo do grupo que nasce: o de onde a linha saiu; chat sozinho não tem modo e entra no do outro.
+    const modo = this.linhasDe(de).length > 0 ? this.modoDe(de) : this.linhasDe(para).length > 0 ? this.modoDe(para) : 'agente';
     const efeitos: Efeito[] = [];
     const mestreDe = this.mestreDoGrupo(de);
     const mestrePara = this.mestreDoGrupo(para);
@@ -71,6 +83,13 @@ export class Estado {
       efeitos.push(...saiDoCracha(mestrePara));
     }
     this.linhas.set(chave(de, para), { a: de, b: para, estado: 'ativa' });
+    for (const c of this.grupoDe(de)) this.modos.set(c, modo);
+
+    if (modo === 'memoria-unica') {
+      // Memória única não tem mestre: quem tinha crachá no pedaço que entrou perde. Sem conversa nova nem contexto.
+      efeitos.push(...this.tirarCrachaDoGrupo(de));
+      return ok(efeitos);
+    }
 
     const mestre = this.mestreDoGrupo(de);
     if (mestre === de || mestre === para) {
@@ -120,6 +139,9 @@ export class Estado {
     if (this.linhasDe(id).length === 0) {
       return erro(`Só quem está ligado a alguém pode ser mestre; ${id} não tem linha.`);
     }
+    if (this.modoDe(id) === 'memoria-unica') {
+      return erro('No modo memória única o grupo não tem mestre; volte o grupo pro modo agente pra dar o crachá.');
+    }
     const antigo = this.mestreDoGrupo(id);
     if (antigo === id) return ok();
     const efeitos: Efeito[] = [];
@@ -137,6 +159,15 @@ export class Estado {
     return ok();
   }
 
+  /** Muda o modo do grupo inteiro do chat. Ir pra memória única tira o crachá de quem tinha. */
+  mudarModoDoGrupo(id: ChatId, modo: ModoDoGrupo): Resultado<Efeitos> {
+    if (!this.aberto(id)) return erro(`O chat ${id} está fechado.`);
+    if (this.linhasDe(id).length === 0) return erro(`Modo é de grupo, e ${id} não está ligado a ninguém.`);
+    if (this.modoDe(id) === modo) return ok();
+    for (const c of this.grupoDe(id)) this.modos.set(c, modo);
+    return ok(modo === 'memoria-unica' ? this.tirarCrachaDoGrupo(id) : []);
+  }
+
   // ---------- consultas ----------
 
   aberto(id: ChatId): boolean {
@@ -145,6 +176,38 @@ export class Estado {
 
   ehMestre(id: ChatId): boolean {
     return this.mestres.has(id);
+  }
+
+  /** O modo do grupo do chat (chat sem linha conta como agente, o padrão). */
+  modoDe(id: ChatId): ModoDoGrupo {
+    return this.linhasDe(id).length > 0 ? (this.modos.get(id) ?? 'agente') : 'agente';
+  }
+
+  emMemoriaUnica(id: ChatId): boolean {
+    return this.modoDe(id) === 'memoria-unica';
+  }
+
+  /** Os chats que estão em grupo de memória única, na ordem em que abriram. */
+  chatsEmMemoriaUnica(): ChatId[] {
+    return this.abertos.filter((id) => this.emMemoriaUnica(id));
+  }
+
+  /**
+   * Quem o chat alcança por linhas ativas, direto ou por outros (ele não entra). É de quem a memória única
+   * passa pra ele: pausar a linha para de repassar.
+   */
+  alcancaveisPorLinhaAtiva(id: ChatId): ChatId[] {
+    const visto = new Set<ChatId>([id]);
+    const fila = [id];
+    for (let atual = fila.shift(); atual !== undefined; atual = fila.shift()) {
+      for (const outro of this.vizinhosAtivos(atual)) {
+        if (!visto.has(outro)) {
+          visto.add(outro);
+          fila.push(outro);
+        }
+      }
+    }
+    return this.abertos.filter((c) => c !== id && visto.has(c));
   }
 
   /** Os mestres de todos os grupos, na ordem em que os chats abriram. */
@@ -170,12 +233,21 @@ export class Estado {
     return this.mestres.has(mestre) ? this.vizinhosAtivos(mestre) : [];
   }
 
-  /** O comparar vai pra quem tem pelo menos uma linha ativa. */
+  /** O comparar vai pra quem tem pelo menos uma linha ativa, fora quem está em memória única. */
   destinatariosDoComparar(): ChatId[] {
-    return this.abertos.filter((id) => this.vizinhosAtivos(id).length > 0);
+    return this.abertos.filter((id) => this.vizinhosAtivos(id).length > 0 && !this.emMemoriaUnica(id));
   }
 
   // ---------- grupos ----------
+
+  /** Tira o crachá de quem tinha no grupo do chat; devolve os efeitos de quem perdeu. */
+  private tirarCrachaDoGrupo(id: ChatId): Efeito[] {
+    const efeitos: Efeito[] = [];
+    for (const c of this.grupoDe(id)) {
+      if (this.mestres.delete(c)) efeitos.push(...saiDoCracha(c));
+    }
+    return efeitos;
+  }
 
   private linhasDe(id: ChatId): Linha[] {
     return [...this.linhas.values()].filter((l) => l.a === id || l.b === id);
