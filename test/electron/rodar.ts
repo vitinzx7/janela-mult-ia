@@ -6,17 +6,22 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AdaptadorWeb } from '../../src/adaptadores/adaptador-web';
 import { PaginaElectron } from '../../src/adaptadores/pagina-electron';
+import type { JeitoDeAnexar } from '../../src/adaptadores/scripts';
 import { SITES_WEB, seletoresDeResposta } from '../../src/adaptadores/seletores';
+import { relogioReal } from '../../src/janela/tempo';
+import { linhasDe } from '../../src/janela/teste-adaptadores';
+import { arquivoDeTeste, CONTEUDO_DO_TESTE, testarAnexo } from '../../src/janela/teste-anexo';
 import { IAS, type IaId } from '../../src/nucleo/tipos';
 
 const PASTA = join(__dirname, '..', '..', '..', 'test', 'electron', 'fixtures');
 const TEXTO = 'primeira linha\nsegunda linha\n\nquarta linha depois de uma vazia';
 
 // O que o raio-x deve achar em cada fixture (quem define é o fixture, não o site de verdade).
-const ESPERADO: Readonly<Record<IaId, { readonly parar: string; readonly resposta: string }>> = {
-  claude: { parar: '[data-testid=chat-input-stop]', resposta: 'div.standard-markdown{' },
-  chatgpt: { parar: 'aria-label="Stop"', resposta: 'div[data-markdown-text-style]{' },
-  gemini: { parar: 'aria-label="Parar resposta"', resposta: 'message-content{' },
+// O jeito de anexar de cada fixture é inventado: um diferente em cada, pra exercitar os três caminhos.
+const ESPERADO: Readonly<Record<IaId, { readonly parar: string; readonly resposta: string; readonly anexo: JeitoDeAnexar }>> = {
+  claude: { parar: '[data-testid=chat-input-stop]', resposta: 'div.standard-markdown{', anexo: 'colar' },
+  chatgpt: { parar: 'aria-label="Stop"', resposta: 'div[data-markdown-text-style]{', anexo: 'input' },
+  gemini: { parar: 'aria-label="Parar resposta"', resposta: 'message-content{', anexo: 'soltar' },
 };
 
 interface RaioXVisto {
@@ -76,6 +81,7 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere((await ad.checarSaude()).ok, 'saúde ok com a página aberta');
     confere((await ad.lerUltimaResposta()) === 'resposta antiga', 'lerUltimaResposta devolve só a última (a antiga, antes de enviar)');
     confere(!(await ad.estaGerando()), 'estaGerando é false antes de enviar');
+    confere((await ad.lerUltimaPergunta()) === 'pergunta antiga', 'lerUltimaPergunta devolve a pergunta antiga antes de enviar');
     const botoesAntes = (await ad.botoesPertoDaCaixa()) ?? [];
     confere(botoesAntes.some((b) => b.includes('[data-testid=send-button]')), `antes de enviar, os botões perto da caixa mostram o de enviar (${botoesAntes.join(' | ')})`);
     confere(!botoesAntes.join(' ').includes('@'), 'rótulo com @ não sai na lista de botões');
@@ -103,6 +109,8 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
 
     const msgs = await mensagens();
     confere(msgs.length === 2 && msgs[1] === TEXTO, 'o texto chegou inteiro numa mensagem só');
+    const pergunta = await ad.lerUltimaPergunta();
+    confere(pergunta !== null && linhasDe(pergunta) === linhasDe(TEXTO), `lerUltimaPergunta devolve a pergunta nova, sem rótulo escondido (${JSON.stringify(pergunta)})`);
     confere((await ad.lerUltimaResposta()) === `RESPOSTA: ${TEXTO}`, 'lerUltimaResposta devolve a resposta nova completa (não a antiga)');
     confere((await caixaTexto()).trim() === '', 'caixa esvaziou depois de enviar');
     confere((await ad.checarSaude()).ok, 'saúde ok no fim');
@@ -121,6 +129,17 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     // Escrever de novo (retentativa da fila): não pode dobrar.
     await ad.escrever('so isto');
     confere((await caixaTexto()).trim() === 'so isto', 'escrever de novo substitui em vez de acrescentar');
+
+    // Teste do anexo: abre conversa nova e anexa sem enviar. O arquivo nasce no mundo isolado; quem
+    // lê é o JavaScript da página (outro mundo): se o conteúdo chega inteiro, o caminho funciona.
+    const linhas: string[] = [];
+    const anexo = await testarAnexo(ad, arquivoDeTeste('teste1'), relogioReal, (l) => linhas.push(l), { esperaMs: 1500 });
+    confere(anexo.jeito === ESPERADO[ia].anexo, `o teste do anexo achou o jeito do fixture: ${anexo.jeito} (${linhas.join(' / ')})`);
+    const conteudos = await espiar<string[]>('[...document.querySelectorAll(".anexo")].map(a => a.dataset.conteudo)');
+    confere(conteudos.length === 1, `um anexo só: parou no primeiro jeito que deu certo (${conteudos.length})`);
+    confere(conteudos[0] === CONTEUDO_DO_TESTE, `a página leu o arquivo inteiro (${JSON.stringify(conteudos[0])})`);
+    confere((await mensagens()).length === 1, 'o teste do anexo não enviou nada');
+    confere(!/secreta|segredo|@|pergunta antiga|Arquivo de teste/.test(linhas.join(' ')), 'as linhas do teste do anexo não trazem texto da página');
   } catch (e) {
     confere(false, `exceção: ${e instanceof Error ? e.message : String(e)}`);
   }

@@ -1,5 +1,6 @@
 import { app, BaseWindow, ipcMain, Menu, session, shell, View, WebContentsView } from 'electron';
 import type { IpcMainInvokeEvent, Session, WebContents } from 'electron';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
@@ -38,6 +39,7 @@ import { decidirAbertura, SITES } from './sites';
 import { comTempoLimite, relogioReal } from './tempo';
 import { RESPOSTA_ESPERADA, testarAdaptador } from './teste-adaptadores';
 import type { ResultadoDoPasso } from './teste-adaptadores';
+import { arquivoDeTeste, testarAnexo } from './teste-anexo';
 
 /** Altura da barra de ferramentas da mesa; os chats ficam sempre abaixo dela. */
 const ALTURA_BARRA = 44;
@@ -356,6 +358,7 @@ async function testarAdaptadores(): Promise<void> {
               sonda: async () => (await doSite.botoesPertoDaCaixa())?.join(' | ') ?? 'caixa não achada',
               aoObservar: (linha) => log(`TESTE ${v.id} viu ${linha}`),
             },
+        doSite === null ? undefined : () => doSite.lerUltimaPergunta(),
       );
       if (doSite !== null && vivos.has(v.id)) await registrarRaioX(v.id, doSite);
     }
@@ -363,6 +366,32 @@ async function testarAdaptadores(): Promise<void> {
     testando = false;
     log('TESTE dos adaptadores terminou');
     enviarEstado();
+  }
+}
+
+// ---------- teste do anexo ----------
+
+/** Não envia nada: em cada chat, abre conversa nova e tenta anexar um arquivo de teste na caixa. */
+async function testarAnexos(): Promise<void> {
+  if (testando) return;
+  testando = true;
+  enviarEstado();
+  log(`ANEXO: teste começou (não envia nada; ${vivos.size} chats abertos)`);
+  const resumo: string[] = [];
+  try {
+    // Um chat de cada vez, como no teste dos adaptadores.
+    for (const v of [...vivos.values()]) {
+      if (!vivos.has(v.id) || v.doSite === null) continue;
+      const teste = arquivoDeTeste(randomBytes(3).toString('hex'));
+      log(`ANEXO ${v.id}: arquivo ${teste.arquivo.nome}`);
+      const r = await testarAnexo(v.doSite, teste, relogioReal, (linha) => log(`ANEXO ${v.id} ${linha}`));
+      log(`ANEXO ${v.id}: ${r.jeito === null ? 'NENHUM' : r.jeito} - ${r.detalhe}`);
+      resumo.push(`${v.rotulo}: ${r.jeito ?? 'nenhum'}`);
+    }
+  } finally {
+    testando = false;
+    log('ANEXO: teste terminou');
+    avisar(`Teste do anexo: ${resumo.length === 0 ? 'nenhum chat testado' : resumo.join(', ')}`);
   }
 }
 
@@ -500,6 +529,9 @@ function executarDaMesa(c: ComandoDaMesa): void {
   switch (c.tipo) {
     case 'testar-adaptadores':
       void testarAdaptadores();
+      return;
+    case 'testar-anexo':
+      void testarAnexos();
       return;
     case 'adicionar-chat':
       abrirChat(c.ia);

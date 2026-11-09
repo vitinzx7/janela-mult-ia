@@ -12,10 +12,17 @@ Máquina: Pop!_OS (Linux), 5,5 GB de RAM.
 - **Crachá**: "principal" (o mestre) é um papel, não uma IA fixa. Eu passo o crachá com um clique. Quem está com ele escreve os pedidos pras outras.
 - **Grupos**: chats ligados entre si (direto ou por outros) formam um grupo. Cada grupo trabalha sozinho e tem o próprio mestre: um crachá por grupo.
 - **Plug**: é uma linha que eu ligo entre dois chats na mesa. Só troca mensagem quem está ligado por uma linha; chat sem linha é chat normal. Eu ligo e desligo as linhas na mão.
-- Ligar alguém ao mestre abre conversa nova nesse alguém, e o mestre manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar a linha mantém as conversas e para de repassar. Desligar faz a próxima ligação ao mestre abrir conversa nova.
+- Ligar alguém ao mestre abre conversa nova nesse alguém, e o mestre manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar a linha mantém as conversas e para de repassar. Desligar faz a próxima ligação ao mestre abrir conversa nova. (No modo agente, o contexto de entrada passou a ser por botão: ver "Modos por grupo".)
 - Feito na construção, falta eu confirmar: o mestre delega só pra quem encosta nele; pausar e desligar valem pra linha; ligar dois grupos que têm mestre deixa o mestre do grupo de onde a linha saiu; chat que fica sem linha perde o crachá.
 - **Comparar**: escrevo uma vez na caixa da janela e vai pros plugados. Comparo olhando os painéis. O que escrevo na caixa de cada IA fica só nela.
 - Arquivos (imagem, vídeo) entre chats: na mão na v1. Automático depois, como operação nova nos adaptadores.
+
+## Modos por grupo (pedido em 09/11/2026)
+Cada grupo escolhe o seu modo.
+- **Agente** (o delegar de hoje): o contexto de entrada só vai quando eu apertar "passar contexto". Não sai sozinho quando o grupo ganha o primeiro mestre.
+- **Memória única**: os chats do grupo "viram um só", como no Hermes (troca de IA sem perder contexto). A janela grava num arquivo do grupo tudo o que eu converso com qualquer chat dele: minhas mensagens e as respostas (não é diário de decisões). Quando eu clico em outro chat do grupo, a janela anexa esse arquivo na caixa dele, sem enviar; eu digito, envio, e o anexo vai junto. Dá pra tirar o anexo antes de enviar. Só anexa se tiver coisa nova que aquele chat ainda não viu. Plano B, se anexar não der num site: o histórico escrito na caixa, sem enviar.
+- Rejeitado: copiar cada troca automaticamente pros outros chats (gasta assinatura) e, neste modo, a caixa única da janela.
+- Antes de construir: medir se dá pra anexar pelo programa em cada site ("Testar anexo") e ler as minhas mensagens (passo `ler-pergunta` do "Testar adaptadores").
 
 ## Arquitetura
 - **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação e marcas. Nunca toca em HTML.

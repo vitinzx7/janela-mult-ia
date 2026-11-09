@@ -5,7 +5,7 @@
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
-  <div class="user">pergunta antiga</div>
+  <div class="user" data-testid="user-message">pergunta antiga</div>
   <div data-testid="assistant-message"><h3 class="sr-only">Claude respondeu:</h3><div class="status">Pensando no pedido</div><div class="standard-markdown">resposta antiga</div><div class="acoes"><button type="button" aria-label="Copiar">copiar</button></div></div>
 </div>
 <form>
@@ -38,6 +38,7 @@
     u.className = 'user';
     u.dataset.texto = texto;
     u.textContent = texto;
+    u.dataset.testid = 'user-message';
     chat.appendChild(u);
     caixa.textContent = '';
     barra.innerHTML = '<button type="button" data-testid="chat-input-stop" aria-label="Interromper resposta">parar</button>';
@@ -50,4 +51,20 @@
       if (n >= PASSOS) { clearInterval(t); barra.innerHTML = ENVIAR; }
     }, PASSO_MS);
   }
+</script>
+<!-- Anexo: este fixture só aceita COLAR o arquivo (inventado pra exercitar esse caminho; não é o que o site
+     faz). O cartão mostra o nome sem a extensão, com o tipo separado. -->
+<script>
+  caixa.addEventListener('paste', async (e) => {
+    const f = e.clipboardData && e.clipboardData.files[0];
+    if (!f) return;
+    e.preventDefault();
+    const texto = await f.text();
+    const cartao = document.createElement('div');
+    cartao.className = 'anexo';
+    cartao.dataset.conteudo = texto;
+    cartao.innerHTML = '<span class="nome"></span><span class="tipo">TXT</span>';
+    cartao.querySelector('.nome').textContent = f.name.replace(/\.[^.]+$/, '');
+    document.querySelector('form').prepend(cartao);
+  });
 </script>

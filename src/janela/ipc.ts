@@ -24,7 +24,8 @@ export type ComandoDaMesa =
   | { readonly tipo: 'adicionar-chat'; readonly ia: IaId }
   | { readonly tipo: 'mostrar-chat'; readonly id: ChatId }
   | { readonly tipo: 'alternar-painel' }
-  | { readonly tipo: 'testar-adaptadores' };
+  | { readonly tipo: 'testar-adaptadores' }
+  | { readonly tipo: 'testar-anexo' };
 
 export interface ChatNaBarra {
   readonly id: ChatId;
@@ -161,7 +162,7 @@ function lados(x: unknown): Lados | null {
 export function validarComandoDaMesa(x: unknown): ComandoDaMesa | null {
   const o = objeto(x);
   if (o === null) return null;
-  if (o['tipo'] === 'testar-adaptadores' || o['tipo'] === 'alternar-painel') return { tipo: o['tipo'] };
+  if (o['tipo'] === 'testar-adaptadores' || o['tipo'] === 'testar-anexo' || o['tipo'] === 'alternar-painel') return { tipo: o['tipo'] };
   if (o['tipo'] === 'adicionar-chat' && ehIa(o['ia'])) return { tipo: 'adicionar-chat', ia: o['ia'] };
   if (o['tipo'] === 'mostrar-chat' && ehChatId(o['id'])) return { tipo: 'mostrar-chat', id: o['id'] };
   return null;

@@ -5,7 +5,7 @@
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
-  <div class="user">pergunta antiga</div>
+  <div class="user" data-user-message-bubble>pergunta antiga</div>
   <div data-chatgpt-selection-message-id="m1"><div data-markdown-text-style="regular">resposta antiga</div></div>
 </div>
 <form>
@@ -38,6 +38,7 @@
     u.className = 'user';
     u.dataset.texto = texto;
     u.textContent = texto;
+    u.setAttribute('data-user-message-bubble', '');
     chat.appendChild(u);
     caixa.textContent = '';
     barra.innerHTML = '<button type="button" aria-label="Stop"></button>';
@@ -50,4 +51,22 @@
       if (n >= PASSOS) { clearInterval(t); barra.innerHTML = ENVIAR; }
     }, PASSO_MS);
   }
+</script>
+<!-- Anexo: este fixture só aceita pelo INPUT de arquivo (inventado; não é o que o site faz). O de imagem vem
+     antes e não aceita .txt; arquivo colado é ignorado; o nome do arquivo só aparece no title do cartão. -->
+<input type="file" accept="image/*" hidden>
+<input type="file" id="arquivos" multiple hidden>
+<script>
+  caixa.addEventListener('paste', () => undefined); // ouve o colar, mas só pra texto
+  document.getElementById('arquivos').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const texto = await f.text();
+    const cartao = document.createElement('div');
+    cartao.className = 'anexo';
+    cartao.title = f.name;
+    cartao.textContent = 'documento';
+    cartao.dataset.conteudo = texto;
+    document.querySelector('form').prepend(cartao);
+  });
 </script>

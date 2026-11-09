@@ -7,7 +7,7 @@ import {
   scriptContarElementos,
   scriptEstaGerando,
   scriptFocarCaixa,
-  scriptLerUltimaResposta,
+  scriptLerUltimaMensagem,
 } from '../src/adaptadores/scripts';
 
 interface ElFalso {
@@ -53,17 +53,17 @@ const bloco = (innerText: string, contem: ElFalso[] = []): ElFalso & { contains:
 
 test('ler: sem conteúdo definido, devolve a ÚLTIMA mensagem inteira, com trim', () => {
   const tabela = { '.r': [{ innerText: 'primeira' }, { innerText: 'segunda' }, { innerText: '  terceira \n' }] };
-  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.r' }]), tabela), 'terceira');
+  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.r' }]), tabela), 'terceira');
 });
 
 test('ler: null sem resposta ou com a última vazia', () => {
-  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.r' }]), {}), null);
-  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.r' }]), { '.r': [{ innerText: 'a' }, { innerText: '  ' }] }), null);
+  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.r' }]), {}), null);
+  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.r' }]), { '.r': [{ innerText: 'a' }, { innerText: '  ' }] }), null);
 });
 
 test('ler: vale o primeiro candidato que acha alguma mensagem', () => {
   const tabela = { '.b': [{ innerText: 'do b' }] };
-  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.a' }, { mensagem: '.b' }]), tabela), 'do b');
+  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.a' }, { mensagem: '.b' }]), tabela), 'do b');
 });
 
 test('ler: da última mensagem, só os blocos de conteúdo, juntos (sem rótulo, raciocínio nem botões)', () => {
@@ -74,20 +74,25 @@ test('ler: da última mensagem, só os blocos de conteúdo, juntos (sem rótulo,
       { innerText: 'Claude respondeu: OK\nPensando\n parte 1 \nparte 2\nCopiar', dentro: { '.c': [bloco(' parte 1 '), bloco(''), bloco('parte 2')] } },
     ],
   };
-  assert.equal(rodar(scriptLerUltimaResposta(leitura), tabela), 'parte 1\n\nparte 2');
+  assert.equal(rodar(scriptLerUltimaMensagem(leitura), tabela), 'parte 1\n\nparte 2');
 });
 
 test('ler: mensagem que ainda não tem bloco de conteúdo (só raciocinando) é null, sem cair no próximo candidato', () => {
   const leituras = [{ mensagem: '.m', conteudo: '.c' }, { mensagem: '.outra' }];
   const tabela = { '.m': [{ innerText: 'Pensando...', dentro: {} }], '.outra': [{ innerText: 'não é daqui' }] };
-  assert.equal(rodar(scriptLerUltimaResposta(leituras), tabela), null);
+  assert.equal(rodar(scriptLerUltimaMensagem(leituras), tabela), null);
+});
+
+test('ler: juntar diz como os blocos se juntam (a pergunta no Gemini é um bloco por linha)', () => {
+  const tabela = { '.m': [{ dentro: { '.c': [bloco('linha 1'), bloco('linha 2')] } }] };
+  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.m', conteudo: '.c', juntar: '\n' }]), tabela), 'linha 1\nlinha 2');
 });
 
 test('ler: bloco dentro de outro bloco conta uma vez', () => {
   const dentro = bloco('b');
   const fora = bloco('a b', [dentro]);
   const tabela = { '.m': [{ dentro: { '.c': [fora, dentro] } }] };
-  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.m', conteudo: '.c' }]), tabela), 'a b');
+  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.m', conteudo: '.c' }]), tabela), 'a b');
 });
 
 test('gerando: só conta botão de parar visível', () => {

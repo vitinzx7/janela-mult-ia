@@ -36,10 +36,11 @@ test('id de chat: IA conhecida e número de 1 a 999', () => {
   }
 });
 
-test('comando da mesa: só os três tipos, com IA e chat válidos', () => {
+test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
   assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), { tipo: 'adicionar-chat', ia: 'claude' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), { tipo: 'mostrar-chat', id: 'gemini-2' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'testar-adaptadores' }), { tipo: 'testar-adaptadores' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'testar-anexo', arquivo: '/etc/passwd' }), { tipo: 'testar-anexo' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'alternar-painel', x: 1 }), { tipo: 'alternar-painel' });
   for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'adicionar-chat' }, { tipo: 'adicionar-chat', ia: 'grok' }, { tipo: 'mostrar-chat', id: 'claude' }, { tipo: 'mostrar-chat', id: 7 }]) {
     assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x));

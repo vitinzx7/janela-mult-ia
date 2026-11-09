@@ -114,3 +114,24 @@ test('observador: quando a espera falha, a linha do fim diz como terminou', asyn
   assert.equal(nomes(rs), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:x');
   assert.deepEqual(linhas, ['+0 ms: gerando não; resposta nenhuma', `fim (tempo-esgotado) em ${TEMPO_DA_RESPOSTA_MS} ms: gerando não; resposta nenhuma`]);
 });
+
+test('ler-pergunta: só roda com o leitor, e confere linha a linha com o texto enviado', async () => {
+  const montar = (): AdaptadorFalso => {
+    const relogio = new RelogioFalso();
+    const a = new AdaptadorFalso('gemini', relogio);
+    a.aoEnviar = () => [{ emMs: 0, texto: 'OK', gerando: false }];
+    return a;
+  };
+  const rodarCom = async (lida: string | null): Promise<readonly ResultadoDoPasso[]> =>
+    testarAdaptador(montar(), new RelogioFalso(), () => undefined, new RelogioTravado(), undefined, async () => lida);
+
+  const igual = await rodarCom(' Teste da Janela Multi-IA. \n\nResponda só OK.\n');
+  assert.equal(nomes(igual), 'abrir-conversa-nova:ok escrever:ok enviar:ok esperar-resposta:ok ler-resposta:ok ler-pergunta:ok');
+
+  const comRotulo = await rodarCom('Você disse Teste da Janela Multi-IA.\nResponda só OK.');
+  assert.equal(comRotulo.at(-1)?.ok, false);
+  assert.match(comRotulo.at(-1)?.detalhe ?? '', /leu outra coisa: "Você disse/);
+
+  const nada = await rodarCom(null);
+  assert.equal(nada.at(-1)?.detalhe, 'não achei a pergunta enviada');
+});

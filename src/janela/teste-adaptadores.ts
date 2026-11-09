@@ -7,7 +7,7 @@ export const TEXTO_DO_TESTE = `Teste da Janela Multi-IA.\nResponda só ${RESPOST
 export const TEMPO_POR_PASSO_MS = 60_000;
 export const TEMPO_DA_RESPOSTA_MS = 120_000;
 
-export type NomeDoPasso = 'abrir-conversa-nova' | 'escrever' | 'enviar' | 'esperar-resposta' | 'ler-resposta';
+export type NomeDoPasso = 'abrir-conversa-nova' | 'escrever' | 'enviar' | 'esperar-resposta' | 'ler-resposta' | 'ler-pergunta';
 
 export interface ResultadoDoPasso {
   readonly passo: NomeDoPasso;
@@ -16,6 +16,14 @@ export interface ResultadoDoPasso {
 }
 
 export const contemOK = (resposta: string): boolean => resposta.includes(RESPOSTA_ESPERADA);
+
+/** Pra comparar a pergunta lida com a enviada: linha a linha, sem espaço nas pontas nem linha vazia. */
+export const linhasDe = (texto: string): string =>
+  texto
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '')
+    .join('\n');
 
 /** Pro teste logado: conta o que a janela via enquanto esperava a resposta. */
 export interface Observador {
@@ -132,6 +140,8 @@ export async function testarAdaptador(
   relogioDeLimite: Relogio = relogio,
   /** Opcional: acompanha a espera da resposta (o teste logado usa pra ver o gerando e o botão de parar). */
   observador?: Observador,
+  /** Opcional: lê a última pergunta da conversa; com isto, o teste confere se ela é o texto enviado. */
+  lerPergunta?: () => Promise<string | null>,
 ): Promise<readonly ResultadoDoPasso[]> {
   const feitos: ResultadoDoPasso[] = [];
   const registrar = (r: ResultadoDoPasso): boolean => {
@@ -186,5 +196,14 @@ export async function testarAdaptador(
     if (r === null) throw new Error('lerUltimaResposta devolveu null depois de a IA responder');
     return `leu: ${JSON.stringify(r.length > 80 ? r.slice(0, 80) + '…' : r)}`;
   });
+  if (lerPergunta !== undefined) {
+    await passo('ler-pergunta', async () => {
+      const p = await lerPergunta();
+      if (p === null) throw new Error('não achei a pergunta enviada');
+      // O texto é o do teste (nosso), então pode ir pro log quando vier diferente.
+      if (linhasDe(p) !== linhasDe(TEXTO_DO_TESTE)) throw new Error(`leu outra coisa: ${JSON.stringify(p.length > 120 ? p.slice(0, 120) + '…' : p)}`);
+      return 'leu a pergunta igual ao texto enviado';
+    });
+  }
   return feitos;
 }

@@ -5,7 +5,7 @@
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
-  <div class="user">pergunta antiga</div>
+  <user-query class="user"><div class="query-text"><h5 class="sr-only">Você disse pergunta antiga</h5><p class="query-text-line">pergunta antiga</p></div></user-query>
   <model-response><message-content>resposta antiga</message-content></model-response>
 </div>
 <form>
@@ -34,10 +34,23 @@
   }
 
   function enviar(texto) {
-    const u = document.createElement('div');
+    // Como o raio-x de 09/11 viu: um h5 escondido repete o texto com rótulo; cada linha é um p.query-text-line.
+    const u = document.createElement('user-query');
     u.className = 'user';
     u.dataset.texto = texto;
-    u.textContent = texto;
+    const rotulo = document.createElement('h5');
+    rotulo.className = 'sr-only';
+    rotulo.textContent = 'Você disse ' + texto;
+    const q = document.createElement('div');
+    q.className = 'query-text';
+    q.appendChild(rotulo);
+    for (const linha of texto.split('\n')) {
+      const p = document.createElement('p');
+      p.className = 'query-text-line';
+      if (linha) p.textContent = linha; else p.innerHTML = '<br>';
+      q.appendChild(p);
+    }
+    u.appendChild(q);
     chat.appendChild(u);
     caixa.textContent = '';
     barra.innerHTML = '<button type="button" aria-label="Parar resposta"></button>';
@@ -50,4 +63,21 @@
       if (n >= PASSOS) { clearInterval(t); barra.innerHTML = ENVIAR; }
     }, PASSO_MS);
   }
+</script>
+<!-- Anexo: este fixture só aceita SOLTAR o arquivo (inventado; não é o que o site faz). Quem ouve é o form,
+     por fora da caixa: o evento sobe da caixa até ele. -->
+<script>
+  const zona = document.querySelector('form');
+  zona.addEventListener('dragover', (e) => e.preventDefault());
+  zona.addEventListener('drop', async (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    const texto = await f.text();
+    const cartao = document.createElement('div');
+    cartao.className = 'anexo';
+    cartao.textContent = f.name;
+    cartao.dataset.conteudo = texto;
+    zona.prepend(cartao);
+  });
 </script>
