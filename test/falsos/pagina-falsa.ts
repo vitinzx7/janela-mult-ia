@@ -1,0 +1,60 @@
+import type { Modificador, Pagina, Tecla } from '../../src/adaptadores/pagina';
+
+export type TipoScript = 'achar' | 'focar' | 'limpar' | 'ler' | 'gerando' | 'contar';
+export type Chamada = string; // 'executar:focar', 'inserir:linha', 'tecla:Enter+shift', 'navegar:url'
+
+function tipoDoScript(s: string): TipoScript {
+  if (s.includes('selectAll')) return 'limpar';
+  if (s.includes('el.focus(); return s;')) return 'focar';
+  if (s.includes('todos.length')) return 'ler';
+  if (s.includes('return true;')) return 'gerando';
+  if (s.includes('.length;')) return 'contar';
+  return 'achar';
+}
+
+/** Página que só grava o que o adaptador pediu. */
+export class PaginaFalsa implements Pagina {
+  readonly chamadas: Chamada[] = [];
+  urlAtual = 'about:blank';
+  /** Resposta por tipo de script; padrão: caixa achada, limpa, sem resposta, sem geração. */
+  responder: (tipo: TipoScript) => unknown = (tipo) => {
+    switch (tipo) {
+      case 'achar':
+      case 'focar':
+        return '#caixa';
+      case 'limpar':
+        return true;
+      case 'ler':
+        return null;
+      case 'gerando':
+        return false;
+      case 'contar':
+        return {};
+    }
+  };
+  aoNavegar?: (url: string) => void;
+
+  async executar(script: string): Promise<unknown> {
+    const tipo = tipoDoScript(script);
+    this.chamadas.push(`executar:${tipo}`);
+    return this.responder(tipo);
+  }
+
+  async inserirTexto(texto: string): Promise<void> {
+    this.chamadas.push(`inserir:${texto}`);
+  }
+
+  async teclar(tecla: Tecla, modificadores: readonly Modificador[] = []): Promise<void> {
+    this.chamadas.push(`tecla:${[tecla, ...modificadores].join('+')}`);
+  }
+
+  async navegar(url: string): Promise<void> {
+    this.chamadas.push(`navegar:${url}`);
+    this.urlAtual = url;
+    this.aoNavegar?.(url);
+  }
+
+  url(): string {
+    return this.urlAtual;
+  }
+}

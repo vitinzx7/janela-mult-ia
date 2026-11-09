@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { AdaptadorWeb, ESPERA_CAIXA_MS } from '../src/adaptadores/adaptador-web';
+import { criarAdaptador } from '../src/adaptadores/index';
+import { SITES_WEB } from '../src/adaptadores/seletores';
+import { IAS } from '../src/nucleo/tipos';
+import { RelogioFalso } from './falsos/relogio-falso';
+import { PaginaFalsa } from './falsos/pagina-falsa';
+
+function montar(ia: 'claude' | 'chatgpt' | 'gemini' = 'claude') {
+  const pagina = new PaginaFalsa();
+  const relogio = new RelogioFalso();
+  pagina.urlAtual = SITES_WEB[ia].urlConversaNova;
+  return { pagina, relogio, ad: new AdaptadorWeb(ia, pagina, relogio) };
+}
+
+test('escrever digita linha por linha, com Shift+Enter entre elas e sem Enter puro', async () => {
+  const { pagina, ad } = montar();
+  await ad.escrever('um\ndois\n\ntres');
+  const digitado = pagina.chamadas.filter((c) => c.startsWith('inserir:') || c.startsWith('tecla:'));
+  assert.deepEqual(digitado, [
+    'inserir:um',
+    'tecla:Enter+shift',
+    'inserir:dois',
+    'tecla:Enter+shift',
+    'tecla:Enter+shift',
+    'inserir:tres',
+  ]);
+});
+
+test('escrever aceita fim de linha do Windows', async () => {
+  const { pagina, ad } = montar();
+  await ad.escrever('a\r\nb');
+  assert.deepEqual(
+    pagina.chamadas.filter((c) => c.startsWith('inserir:') || c.startsWith('tecla:')),
+    ['inserir:a', 'tecla:Enter+shift', 'inserir:b'],
+  );
+});
+
+test('escrever limpa a caixa ANTES de digitar', async () => {
+  const { pagina, ad } = montar();
+  await ad.escrever('oi');
+  assert.ok(pagina.chamadas.indexOf('executar:limpar') >= 0);
+  assert.ok(pagina.chamadas.indexOf('executar:limpar') < pagina.chamadas.indexOf('inserir:oi'));
+});
+
+test('escrever falha (e não digita) se a caixa não limpou', async () => {
+  const { pagina, ad } = montar();
+  pagina.responder = (t) => (t === 'limpar' ? false : '#caixa');
+  await assert.rejects(ad.escrever('oi'), /caixa \(claude\)/);
+  assert.equal(
+    pagina.chamadas.some((c) => c.startsWith('inserir:')),
+    false,
+  );
+});
+
+test('enviar foca a caixa e aperta Enter puro', async () => {
+  const { pagina, ad } = montar();
+  await ad.enviar();
+  assert.deepEqual(pagina.chamadas, ['executar:focar', 'tecla:Enter']);
+});
+
+test('sem caixa: erro com o nome do elemento e do site, e a saúde mostra "caixa"', async () => {
+  const { pagina, ad } = montar('gemini');
+  pagina.responder = () => null;
+  await assert.rejects(ad.escrever('oi'), /caixa \(gemini\)/);
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['caixa'] });
+});
+
+test('falha de lerUltimaResposta aparece como "resposta" e some quando a mesma operação dá certo', async () => {
+  const { pagina, ad } = montar();
+  pagina.responder = (t) => (t === 'ler' ? 42 : t === 'gerando' ? false : '#caixa');
+  await assert.rejects(ad.lerUltimaResposta(), /resposta \(claude\)/);
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['resposta'] });
+
+  // outra operação dar certo não limpa
+  await ad.estaGerando();
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['resposta'] });
+
+  pagina.responder = (t) => (t === 'ler' ? 'olá' : '#caixa');
+  assert.equal(await ad.lerUltimaResposta(), 'olá');
+  assert.deepEqual(await ad.checarSaude(), { ok: true });
+});
+
+test('falha de estaGerando aparece como "parar"', async () => {
+  const { pagina, ad } = montar();
+  pagina.responder = (t) => (t === 'gerando' ? 'sim' : '#caixa');
+  await assert.rejects(ad.estaGerando(), /parar \(claude\)/);
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['parar'] });
+});
+
+test('lerUltimaResposta devolve null quando a página não tem resposta', async () => {
+  const { ad } = montar();
+  assert.equal(await ad.lerUltimaResposta(), null);
+});
+
+test('saúde ok quando a caixa existe e nada falhou', async () => {
+  const { ad } = montar();
+  assert.deepEqual(await ad.checarSaude(), { ok: true });
+});
+
+test('abrirConversaNova navega e espera a caixa aparecer', async () => {
+  const { pagina, relogio, ad } = montar('chatgpt');
+  let tentativas = 0;
+  pagina.responder = (t) => {
+    if (t !== 'achar') return null;
+    tentativas++;
+    return tentativas >= 4 ? '#prompt-textarea' : null;
+  };
+  await ad.abrirConversaNova();
+  assert.equal(pagina.chamadas[0], 'navegar:https://chatgpt.com/');
+  assert.equal(tentativas, 4);
+  assert.ok(relogio.agora() > 0 && relogio.agora() < ESPERA_CAIXA_MS);
+});
+
+test('abrirConversaNova desiste no limite, com erro de "caixa"', async () => {
+  const { pagina, relogio, ad } = montar();
+  pagina.responder = () => null;
+  await assert.rejects(ad.abrirConversaNova(), /caixa \(claude\)/);
+  assert.ok(relogio.agora() >= ESPERA_CAIXA_MS);
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['caixa'] });
+});
+
+test('abrirConversaNova que dá certo depois limpa a falha', async () => {
+  const { pagina, ad } = montar();
+  pagina.responder = () => null;
+  await assert.rejects(ad.abrirConversaNova());
+  pagina.responder = () => '#caixa';
+  await ad.abrirConversaNova();
+  assert.deepEqual(await ad.checarSaude(), { ok: true });
+});
+
+test('host de fora do site = "login"', async () => {
+  const { pagina, ad } = montar('gemini');
+  pagina.urlAtual = 'https://accounts.google.com/v3/signin';
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['login'] });
+});
+
+test('tela de login no mesmo host também é "login"', async () => {
+  const { pagina, ad } = montar('claude');
+  pagina.urlAtual = 'https://claude.ai/login?returnTo=%2Fnew';
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['login'] });
+});
+
+test('host parecido mas de outro dono não passa por o do site', async () => {
+  const { pagina, ad } = montar('claude');
+  pagina.urlAtual = 'https://claude.ai.evil.com/new';
+  assert.deepEqual(await ad.checarSaude(), { ok: false, faltando: ['login'] });
+});
+
+test('criarAdaptador devolve o adaptador do site pedido', () => {
+  for (const ia of IAS) assert.equal(criarAdaptador(ia, new PaginaFalsa()).ia, ia);
+});

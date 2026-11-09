@@ -1,0 +1,170 @@
+import type { Adaptador, IaId, Relogio, Saude } from '../nucleo/tipos';
+import type { Pagina } from './pagina';
+import { SITES_WEB, type SiteWeb } from './seletores';
+import {
+  scriptAcharCaixa,
+  scriptContarElementos,
+  scriptEstaGerando,
+  scriptFocarCaixa,
+  scriptLerUltimaResposta,
+  scriptLimparCaixa,
+} from './scripts';
+
+export const ESPERA_CAIXA_MS = 20_000;
+const PASSO_ESPERA_MS = 250;
+
+const relogioReal: Relogio = {
+  agora: () => Date.now(),
+  esperar: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+type Operacao = 'abrirConversaNova' | 'escrever' | 'enviar' | 'lerUltimaResposta' | 'estaGerando';
+
+/** Erro de elemento: carrega o nome do elemento que falhou ('caixa', 'resposta', 'parar'...). */
+export class ErroElemento extends Error {
+  constructor(
+    readonly elemento: string,
+    readonly site: IaId,
+    detalhe: string,
+  ) {
+    super(`${elemento} (${site}): ${detalhe}`);
+    this.name = 'ErroElemento';
+  }
+}
+
+export interface Diagnostico {
+  /** Seletor de caixa que achou (null = nenhum). */
+  readonly caixa: string | null;
+  /** Quantos elementos cada candidato de cada grupo acha. */
+  readonly contagens: Readonly<Record<'caixa' | 'parar' | 'resposta', Readonly<Record<string, number>>>>;
+}
+
+export class AdaptadorWeb implements Adaptador {
+  readonly ia: IaId;
+  private readonly site: SiteWeb;
+  // Operação -> elemento que falhou. Só sai quando a MESMA operação dá certo de novo.
+  private readonly falhas = new Map<Operacao, string>();
+
+  constructor(
+    ia: IaId,
+    private readonly pagina: Pagina,
+    private readonly relogio: Relogio = relogioReal,
+  ) {
+    this.ia = ia;
+    this.site = SITES_WEB[ia];
+  }
+
+  async abrirConversaNova(): Promise<void> {
+    await this.registrar('abrirConversaNova', 'pagina', async () => {
+      await this.pagina.navegar(this.site.urlConversaNova);
+      const inicio = this.relogio.agora();
+      for (;;) {
+        if (await this.acharCaixa()) return;
+        if (this.relogio.agora() - inicio >= ESPERA_CAIXA_MS) {
+          throw new ErroElemento('caixa', this.ia, 'não apareceu depois de abrir a conversa nova');
+        }
+        await this.relogio.esperar(PASSO_ESPERA_MS);
+      }
+    });
+  }
+
+  async escrever(texto: string): Promise<void> {
+    await this.registrar('escrever', 'caixa', async () => {
+      const seletor = await this.focarCaixa();
+      // A fila do núcleo pode tentar de novo depois de uma falha: sem limpar, o texto dobraria.
+      const vazia = await this.pagina.executar(scriptLimparCaixa(seletor));
+      if (vazia !== true) throw new ErroElemento('caixa', this.ia, 'não consegui limpar o que já estava escrito');
+      const linhas = texto.replace(/\r\n?/g, '\n').split('\n');
+      for (const [i, linha] of linhas.entries()) {
+        if (i > 0) await this.pagina.teclar('Enter', ['shift']); // nova linha sem enviar
+        if (linha !== '') await this.pagina.inserirTexto(linha);
+      }
+    });
+  }
+
+  async enviar(): Promise<void> {
+    await this.registrar('enviar', 'caixa', async () => {
+      await this.focarCaixa();
+      await this.pagina.teclar('Enter');
+    });
+  }
+
+  async lerUltimaResposta(): Promise<string | null> {
+    return this.registrar('lerUltimaResposta', 'resposta', async () => {
+      const r = await this.pagina.executar(scriptLerUltimaResposta(this.site.resposta));
+      if (r === null) return null;
+      if (typeof r !== 'string') throw new ErroElemento('resposta', this.ia, 'o script devolveu algo que não é texto');
+      return r;
+    });
+  }
+
+  async estaGerando(): Promise<boolean> {
+    return this.registrar('estaGerando', 'parar', async () => {
+      const r = await this.pagina.executar(scriptEstaGerando(this.site.parar));
+      if (typeof r !== 'boolean') throw new ErroElemento('parar', this.ia, 'o script devolveu algo que não é sim/não');
+      return r;
+    });
+  }
+
+  async checarSaude(): Promise<Saude> {
+    const faltando = new Set<string>(this.falhas.values());
+    if (this.caiuNoLogin()) faltando.add('login');
+    else {
+      try {
+        if (!(await this.acharCaixa())) faltando.add('caixa');
+      } catch {
+        faltando.add('caixa');
+      }
+    }
+    return faltando.size === 0 ? { ok: true } : { ok: false, faltando: [...faltando] };
+  }
+
+  /** Pro teste logado: o que cada candidato de seletor acha agora na página. */
+  async diagnosticar(): Promise<Diagnostico> {
+    const contar = async (lista: readonly string[]): Promise<Record<string, number>> =>
+      (await this.pagina.executar(scriptContarElementos(lista))) as Record<string, number>;
+    return {
+      caixa: await this.acharCaixa(),
+      contagens: {
+        caixa: await contar(this.site.caixa),
+        parar: await contar(this.site.parar),
+        resposta: await contar(this.site.resposta),
+      },
+    };
+  }
+
+  private caiuNoLogin(): boolean {
+    let u: URL;
+    try {
+      u = new URL(this.pagina.url());
+    } catch {
+      return false; // página ainda em branco: não é login
+    }
+    const hostCerto = u.hostname === this.site.host || u.hostname.endsWith(`.${this.site.host}`);
+    if (!hostCerto) return true;
+    return this.site.caminhosDeLogin.some((c) => u.pathname.startsWith(c));
+  }
+
+  private async acharCaixa(): Promise<string | null> {
+    const r = await this.pagina.executar(scriptAcharCaixa(this.site.caixa));
+    return typeof r === 'string' ? r : null;
+  }
+
+  private async focarCaixa(): Promise<string> {
+    const r = await this.pagina.executar(scriptFocarCaixa(this.site.caixa));
+    if (typeof r !== 'string') throw new ErroElemento('caixa', this.ia, 'não achei a caixa de texto');
+    return r;
+  }
+
+  private async registrar<T>(op: Operacao, elementoPadrao: string, fazer: () => Promise<T>): Promise<T> {
+    try {
+      const r = await fazer();
+      this.falhas.delete(op);
+      return r;
+    } catch (e) {
+      const elemento = e instanceof ErroElemento ? e.elemento : elementoPadrao;
+      this.falhas.set(op, elemento);
+      throw e;
+    }
+  }
+}
