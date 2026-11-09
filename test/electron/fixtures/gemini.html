@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fixture gemini</title>
+<!-- Imita só o pedaço do DOM de gemini que src/adaptadores/seletores.ts usa. Não é o site. -->
+<style>.user{color:#06c;white-space:pre-wrap}</style>
+<div id="chat">
+  <div class="user">pergunta antiga</div>
+  <model-response><message-content>resposta antiga</message-content></model-response>
+</div>
+<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox"><p><br></p></div></rich-textarea>
+<div id="barra"></div>
+<script>
+  const caixa = document.querySelector('[contenteditable]');
+  const barra = document.getElementById('barra');
+  const chat = document.getElementById('chat');
+  const PASSOS = 4, PASSO_MS = 150;
+
+  caixa.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey) return; // Shift+Enter: o navegador quebra a linha
+    e.preventDefault();
+    const texto = caixa.innerText.trim();
+    if (texto) enviar(texto);
+  });
+
+  // devolve o elemento onde o texto da resposta vai crescendo
+  function criarResposta() {
+    const r = document.createElement("model-response"); const el = document.createElement("message-content"); r.appendChild(el); chat.appendChild(r); return el;
+  }
+
+  function enviar(texto) {
+    const u = document.createElement('div');
+    u.className = 'user';
+    u.dataset.texto = texto;
+    u.textContent = texto;
+    chat.appendChild(u);
+    caixa.textContent = '';
+    barra.innerHTML = '<button class="stop">parar</button>';
+    const lugar = criarResposta();
+    const partes = ('RESPOSTA: ' + texto).split(/(?<= )/);
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      lugar.innerText = partes.slice(0, Math.ceil(partes.length * n / PASSOS)).join('');
+      if (n >= PASSOS) { clearInterval(t); barra.innerHTML = ''; }
+    }, PASSO_MS);
+  }
+</script>

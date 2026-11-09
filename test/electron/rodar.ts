@@ -1,0 +1,132 @@
+// Teste de integração no Chromium de verdade, SEM rede: cada site é servido por um fixture local
+// (protocol.handle intercepta o https do host do site; qualquer outra URL é recusada).
+// Rodar com: npm run test:electron
+import { app, BrowserWindow, Session, WebContentsView, session } from 'electron';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { AdaptadorWeb } from '../../src/adaptadores/adaptador-web';
+import { PaginaElectron } from '../../src/adaptadores/pagina-electron';
+import { SITES_WEB } from '../../src/adaptadores/seletores';
+import { IAS, type IaId } from '../../src/nucleo/tipos';
+
+const PASTA = join(__dirname, '..', '..', '..', 'test', 'electron', 'fixtures');
+const TEXTO = 'primeira linha\nsegunda linha\n\nquarta linha depois de uma vazia';
+
+const dorme = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+async function ate(cond: () => Promise<boolean>, ms: number): Promise<boolean> {
+  const fim = Date.now() + ms;
+  while (Date.now() < fim) {
+    if (await cond()) return true;
+    await dorme(40);
+  }
+  return false;
+}
+
+// Uma sessão só, com um handler que escolhe o fixture pelo host (os três sites, mesma sessão).
+function servirFixtures(ses: Session, recusadas: string[]): void {
+  const html = new Map(IAS.map((ia) => [SITES_WEB[ia].host, readFileSync(join(PASTA, `${ia}.html`), 'utf8')]));
+  ses.protocol.handle('https', (req) => {
+    const pagina = html.get(new URL(req.url).hostname);
+    if (pagina !== undefined) return new Response(pagina, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    recusadas.push(req.url);
+    return new Response('sem rede no teste', { status: 403 });
+  });
+}
+
+async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<string[]> {
+  const falhas: string[] = [];
+  const confere = (ok: boolean, o_que: string): void => {
+    console.log(`  ${ok ? 'ok  ' : 'FALHA'} ${o_que}`);
+    if (!ok) falhas.push(o_que);
+  };
+
+  const antes = recusadas.length;
+  // show: true porque janela escondida não recebe teclado (sob xvfb não aparece nada de verdade).
+  const janela = new BrowserWindow({ show: true, width: 900, height: 700 });
+  const view = new WebContentsView({
+    webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  janela.contentView.addChildView(view);
+  view.setBounds({ x: 0, y: 0, width: 900, height: 700 });
+  const wc = view.webContents;
+  const ad = new AdaptadorWeb(ia, new PaginaElectron(wc));
+  // O mundo principal da página (só pro teste espiar; o adaptador usa o mundo isolado).
+  const espiar = async <T>(js: string): Promise<T> => (await wc.executeJavaScript(js)) as T;
+  const caixaTexto = (): Promise<string> => espiar<string>('document.querySelector("[contenteditable]").innerText');
+  const mensagens = (): Promise<string[]> =>
+    espiar<string[]>('[...document.querySelectorAll(".user")].map(e => e.dataset.texto ?? "")');
+
+  try {
+    await ad.abrirConversaNova();
+    confere(wc.getURL() === SITES_WEB[ia].urlConversaNova, 'abrirConversaNova abriu a url da conversa nova');
+    confere((await ad.checarSaude()).ok, 'saúde ok com a página aberta');
+    confere((await ad.lerUltimaResposta()) === 'resposta antiga', 'lerUltimaResposta devolve só a última (a antiga, antes de enviar)');
+    confere(!(await ad.estaGerando()), 'estaGerando é false antes de enviar');
+
+    await espiar('document.querySelector("[contenteditable]").textContent = "lixo que ja estava"');
+    await ad.escrever(TEXTO);
+    const naCaixa = (await caixaTexto()).replace(/\n+$/, '');
+    confere(!naCaixa.includes('lixo'), 'escrever substituiu o que estava na caixa');
+    confere(naCaixa === TEXTO, `texto de várias linhas inteiro na caixa (achei ${JSON.stringify(naCaixa)})`);
+    confere((await mensagens()).length === 1, 'nada foi enviado antes da hora (só a pergunta antiga)');
+
+    await ad.enviar();
+    confere(await ate(() => ad.estaGerando(), 3000), 'estaGerando virou true depois de enviar');
+    let parcial: string | null = null;
+    confere(
+      await ate(async () => {
+        parcial = await ad.lerUltimaResposta();
+        return parcial !== null && parcial !== 'resposta antiga';
+      }, 3000),
+      'durante a geração a última resposta já é a nova (parcial)',
+    );
+    confere(await ate(async () => !(await ad.estaGerando()), 5000), 'estaGerando voltou a false no fim');
+
+    const msgs = await mensagens();
+    confere(msgs.length === 2 && msgs[1] === TEXTO, 'o texto chegou inteiro numa mensagem só');
+    confere((await ad.lerUltimaResposta()) === `RESPOSTA: ${TEXTO}`, 'lerUltimaResposta devolve a resposta nova completa (não a antiga)');
+    confere((await caixaTexto()).trim() === '', 'caixa esvaziou depois de enviar');
+    confere((await ad.checarSaude()).ok, 'saúde ok no fim');
+
+    const d = await ad.diagnosticar();
+    confere(d.caixa !== null, `diagnosticar acha a caixa (${d.caixa})`);
+
+    // Escrever de novo (retentativa da fila): não pode dobrar.
+    await ad.escrever('so isto');
+    confere((await caixaTexto()).trim() === 'so isto', 'escrever de novo substitui em vez de acrescentar');
+  } catch (e) {
+    confere(false, `exceção: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  confere(recusadas.length === antes, `nenhuma requisição fora do fixture (${recusadas.slice(antes).join(', ')})`);
+
+  janela.close();
+  await dorme(200);
+  return falhas;
+}
+
+async function principal(): Promise<number> {
+  // Sem isto o app sai sozinho quando a janela de um site fecha, antes do próximo.
+  app.on('window-all-closed', () => undefined);
+  await app.whenReady();
+  const ses = session.fromPartition('teste-janela-multi-ia');
+  const recusadas: string[] = [];
+  servirFixtures(ses, recusadas);
+  let total = 0;
+  for (const ia of IAS) {
+    console.log(`\n== ${ia} ==`);
+    const falhas = await testarSite(ia, ses, recusadas);
+    console.log(`-> ${ia}: ${falhas.length === 0 ? 'PASSOU' : `${falhas.length} falha(s)`}`);
+    total += falhas.length;
+  }
+  console.log(`\n${total === 0 ? 'TUDO PASSOU' : `${total} FALHA(S)`}`);
+  return total === 0 ? 0 : 1;
+}
+
+principal().then(
+  (codigo) => app.exit(codigo),
+  (e) => {
+    console.error(e);
+    app.exit(2);
+  },
+);
