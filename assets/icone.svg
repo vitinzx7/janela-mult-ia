@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Ícone da Janela Multi-IA: três quadros soltos (as cores das IAs) ligados por um cabo. -->
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#17171c"/>
+  <path d="M40 64 C 56 92, 72 92, 88 64" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="10" stroke-linecap="round"/>
+  <path d="M40 64 C 56 92, 72 92, 88 64" fill="none" stroke="#f08a3c" stroke-width="6" stroke-linecap="round"/>
+  <rect x="16" y="26" width="38" height="50" rx="8" fill="#d97757"/>
+  <rect x="45" y="44" width="38" height="50" rx="8" fill="#10a37f" stroke="#17171c" stroke-width="3"/>
+  <rect x="74" y="26" width="38" height="50" rx="8" fill="#4285f4" stroke="#17171c" stroke-width="3"/>
+  <rect x="16" y="26" width="38" height="9" rx="4" fill="#000" fill-opacity=".25"/>
+  <rect x="74" y="26" width="38" height="9" rx="4" fill="#000" fill-opacity=".25"/>
+</svg>
