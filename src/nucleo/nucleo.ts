@@ -197,11 +197,11 @@ export class Nucleo {
   }
 
   /**
-   * Leva a conversa aberta no chat (uma conversa antiga, de antes de ele entrar no grupo) pra memória do
-   * grupo: lê a conversa inteira da página e guarda as trocas como dele. Os outros chats recebem quando o
+   * Guardar esta conversa (do chat pra memória): lê da página a conversa aberta no chat (uma conversa
+   * antiga, de antes de ele entrar no grupo) e guarda as trocas como dele. Os outros chats recebem quando o
    * Vitin clicar neles, como sempre. Ler de novo não repete o que já estava guardado.
    */
-  async levarConversa(id: ChatId): Promise<Resultado<{ readonly lidas: number; readonly novas: number }>> {
+  async guardarConversa(id: ChatId): Promise<Resultado<{ readonly lidas: number; readonly novas: number }>> {
     if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} não está num grupo de memória única.`);
     const adaptador = this.adaptadores.get(id);
     if (adaptador === undefined) return erro(`${this.nome(id)} está fechado.`);
@@ -290,10 +290,11 @@ export class Nucleo {
   }
 
   /**
-   * Anexa no chat a conversa inteira do grupo, inclusive as trocas dele, sem enviar. É pra quando o Vitin
-   * abre conversa nova num chat do grupo ou a IA se perde. Depois disso, volta a ir só o que falta.
+   * Receber memória inteira (da memória pro chat): anexa no chat tudo o que o grupo guardou, inclusive as
+   * trocas dele, sem enviar. É pra quando o Vitin abre conversa nova num chat do grupo ou a IA se perde.
+   * Depois disso, volta a ir só o que falta.
    */
-  async levarHistoricoInteiro(id: ChatId): Promise<Resultado<AnexoDaMemoria>> {
+  async receberMemoriaInteira(id: ChatId): Promise<Resultado<AnexoDaMemoria>> {
     if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} não está num grupo de memória única.`);
     if (this.anexando.has(id)) return erro(`Ainda estou anexando em ${this.nome(id)}; tente de novo em seguida.`);
     const adaptador = this.adaptadores.get(id);

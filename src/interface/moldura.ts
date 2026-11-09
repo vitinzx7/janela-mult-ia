@@ -122,8 +122,8 @@
   };
   doMenu('ligar', 'ligar');
   doMenu('cracha', 'cracha');
-  doMenu('historico', 'historico-inteiro');
-  doMenu('levar', 'levar-conversa');
+  doMenu('receber', 'receber-memoria');
+  doMenu('guardar', 'guardar-conversa');
 
   const ao = (id: string, tipo: string): void => {
     document.getElementById(id)?.addEventListener('click', () => void api.comando({ tipo }));
@@ -162,8 +162,8 @@
     }
     // Só quem tem linha pode ser mestre; quem já é não precisa do botão; na memória única não tem crachá.
     mostrarSe('cracha', e.ligado && !e.mestre && !e.memoria);
-    mostrarSe('historico', e.memoria);
-    mostrarSe('levar', e.memoria);
+    mostrarSe('receber', e.memoria);
+    mostrarSe('guardar', e.memoria);
     const rotulo = document.getElementById('rotulo');
     const luz = document.getElementById('luz');
     const falta = document.getElementById('falta');

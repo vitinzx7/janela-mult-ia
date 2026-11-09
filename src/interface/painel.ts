@@ -164,7 +164,7 @@
               el(
                 'div',
                 memoria
-                  ? 'O que falta vem anexado no chat que você clicar. Conversa nova num chat? ⋯ › histórico.'
+                  ? 'O que falta vem anexado no chat que você clicar. Conversa nova num chat? ⋯ › receber memória inteira.'
                   : g.mestre
                     ? `Mestre: ★ ${g.mestre}`
                     : 'Sem mestre: dê o ★ pelo ⋯ de um chat.',

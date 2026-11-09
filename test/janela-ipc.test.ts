@@ -48,7 +48,7 @@ test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
 
 test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem campos', () => {
   assert.deepEqual(validarComandoDaMoldura({ tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 }), { tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 });
-  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha', 'historico-inteiro', 'levar-conversa']) {
+  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha', 'receber-memoria', 'guardar-conversa']) {
     assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
   }
   const ruins = [
@@ -67,7 +67,7 @@ test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem
 });
 
 test('a moldura não manda qual chat ela é: nenhum comando dela leva id (nem o de ligar ou dar crachá)', () => {
-  for (const tipo of ['fechar', 'ligar-aqui', 'cracha', 'historico-inteiro', 'levar-conversa']) {
+  for (const tipo of ['fechar', 'ligar-aqui', 'cracha', 'receber-memoria', 'guardar-conversa']) {
     const c = validarComandoDaMoldura({ tipo, id: 'claude-1', de: 'gemini-1' });
     assert.ok(c !== null && !('id' in c) && !('de' in c), tipo);
   }
