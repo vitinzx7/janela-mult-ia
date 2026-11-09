@@ -25,10 +25,8 @@ const sai = (id: ChatId): Efeito[] => [
   { tipo: 'revogar-marcas', envolvendo: id },
   { tipo: 'descartar-envios', envolvendo: id },
 ];
-const entra = (mestre: ChatId, chat: ChatId, quanto: 'tudo' | 'necessario' = 'necessario'): Efeito[] => [
-  { tipo: 'abrir-conversa-nova', chat },
-  { tipo: 'pedir-contexto-de-entrada', de: mestre, para: chat, quanto },
-];
+/** Quem entra no grupo ligado ao mestre ganha conversa nova; o contexto só vai pelo "passar contexto". */
+const entra = (_mestre: ChatId, chat: ChatId): Efeito[] => [{ tipo: 'abrir-conversa-nova', chat }];
 const grupos = (e: Estado) => e.foto().grupos.map((g) => ({ chats: [...g.chats], mestre: g.mestre }));
 
 test('começa em delegar, sem chats, linhas nem grupos', () => {
@@ -94,14 +92,33 @@ test('cada grupo trabalha sozinho e tem o próprio mestre', () => {
   assert.deepEqual(e.destinosDeDelegacao('chatgpt-1'), ['claude-2']);
 });
 
-test('ligar alguém ao mestre: conversa nova em quem entra e pedido de contexto ao mestre (necessário no delegar, tudo no comparar)', () => {
+test('ligar alguém ao mestre: conversa nova em quem entra, e o contexto não vai sozinho', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [['claude-1', 'gemini-1']]);
+  e.passarCracha('claude-1');
+  // Sai do mestre ou chega nele, tanto faz: quem entra é o outro.
+  assert.deepEqual(efeitosDe(e.ligar('chatgpt-1', 'claude-1')), [{ tipo: 'abrir-conversa-nova', chat: 'chatgpt-1' }]);
+});
+
+test('passar contexto: o mestre escreve pra quem encosta nele (necessário no delegar, tudo no comparar); o resto é erro', () => {
   for (const [modo, quanto] of [['delegar', 'necessario'], ['comparar', 'tudo']] as const) {
-    const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [['claude-1', 'gemini-1']]);
+    const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [['claude-1', 'gemini-1'], ['gemini-1', 'chatgpt-1']]);
     e.passarCracha('claude-1');
     e.mudarModo(modo);
-    // Sai do mestre ou chega nele, tanto faz: quem entra é o outro.
-    assert.deepEqual(efeitosDe(e.ligar('chatgpt-1', 'claude-1')), entra('claude-1', 'chatgpt-1', quanto), modo);
+    assert.deepEqual(efeitosDe(e.passarContexto('gemini-1')), [{ tipo: 'pedir-contexto-de-entrada', de: 'claude-1', para: 'gemini-1', quanto }], modo);
+    assert.equal(e.podePassarContexto('gemini-1'), true);
   }
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [['claude-1', 'gemini-1'], ['gemini-1', 'chatgpt-1']]);
+  assert.match(erroDe(e.passarContexto('gemini-1')), /grupo com mestre/);
+  e.passarCracha('claude-1');
+  assert.match(erroDe(e.passarContexto('claude-1')), /ele mesmo/);
+  assert.match(erroDe(e.passarContexto('chatgpt-1')), /ligado direto ao mestre/, 'quem não encosta no mestre');
+  e.pausarLinha('claude-1', 'gemini-1');
+  assert.match(erroDe(e.passarContexto('gemini-1')), /linha ativa/);
+  assert.match(erroDe(e.passarContexto('claude-2')), /grupo com mestre/, 'chat sem linha');
+  assert.match(erroDe(e.passarContexto('claude-9')), /fechado/);
+  e.retomarLinha('claude-1', 'gemini-1');
+  efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica'));
+  assert.equal(e.podePassarContexto('gemini-1'), false, 'memória única não tem mestre');
 });
 
 test('o mestre só alcança quem encosta nele: no meio do caminho fica parado', () => {

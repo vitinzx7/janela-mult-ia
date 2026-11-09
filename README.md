@@ -204,7 +204,8 @@ Do jeito do desenho: cada linha é um plug entre dois chats, e chats ligados for
 Regras (as com * foram decididas na construção e estão no CLAUDE.md pra confirmar):
 
 - Só troca mensagem quem está ligado direto por uma linha ativa; o mestre pede só pra quem encosta nele.*
-- Ligar alguém ao mestre abre conversa nova nesse alguém e pede ao mestre o contexto de entrada.
+- Ligar alguém ao mestre abre conversa nova nesse alguém. O contexto de entrada só vai quando você pede:
+  `⋯ › passar contexto` nesse chat (ou Config › Chats › Agente); o pedido entra na Aprovação.
 - Pausar a linha segura os envios nos dois sentidos; desligar revoga os códigos e descarta o que era
   entre os dois.*
 - Ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu.*
