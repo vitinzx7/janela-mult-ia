@@ -19,6 +19,8 @@ export class Memoria {
   private readonly tem = new Map<ChatId, Set<number>>();
   /** Anexadas na caixa e ainda não enviadas. */
   private readonly naCaixa = new Map<ChatId, Set<number>>();
+  /** Quantos arquivos da memória cada chat já recebeu (o histórico inteiro recomeça a conta). */
+  private readonly partes = new Map<ChatId, number>();
 
   /**
    * Guarda uma troca nova do chat. O que estava anexado na caixa dele foi junto com essa mensagem e passa
@@ -41,16 +43,31 @@ export class Memoria {
     return this.trocas.filter((t) => de.includes(t.chat) && !tem?.has(t.id) && !naCaixa?.has(t.id));
   }
 
-  /** Essas trocas foram anexadas na caixa do chat (ainda sem enviar). */
-  anexou(chat: ChatId, ids: readonly number[]): void {
+  /** Todas as trocas feitas nos chats `de`, em ordem (pro histórico inteiro). */
+  todas(de: readonly ChatId[]): Troca[] {
+    return this.trocas.filter((t) => de.includes(t.chat));
+  }
+
+  /** O número do próximo arquivo da memória pro chat (1 = o primeiro). */
+  proximaParte(chat: ChatId): number {
+    return (this.partes.get(chat) ?? 0) + 1;
+  }
+
+  /**
+   * Essas trocas foram anexadas na caixa do chat (ainda sem enviar). O histórico inteiro vale como a
+   * parte 1 de novo: o que vier depois continua a partir dele.
+   */
+  anexou(chat: ChatId, ids: readonly number[], inteiro = false): void {
     const naCaixa = this.conjunto(this.naCaixa, chat);
     for (const id of ids) naCaixa.add(id);
+    this.partes.set(chat, inteiro ? 1 : this.proximaParte(chat));
   }
 
   /** O chat fechou: some o que ele tinha e as trocas feitas nele. */
   esquecer(chat: ChatId): void {
     this.tem.delete(chat);
     this.naCaixa.delete(chat);
+    this.partes.delete(chat);
     this.trocas = this.trocas.filter((t) => t.chat !== chat);
   }
 
