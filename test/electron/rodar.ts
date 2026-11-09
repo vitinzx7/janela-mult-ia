@@ -164,17 +164,37 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere(/já tem/.test(repetido), `anexar com um nome que já está na página é erro, em vez de dar certo sem conferir (${repetido})`);
     confere((await mensagens()).length === 1, 'anexar e o teste do anexo não enviaram nada');
 
-    // Seletor de modelo (medição): só o Claude falso tem um, que abre no pointerdown (clique de verdade).
+    // Seletor de modelo: cada fixture imita o que a medição de 09/11 viu no site (ver os comentários neles).
     await ad.abrirConversaNova();
     const modelos = await ad.medirSeletorDeModelo();
     if (ia === 'claude') {
-      confere(modelos.clicado?.includes('"Opus 5"') === true, `a medição clicou no seletor de modelo (${JSON.stringify(modelos)})`);
-      confere(['Opus 5', 'Sonnet 5', 'Haiku 5'].every((m) => modelos.opcoes.some((o) => o.includes(`"${m}"`))), `leu as opções do menu (${JSON.stringify(modelos.opcoes)})`);
-      confere(modelos.fechou === true, 'o Esc fechou o menu');
+      confere(modelos.clicado?.includes('Opus 5') === true, `a medição clicou no seletor de modelo (${JSON.stringify(modelos)})`);
+      confere(['Opus 5', 'Sonnet 5', 'Haiku 5'].every((m) => modelos.opcoes.some((o) => o.includes(`"${m}"`))), `a medição leu as opções do menu (${JSON.stringify(modelos.opcoes)})`);
+      confere(modelos.fechou === true, 'o Esc fechou o menu da medição');
       confere(!modelos.candidatos.some((c) => c.includes('Upgrade')), 'botão de assinatura nem entra na lista');
       confere((await espiar<string | undefined>('document.body.dataset.upgrade')) === undefined, 'nunca clica no botão de assinatura');
-    } else confere(modelos.clicado === null && modelos.opcoes.length === 0, `sem seletor na página, não clica em nada (${JSON.stringify(modelos)})`);
-    confere((await mensagens()).length === 1, 'medir os modelos não enviou nada');
+    }
+    const modeloEsperado = {
+      claude: { opcoes: ['Opus 5', 'Sonnet 5', 'Haiku 5'], atual: 'Opus 5', escolher: 'Sonnet 5' },
+      chatgpt: { opcoes: ['GPT-6 Astra', 'GPT-6 Sol'], atual: 'GPT-6 Astra', escolher: 'GPT-6 Sol' },
+      gemini: { opcoes: ['Rápido', 'Pensamento', 'Pro'], atual: null, escolher: 'Pro' },
+    }[ia];
+    const lidos = await ad.lerModelos();
+    confere(JSON.stringify(lidos.opcoes) === JSON.stringify(modeloEsperado.opcoes), `lerModelos leu só os modelos (${JSON.stringify(lidos)})`);
+    confere(lidos.atual === modeloEsperado.atual, `lerModelos viu qual está marcado (${lidos.atual})`);
+    const menuAberto = (): Promise<boolean> => espiar<boolean>('!document.getElementById("menu-modelo").hidden');
+    confere(!(await menuAberto()), 'depois de ler, o menu ficou fechado');
+    const depois = await ad.escolherModelo(modeloEsperado.escolher);
+    confere(depois.confirmado, `escolherModelo trocou e confirmou o modelo (${JSON.stringify(depois)})`);
+    confere(!(await menuAberto()), 'depois de escolher, o menu ficou fechado (mesmo quando o site deixa aberto)');
+    let semOpcao = '';
+    try {
+      await ad.escolherModelo('Modelo que não existe');
+    } catch (e) {
+      semOpcao = e instanceof Error ? e.message : String(e);
+    }
+    confere(/não achei/.test(semOpcao) && !(await menuAberto()), `opção que não existe é erro e o menu fecha (${semOpcao})`);
+    confere((await mensagens()).length === 1, 'mexer no modelo não enviou nada');
 
     // Conversa longa: a leitura inteira rola a página (lista virtualizada no Claude, carregamento no topo no Gemini).
     await wc.loadURL(`https://${SITES_WEB[ia].host}/conversa-longa`);

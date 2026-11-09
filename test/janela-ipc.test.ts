@@ -105,6 +105,11 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   assert.deepEqual(validarComandoDoPainel({ tipo: 'ligar', de: 'claude-1', para: 'gemini-2' }), { tipo: 'ligar', de: 'claude-1', para: 'gemini-2' });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'delegar' }), { tipo: 'modo-da-janela', modo: 'delegar' });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'aba', aba: 'config' }), { tipo: 'aba', aba: 'config' });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'ler-modelos', id: 'claude-1' }), { tipo: 'ler-modelos', id: 'claude-1' });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'escolher-modelo', id: 'claude-1', nome: 'Opus 5.5' }), { tipo: 'escolher-modelo', id: 'claude-1', nome: 'Opus 5.5' });
+  for (const x of [{ tipo: 'escolher-modelo', id: 'claude-1', nome: ' ' }, { tipo: 'escolher-modelo', id: 'claude-1', nome: 'x'.repeat(101) }, { tipo: 'ler-modelos' }]) {
+    assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x).slice(0, 60));
+  }
   assert.equal(validarComandoDoPainel({ tipo: 'aba', aba: 'x' }), null);
   assert.equal(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'agente' }), null);
   for (const x of [

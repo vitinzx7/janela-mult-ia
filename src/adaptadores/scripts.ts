@@ -536,3 +536,42 @@ export function scriptOpcoesDoMenu(): string {
       .filter((s) => !s.includes('@'));
   })()`;
 }
+
+// ---------- escolher o modelo ----------
+
+/** O botão do seletor de modelo (o primeiro candidato visível): o rótulo e o centro, pro clique de verdade. */
+export function scriptBotaoDoModelo(candidatos: readonly string[]): string {
+  return `(() => { /*botao-modelo*/
+    ${VISIVEL}
+    ${ROTULO_CURTO}
+    for (const s of ${j(candidatos)}) {
+      const el = [...document.querySelectorAll(s)].find(visivel);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      return { rotulo: rotuloCurto(el), centro: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+    }
+    return null;
+  })()`;
+}
+
+/**
+ * As opções de modelo do menu aberto: os itens de rádio (é como o ChatGPT mostra os modelos); sem rádio, os
+ * itens comuns. Cada uma com o rótulo, se está marcada e o centro (pra clicar). Nunca com @.
+ */
+export function scriptOpcoesDeModelo(): string {
+  return `(() => { /*opcoes-modelo*/
+    ${VISIVEL}
+    ${ROTULO_CURTO}
+    const radio = [...document.querySelectorAll('[role="menuitemradio"]')].filter(visivel);
+    const itens = radio.length > 0 ? radio : [...document.querySelectorAll('[role="menuitem"], [role="option"]')].filter(visivel);
+    return itens
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        const marcada = el.getAttribute('aria-checked') === 'true' || el.getAttribute('data-state') === 'checked'
+          || el.hasAttribute('data-model-selected') || el.getAttribute('aria-selected') === 'true';
+        return { rotulo: rotuloCurto(el), marcada, centro: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+      })
+      .filter((o) => o.rotulo !== '' && !o.rotulo.includes('@'))
+      .slice(0, 40);
+  })()`;
+}

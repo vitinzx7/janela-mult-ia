@@ -3,6 +3,10 @@
 <title>fixture gemini</title>
 <!-- Imita só o pedaço do DOM (como o raio-x de 09/11 mediu) de gemini que src/adaptadores/seletores.ts usa. Não é o site. -->
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
+<header>
+<button type="button" id="seletor-modelo" aria-label="Abrir seletor de modo. No momento: Rápido">Rápido</button>
+<div id="menu-modelo" role="menu" hidden><button type="button" role="menuitem">Rápido</button><button type="button" role="menuitem">Pensamento</button><button type="button" role="menuitem">Pro</button></div>
+</header>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
   <user-query class="user"><div class="query-text"><h5 class="sr-only">Você disse pergunta antiga</h5><p class="query-text-line">pergunta antiga</p></div></user-query>
@@ -89,4 +93,19 @@
     e.preventDefault();
     void anexarCartao(f);
   });
+</script>
+<!-- Seletor de modo no molde do que a medição de 09/11 viu no Gemini: sem aria-haspopup, rótulo "Abrir seletor de
+     modo. No momento: ...", itens comuns (não rádio); abre no click; escolher fecha. -->
+<script>
+  const seletorModelo = document.getElementById('seletor-modelo');
+  const menuModelo = document.getElementById('menu-modelo');
+  seletorModelo.addEventListener('click', () => { menuModelo.hidden = !menuModelo.hidden; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menuModelo.hidden = true; });
+  for (const item of menuModelo.children) {
+    item.addEventListener('click', () => {
+      seletorModelo.setAttribute('aria-label', 'Abrir seletor de modo. No momento: ' + item.textContent);
+      seletorModelo.textContent = item.textContent;
+      menuModelo.hidden = true;
+    });
+  }
 </script>

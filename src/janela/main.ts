@@ -5,6 +5,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
+import type { ModelosDoChat } from '../adaptadores/adaptador-web';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
 import { Nucleo, type AnexoDaMemoria } from '../nucleo/nucleo';
 import { IAS } from '../nucleo/tipos';
@@ -91,6 +92,8 @@ interface ChatVivo {
   anexo: string | null;
   /** O que a medição do seletor de modelo achou (null = ainda não medido). */
   modelos: string | null;
+  /** O seletor de modelo, como foi lido da última vez (null = ainda não leu). */
+  modelo: ModelosDoChat | null;
 }
 
 /** Na ordem em que foram abertos (é a ordem das fichas na barra). */
@@ -116,6 +119,8 @@ let testando = false;
 const compararAgora = { enviando: false, enviados: 0 };
 /** Chats com a conversa sendo lida (a página rola sozinha): um pedido de cada vez por chat. */
 const lendoConversa = new Set<ChatId>();
+/** Chats com a janela mexendo no seletor de modelo: o foco que isso causa não conta como clique do Vitin. */
+const mexendoNoModelo = new Set<ChatId>();
 let semaforo: Semaforo;
 const URL_DA_MESA = pathToFileURL(join(__dirname, '..', 'interface', 'index.html')).href;
 const URL_DA_MOLDURA = pathToFileURL(join(__dirname, '..', 'interface', 'moldura.html')).href;
@@ -261,6 +266,7 @@ function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
     teste: [],
     anexo: null,
     modelos: null,
+    modelo: null,
   };
   vivos.set(c.id, v);
 
@@ -280,7 +286,7 @@ function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
   // o clique também anexa o que falta (o teste dos adaptadores foca o chat sozinho: aí não conta).
   wc.on('focus', () => {
     trazerPraFrente(c.id);
-    if (!testando) void nucleo.chatFocado(c.id).then((r) => avisarDoAnexo(c.id, r));
+    if (!testando && !mexendoNoModelo.has(c.id)) void nucleo.chatFocado(c.id).then((r) => avisarDoAnexo(c.id, r));
   });
   try {
     const adaptador = criarAdaptador(ia, new PaginaElectron(wc));
@@ -522,6 +528,36 @@ function copiarMemoria(chat: ChatId): void {
   }
   clipboard.writeText(m.texto);
   avisar(`Memória do grupo copiada (${plural(m.trocas, 'troca')}). Cole com Ctrl+V.`);
+}
+
+// ---------- o modelo de cada chat ----------
+
+/**
+ * Lê as opções do seletor de modelo (nome = null) ou escolhe uma (nome). A janela abre o seletor com um
+ * clique de verdade e fecha com Esc; nunca envia nada.
+ */
+async function mexerNoModelo(v: ChatVivo, nome: string | null): Promise<void> {
+  const doSite = v.doSite;
+  if (doSite === null || mexendoNoModelo.has(v.id)) return;
+  mexendoNoModelo.add(v.id);
+  enviarEstado();
+  try {
+    if (nome === null) {
+      v.modelo = await comTempoLimite(doSite.lerModelos(), relogioReal, 15_000, `lerModelos(${v.id})`);
+      const { atual, botao, opcoes } = v.modelo;
+      avisar(`Modelos de ${v.rotulo}: ${opcoes.length} ${opcoes.length === 1 ? 'opção' : 'opções'}; agora: ${atual ?? botao}.`);
+    } else {
+      const r = await comTempoLimite(doSite.escolherModelo(nome), relogioReal, 20_000, `escolherModelo(${v.id})`);
+      if (v.modelo !== null) v.modelo = { ...v.modelo, botao: r.botao, atual: r.confirmado ? nome : v.modelo.atual };
+      log(`MODELO ${v.id}: escolhido ${JSON.stringify(nome)}; confirmado: ${r.confirmado}; o seletor mostra ${JSON.stringify(r.botao)}`);
+      avisar(r.confirmado ? `${v.rotulo} agora: ${nome}.` : `Cliquei em "${nome}" em ${v.rotulo}, mas não consegui confirmar a troca: confira no site.`);
+    }
+  } catch (e) {
+    avisar(`Não consegui ${nome === null ? 'ler os modelos' : `escolher "${nome}"`} em ${v.rotulo}: ${mensagemDe(e)}`);
+  } finally {
+    mexendoNoModelo.delete(v.id);
+    enviarEstado();
+  }
 }
 
 // ---------- medição do seletor de modelo ----------
@@ -816,6 +852,8 @@ function chatNoPainel(v: ChatVivo): ChatNoPainel {
     podePassarContexto: nucleo.podePassarContexto(v.id),
     temChatCompleto: nucleo.ultimoChatCompleto(v.id) !== null,
     lendoChatCompleto: lendoConversa.has(v.id),
+    modelo: v.modelo,
+    mexendoNoModelo: mexendoNoModelo.has(v.id),
     podeLigarCom: [...vivos.values()].filter((o) => o.id !== v.id && !ligadoDireto(o.id)).map((o) => ({ id: o.id, rotulo: o.rotulo })),
   };
 }
@@ -1134,6 +1172,16 @@ function executarDoPainel(c: ComandoDoPainel): void {
     case 'ligar':
       if (vivos.has(c.de) && vivos.has(c.para)) ligarChats(c.de, c.para);
       return;
+    case 'ler-modelos': {
+      const v = vivos.get(c.id);
+      if (v !== undefined) void mexerNoModelo(v, null);
+      return;
+    }
+    case 'escolher-modelo': {
+      const v = vivos.get(c.id);
+      if (v !== undefined) void mexerNoModelo(v, c.nome);
+      return;
+    }
     case 'aba':
       abaDoPainel = c.aba;
       enviarEstado();

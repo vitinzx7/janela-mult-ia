@@ -3,6 +3,10 @@
 <title>fixture chatgpt</title>
 <!-- Imita só o pedaço do DOM (como o raio-x de 09/11 mediu) de chatgpt que src/adaptadores/seletores.ts usa. Não é o site. -->
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
+<header>
+<button type="button" id="seletor-modelo" aria-label="Select ChatGPT model" aria-haspopup="menu" data-selected-reasoning-effort="medium">ChatGPT</button>
+<div id="menu-modelo" role="menu" hidden><div role="menuitem">Select model</div><div role="menuitemcheckbox">Enable fast mode</div><div role="menuitemradio" data-model-selected>GPT-6 Astra</div><div role="menuitemradio">GPT-6 Sol</div></div>
+</header>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
   <div class="user" data-user-message-bubble>pergunta antiga</div>
@@ -76,4 +80,19 @@
     const f = e.target.files[0];
     if (f) void anexarCartao(f);
   });
+</script>
+<!-- Seletor de modelo no molde do que a medição de 09/11 viu no ChatGPT: rótulo "Select ChatGPT model", abre no
+     pointerdown (Radix), os modelos são itens de rádio no meio de itens que não são modelo; escolher fecha. -->
+<script>
+  const seletorModelo = document.getElementById('seletor-modelo');
+  const menuModelo = document.getElementById('menu-modelo');
+  seletorModelo.addEventListener('pointerdown', (e) => { if (e.button === 0) menuModelo.hidden = !menuModelo.hidden; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menuModelo.hidden = true; });
+  for (const item of menuModelo.querySelectorAll('[role="menuitemradio"]')) {
+    item.addEventListener('click', () => {
+      for (const outro of menuModelo.querySelectorAll('[role="menuitemradio"]')) outro.toggleAttribute('data-model-selected', outro === item);
+      seletorModelo.textContent = item.textContent;
+      menuModelo.hidden = true;
+    });
+  }
 </script>

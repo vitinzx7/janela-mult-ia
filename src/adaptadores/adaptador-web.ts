@@ -5,7 +5,9 @@ import {
   scriptAcharCaixa,
   scriptAnexar,
   scriptBotoesPertoDaCaixa,
+  scriptBotaoDoModelo,
   scriptCandidatosDeModelo,
+  scriptOpcoesDeModelo,
   scriptOpcoesDoMenu,
   scriptColherConversa,
   scriptContarElementos,
@@ -87,6 +89,34 @@ export interface AdaptadorDoSite extends Adaptador, MedidorDeAnexo {
   ultimaColheita(): ResumoDaColheita | null;
   /** Medição: abre o seletor de modelo (clique de verdade), lê as opções e fecha com Esc. Nunca envia. */
   medirSeletorDeModelo(): Promise<MedidaDoSeletorDeModelo>;
+  /** Abre o seletor de modelo, lê as opções e fecha. Nunca envia. */
+  lerModelos(): Promise<ModelosDoChat>;
+  /**
+   * Abre o seletor e escolhe a opção com esse nome. Confirma pelo botão do seletor ou, quando o botão não diz o
+   * modelo (o do ChatGPT é sempre "Select ChatGPT model"), abrindo de novo e vendo qual opção ficou marcada.
+   */
+  escolherModelo(nome: string): Promise<ModeloEscolhido>;
+}
+
+export interface ModelosDoChat {
+  /** O que o botão do seletor mostra agora (ex.: "Modelo: Opus 5.5 Alto"). */
+  readonly botao: string;
+  /** A opção marcada no menu, quando o site marca; senão null. */
+  readonly atual: string | null;
+  readonly opcoes: readonly string[];
+}
+
+export interface ModeloEscolhido {
+  /** O que o botão do seletor mostra depois. */
+  readonly botao: string;
+  /** A troca foi conferida (pelo botão ou pela opção marcada). */
+  readonly confirmado: boolean;
+}
+
+interface OpcaoDeModelo {
+  readonly rotulo: string;
+  readonly marcada: boolean;
+  readonly centro: { readonly x: number; readonly y: number };
 }
 
 export interface MedidaDoSeletorDeModelo {
@@ -258,6 +288,68 @@ export class AdaptadorWeb implements AdaptadorDoSite {
 
   ultimaColheita(): ResumoDaColheita | null {
     return this.colheita;
+  }
+
+  async lerModelos(): Promise<ModelosDoChat> {
+    const botao = await this.abrirSeletorDeModelo();
+    const opcoes = await this.opcoesDeModelo();
+    await this.fecharMenu();
+    if (opcoes.length === 0) throw new ErroElemento('modelo', this.ia, 'o seletor abriu, mas não achei as opções');
+    return { botao, atual: opcoes.find((o) => o.marcada)?.rotulo ?? null, opcoes: opcoes.map((o) => o.rotulo) };
+  }
+
+  async escolherModelo(nome: string): Promise<ModeloEscolhido> {
+    await this.abrirSeletorDeModelo();
+    const opcoes = await this.opcoesDeModelo();
+    const alvo = opcoes.find((o) => o.rotulo === nome) ?? opcoes.find((o) => o.rotulo.startsWith(nome));
+    if (alvo === undefined) {
+      await this.fecharMenu();
+      throw new ErroElemento('modelo', this.ia, `não achei "${nome}" no seletor de modelo`);
+    }
+    await this.pagina.clicar(alvo.centro.x, alvo.centro.y);
+    await this.relogio.esperar(800);
+    await this.fecharMenu(); // alguns menus continuam abertos depois de escolher
+    const botao = (await this.botaoDoModelo())?.rotulo ?? '';
+    if (botao.includes(alvo.rotulo)) return { botao, confirmado: true };
+    // O botão não diz o modelo: abre de novo e confere qual opção ficou marcada.
+    const lido = await this.lerModelos();
+    return { botao, confirmado: lido.atual === alvo.rotulo };
+  }
+
+  private async botaoDoModelo(): Promise<{ rotulo: string; centro: { x: number; y: number } } | null> {
+    const b = (await this.pagina.executar(scriptBotaoDoModelo(this.site.seletorDeModelo))) as {
+      rotulo?: unknown;
+      centro?: { x?: unknown; y?: unknown };
+    } | null;
+    if (typeof b?.rotulo !== 'string' || typeof b.centro?.x !== 'number' || typeof b.centro.y !== 'number') return null;
+    return { rotulo: b.rotulo, centro: { x: b.centro.x, y: b.centro.y } };
+  }
+
+  /** Abre o seletor com um clique de verdade e devolve o que o botão mostrava. */
+  private async abrirSeletorDeModelo(): Promise<string> {
+    const b = await this.botaoDoModelo();
+    if (b === null) throw new ErroElemento('modelo', this.ia, 'não achei o seletor de modelo');
+    await this.pagina.clicar(b.centro.x, b.centro.y);
+    await this.relogio.esperar(800);
+    return b.rotulo;
+  }
+
+  private async opcoesDeModelo(): Promise<OpcaoDeModelo[]> {
+    const r = await this.pagina.executar(scriptOpcoesDeModelo());
+    if (!Array.isArray(r)) return [];
+    return r.flatMap((o: unknown) => {
+      const x = o as Partial<OpcaoDeModelo> | null;
+      return typeof x?.rotulo === 'string' && typeof x.centro?.x === 'number' && typeof x.centro.y === 'number'
+        ? [{ rotulo: x.rotulo, marcada: x.marcada === true, centro: { x: x.centro.x, y: x.centro.y } }]
+        : [];
+    });
+  }
+
+  /** Fecha o menu se ele ainda estiver aberto (Esc). */
+  private async fecharMenu(): Promise<void> {
+    if ((await this.opcoesDeModelo()).length === 0) return;
+    await this.pagina.teclar('Escape');
+    await this.relogio.esperar(300);
   }
 
   async medirSeletorDeModelo(): Promise<MedidaDoSeletorDeModelo> {

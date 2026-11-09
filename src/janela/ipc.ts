@@ -200,6 +200,10 @@ export interface ChatNoPainel {
   readonly temChatCompleto: boolean;
   /** Está lendo o chat completo agora (a página está rolando). */
   readonly lendoChatCompleto: boolean;
+  /** O seletor de modelo do site, como foi lido da última vez (null: ainda não leu). */
+  readonly modelo: { readonly botao: string; readonly atual: string | null; readonly opcoes: readonly string[] } | null;
+  /** A janela está mexendo no seletor de modelo agora. */
+  readonly mexendoNoModelo: boolean;
   /** Os outros chats abertos que ainda não estão ligados direto a este. */
   readonly podeLigarCom: readonly { readonly id: ChatId; readonly rotulo: string }[];
 }
@@ -274,6 +278,10 @@ export type ComandoDoPainel =
   | { readonly tipo: 'chat'; readonly id: ChatId; readonly acao: AcaoDoChat }
   /** Liga dois chats por uma linha (de onde a linha sai importa: ver Estado.ligar). */
   | { readonly tipo: 'ligar'; readonly de: ChatId; readonly para: ChatId }
+  /** Lê as opções do seletor de modelo do chat (abre e fecha o seletor; não envia nada). */
+  | { readonly tipo: 'ler-modelos'; readonly id: ChatId }
+  /** Escolhe o modelo do chat pelo nome que o seletor mostra. */
+  | { readonly tipo: 'escolher-modelo'; readonly id: ChatId; readonly nome: string }
   | { readonly tipo: 'modo-da-janela'; readonly modo: Modo }
   /** Troca de aba dentro do painel. */
   | { readonly tipo: 'aba'; readonly aba: AbaDoPainel }
@@ -401,6 +409,12 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     case 'ligar': {
       const { de, para } = o;
       return ehChatId(de) && ehChatId(para) && de !== para ? { tipo: 'ligar', de, para } : null;
+    }
+    case 'ler-modelos':
+      return ehChatId(o['id']) ? { tipo: 'ler-modelos', id: o['id'] } : null;
+    case 'escolher-modelo': {
+      const { id, nome } = o;
+      return ehChatId(id) && typeof nome === 'string' && nome.trim() !== '' && nome.length <= 100 ? { tipo: 'escolher-modelo', id, nome } : null;
     }
     case 'modo-da-janela':
       return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;
