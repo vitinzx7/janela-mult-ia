@@ -27,6 +27,7 @@
     mestre: boolean;
     memoria: boolean;
     podeCracha: boolean;
+    podePassarContexto: boolean;
     podeLigarCom: { id: string; rotulo: string }[];
   }
   interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null }
@@ -283,7 +284,17 @@
         );
       } else d.append(grupoDeBotoes('Ligar a', el('span', 'já está ligado a todos os chats abertos', 'vazio')));
       if (c.mestre) d.append(grupoDeBotoes('Agente', el('span', 'é o mestre do grupo (★)', 'vazio')));
-      else if (c.podeCracha) d.append(grupoDeBotoes('Agente', acao('★ dar o crachá', 'cracha', 'Este chat vira o mestre do grupo: é quem pede às outras')));
+      else if (c.podeCracha || c.podePassarContexto) {
+        d.append(
+          grupoDeBotoes(
+            'Agente',
+            ...(c.podeCracha ? [acao('★ dar o crachá', 'cracha', 'Este chat vira o mestre do grupo: é quem pede às outras')] : []),
+            ...(c.podePassarContexto
+              ? [acao('passar contexto', 'passar-contexto', 'O mestre escreve pra este chat o contexto da conversa dele (você aprova antes de ir)')]
+              : []),
+          ),
+        );
+      }
       if (c.memoria) {
         d.append(
           grupoDeBotoes(

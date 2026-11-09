@@ -343,7 +343,7 @@ test('plano B e tempo esgotado viram resultado avisando como terminou', async ()
   }
 });
 
-test('ligar alguém ao mestre: conversa nova e pedido de contexto (necessário no delegar, tudo no comparar); o contexto chega como dado', async () => {
+test('ligar ao mestre abre conversa nova; passar contexto pede ao mestre (necessário no delegar, tudo no comparar); o contexto chega como dado', async () => {
   for (const [modo, quanto] of [['delegar', 'necessario'], ['comparar', 'tudo']] as const) {
     const b = await montar([C1, G1], [[C1, G1]]);
     ok(await b.nucleo.passarCracha(C1));
@@ -353,6 +353,8 @@ test('ligar alguém ao mestre: conversa nova e pedido de contexto (necessário n
     ok(await b.nucleo.ligar(M1, C1));
     assert.equal(ia(b, M1).conversasNovas, 1);
     assert.equal(ia(b, C1).conversasNovas, 0, 'o mestre guarda a conversa dele');
+    assert.deepEqual(tiposNaFila(b), [], 'o contexto não vai sozinho: espera o "passar contexto"');
+    ok(await b.nucleo.passarContexto(M1));
 
     const pedir = soUm(b.nucleo, 'pedir-contexto');
     assert.equal(pedir.destino, C1);
@@ -593,6 +595,7 @@ test('marca nunca se repete na sessão, mesmo com sorteio que repete', async () 
   const instrucao = soUm(b.nucleo, 'instrucao');
   ok(await b.nucleo.desligar(C1, M1));
   ok(await b.nucleo.ligar(C1, M1));
+  ok(await b.nucleo.passarContexto(M1));
   const pedir = soUm(b.nucleo, 'pedir-contexto');
   const codigos = [
     codigo(instrucao.texto, 'ChatGPT 1'),
@@ -620,7 +623,7 @@ test('varrer não lê o mestre enquanto ele gera', async () => {
   soUm(b.nucleo, 'pedido');
 });
 
-test('se o crachá muda enquanto a conversa nova abre, o pedido de contexto velho não entra', async () => {
+test('se o crachá muda enquanto a conversa nova abre, nenhum pedido de contexto entra sozinho', async () => {
   const b = await montar([C1, G1], [[C1, G1]]);
   ok(await b.nucleo.passarCracha(C1));
   ok(await b.nucleo.abrirChat(M1, 'Gemini 1', ia(b, M1)));

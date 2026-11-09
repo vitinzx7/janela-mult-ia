@@ -161,6 +161,15 @@ export class Nucleo {
     return this.aplicar(this.estado.mudarModo(modo));
   }
 
+  /** Modo agente: o mestre do grupo escreve pra esse chat o contexto de entrada (o pedido vai pra fila). */
+  passarContexto(id: ChatId): Promise<Resultado<void>> {
+    return this.aplicar(this.estado.passarContexto(id));
+  }
+
+  podePassarContexto(id: ChatId): boolean {
+    return this.estado.podePassarContexto(id);
+  }
+
   /** Muda o modo do grupo do chat (agente ou memória única). */
   mudarModoDoGrupo(id: ChatId, modo: ModoDoGrupo): Promise<Resultado<void>> {
     return this.aplicar(this.estado.mudarModoDoGrupo(id, modo));

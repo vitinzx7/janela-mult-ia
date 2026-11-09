@@ -72,6 +72,8 @@ export type ComandoDaMoldura =
   | { readonly tipo: 'cancelar-ligar' }
   /** Dá a este chat o crachá do grupo dele. */
   | { readonly tipo: 'cracha' }
+  /** Modo agente: pede ao mestre o contexto de entrada pra este chat. */
+  | { readonly tipo: 'passar-contexto' }
   /** Memória única, da memória pro chat: anexa neste chat tudo o que o grupo guardou (sem enviar). */
   | { readonly tipo: 'receber-memoria' }
   /** Memória única, do chat pra memória: lê a conversa aberta neste chat e guarda na memória do grupo. */
@@ -94,6 +96,8 @@ export interface EstadoDaMoldura {
   readonly memoria: boolean;
   /** Ocupa a mesa toda. */
   readonly maximizado: boolean;
+  /** Modo agente: o mestre pode passar contexto pra este chat. */
+  readonly podePassarContexto: boolean;
   readonly ligacao: PapelNaLigacao;
   readonly luz: Luz;
   /** A moldura desenha a barra e as bordas com estas medidas (as mesmas da mesa). */
@@ -104,8 +108,25 @@ export interface EstadoDaMoldura {
 // ---------- o painel (a config: aprovação, chats, grupos e linhas, avançado) ----------
 
 /** O que dá pra fazer num chat pelo Config (as mesmas ações da barra de título e do ⋯). */
-export type AcaoDoChat = 'mostrar' | 'esconder' | 'maximizar' | 'fechar' | 'cracha' | 'guardar-conversa' | 'receber-memoria';
-export const ACOES_DO_CHAT: readonly AcaoDoChat[] = ['mostrar', 'esconder', 'maximizar', 'fechar', 'cracha', 'guardar-conversa', 'receber-memoria'];
+export type AcaoDoChat =
+  | 'mostrar'
+  | 'esconder'
+  | 'maximizar'
+  | 'fechar'
+  | 'cracha'
+  | 'passar-contexto'
+  | 'guardar-conversa'
+  | 'receber-memoria';
+export const ACOES_DO_CHAT: readonly AcaoDoChat[] = [
+  'mostrar',
+  'esconder',
+  'maximizar',
+  'fechar',
+  'cracha',
+  'passar-contexto',
+  'guardar-conversa',
+  'receber-memoria',
+];
 
 export interface ChatNoPainel {
   readonly id: ChatId;
@@ -120,6 +141,8 @@ export interface ChatNoPainel {
   readonly memoria: boolean;
   /** Pode receber o crachá: tem linha, não é mestre e o grupo não está em memória única. */
   readonly podeCracha: boolean;
+  /** Modo agente: está ligado direto ao mestre por linha ativa, então o mestre pode passar contexto pra ele. */
+  readonly podePassarContexto: boolean;
   /** Os outros chats abertos que ainda não estão ligados direto a este. */
   readonly podeLigarCom: readonly { readonly id: ChatId; readonly rotulo: string }[];
 }
@@ -237,6 +260,7 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
     case 'ligar-aqui':
     case 'cancelar-ligar':
     case 'cracha':
+    case 'passar-contexto':
     case 'receber-memoria':
     case 'guardar-conversa':
       return { tipo: o['tipo'] };

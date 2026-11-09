@@ -48,7 +48,7 @@ test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
 
 test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem campos', () => {
   assert.deepEqual(validarComandoDaMoldura({ tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 }), { tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 });
-  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'maximizar', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha', 'receber-memoria', 'guardar-conversa']) {
+  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'maximizar', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha', 'passar-contexto', 'receber-memoria', 'guardar-conversa']) {
     assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
   }
   const ruins = [
@@ -80,7 +80,7 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   for (const tipo of ['testar-adaptadores', 'testar-anexo', 'esquecer-arrumacao']) assert.deepEqual(validarComandoDoPainel({ tipo, arquivo: '/etc/passwd' }), { tipo });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'limpar-memoria', chat: 'claude-2', tudo: true }), { tipo: 'limpar-memoria', chat: 'claude-2' });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'adicionar-chat', ia: 'gemini', extra: 1 }), { tipo: 'adicionar-chat', ia: 'gemini' });
-  for (const acao of ['mostrar', 'esconder', 'maximizar', 'fechar', 'cracha', 'guardar-conversa', 'receber-memoria']) {
+  for (const acao of ['mostrar', 'esconder', 'maximizar', 'fechar', 'cracha', 'passar-contexto', 'guardar-conversa', 'receber-memoria']) {
     assert.deepEqual(validarComandoDoPainel({ tipo: 'chat', id: 'claude-1', acao }), { tipo: 'chat', id: 'claude-1', acao });
   }
   assert.deepEqual(validarComandoDoPainel({ tipo: 'ligar', de: 'claude-1', para: 'gemini-2' }), { tipo: 'ligar', de: 'claude-1', para: 'gemini-2' });

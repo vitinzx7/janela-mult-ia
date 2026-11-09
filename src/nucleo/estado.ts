@@ -21,7 +21,8 @@ const saiDoCracha = (id: ChatId): Efeito[] => [
  * - Grupo = chats ligados entre si, direto ou por outros. Cada grupo trabalha sozinho e tem no
  *   máximo um mestre (o crachá daquele grupo).
  * - O mestre delega só pros vizinhos diretos. Quem está no grupo mas não encosta no mestre fica parado.*
- * - Ligar alguém ao mestre abre conversa nova nesse alguém e pede ao mestre o contexto de entrada.
+ * - Ligar alguém ao mestre abre conversa nova nesse alguém. O contexto de entrada só vai quando o Vitin
+ *   pede ("passar contexto"), não sozinho (pedido dele em 09/11).
  * - Ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu.*
  * - Chat que perde a última linha volta a chat normal e perde o crachá.*
  * - Cada grupo tem um modo: agente (o de sempre) ou memória única.
@@ -92,13 +93,7 @@ export class Estado {
     }
 
     const mestre = this.mestreDoGrupo(de);
-    if (mestre === de || mestre === para) {
-      const entra = mestre === de ? para : de;
-      efeitos.push(
-        { tipo: 'abrir-conversa-nova', chat: entra },
-        { tipo: 'pedir-contexto-de-entrada', de: mestre, para: entra, quanto: this.modo === 'comparar' ? 'tudo' : 'necessario' },
-      );
-    }
+    if (mestre === de || mestre === para) efeitos.push({ tipo: 'abrir-conversa-nova', chat: mestre === de ? para : de });
     return ok(efeitos);
   }
 
@@ -157,6 +152,24 @@ export class Estado {
   mudarModo(modo: Modo): Resultado<Efeitos> {
     this.modo = modo;
     return ok();
+  }
+
+  /**
+   * "Passar contexto" (modo agente): o mestre do grupo escreve pra esse chat o contexto de entrada. Só vale
+   * pra quem está ligado direto ao mestre por uma linha ativa.
+   */
+  passarContexto(id: ChatId): Resultado<Efeitos> {
+    if (!this.aberto(id)) return erro(`O chat ${id} está fechado.`);
+    const mestre = this.mestreDoGrupo(id);
+    if (this.modoDe(id) !== 'agente' || mestre === null) return erro('Passar contexto é do modo agente, num grupo com mestre (★).');
+    if (mestre === id) return erro('O mestre não passa contexto pra ele mesmo; escolha um chat ligado a ele.');
+    if (!this.linhaAtiva(mestre, id)) return erro('Esse chat não está ligado direto ao mestre por uma linha ativa.');
+    return ok([{ tipo: 'pedir-contexto-de-entrada', de: mestre, para: id, quanto: this.modo === 'comparar' ? 'tudo' : 'necessario' }]);
+  }
+
+  /** Dá pra passar contexto pra esse chat agora (o botão aparece só quando dá). */
+  podePassarContexto(id: ChatId): boolean {
+    return this.passarContexto(id).ok;
   }
 
   /** Muda o modo do grupo inteiro do chat. Ir pra memória única tira o crachá de quem tinha. */

@@ -632,6 +632,7 @@ function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
     ligado: nucleo.foto().linhas.some((l) => l.a === v.id || l.b === v.id),
     memoria: nucleo.foto().grupos.some((g) => g.modo === 'memoria-unica' && g.chats.includes(v.id)),
     maximizado: mesa.pegar(v.id)?.maximizado ?? false,
+    podePassarContexto: nucleo.podePassarContexto(v.id),
     ligacao: papelNaLigacao(v.id),
     luz: semaforo.luz(v.id),
     alturaTitulo: ALTURA_TITULO,
@@ -663,6 +664,7 @@ function chatNoPainel(v: ChatVivo): ChatNoPainel {
     mestre,
     memoria,
     podeCracha: grupo !== undefined && !mestre && !memoria,
+    podePassarContexto: nucleo.podePassarContexto(v.id),
     podeLigarCom: [...vivos.values()].filter((o) => o.id !== v.id && !ligadoDireto(o.id)).map((o) => ({ id: o.id, rotulo: o.rotulo })),
   };
 }
@@ -809,6 +811,7 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
       return;
     }
     case 'cracha':
+    case 'passar-contexto':
     case 'receber-memoria':
     case 'guardar-conversa':
       executarAcaoDoChat(v, c.tipo);
@@ -843,6 +846,11 @@ function executarAcaoDoChat(v: ChatVivo, acao: AcaoDoChat): void {
       return;
     case 'cracha':
       void nucleo.passarCracha(v.id).then(avisarSeErro);
+      return;
+    case 'passar-contexto':
+      void nucleo.passarContexto(v.id).then((r) =>
+        avisar(r.ok ? `Pedido de contexto pra ${v.rotulo} na Aprovação: aprove, e o mestre escreve o contexto.` : r.erro),
+      );
       return;
     case 'receber-memoria':
       void nucleo.receberMemoriaInteira(v.id).then((r) => avisarDoAnexo(v.id, r, true));

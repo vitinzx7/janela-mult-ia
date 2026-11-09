@@ -19,7 +19,7 @@ Máquina: Pop!_OS (Linux), 5,5 GB de RAM.
 
 ## Modos por grupo (pedido em 09/11/2026)
 Cada grupo escolhe o seu modo.
-- **Agente** (o delegar de hoje): o contexto de entrada só vai quando eu apertar "passar contexto". Não sai sozinho quando o grupo ganha o primeiro mestre.
+- **Agente** (o delegar de hoje): o contexto de entrada só vai quando eu apertar "passar contexto". Não sai sozinho quando o grupo ganha o primeiro mestre. (Feito em 09/11: `⋯ › passar contexto` no chat ligado ao mestre, ou Config › Chats › Agente; o pedido entra na Aprovação.)
 - **Memória única**: os chats do grupo "viram um só", como no Hermes (troca de IA sem perder contexto). A janela grava num arquivo do grupo tudo o que eu converso com qualquer chat dele: minhas mensagens e as respostas (não é diário de decisões). Quando eu clico em outro chat do grupo, a janela anexa esse arquivo na caixa dele, sem enviar; eu digito, envio, e o anexo vai junto. Dá pra tirar o anexo antes de enviar. Só anexa se tiver coisa nova que aquele chat ainda não viu. Plano B, se anexar não der num site: o histórico escrito na caixa, sem enviar.
 - Rejeitado: copiar cada troca automaticamente pros outros chats (gasta assinatura) e, neste modo, a caixa única da janela.
 - A lógica fica no núcleo (decidido em 09/11). Cada troca (minha mensagem + a resposta) é guardada quando a resposta termina, porque o Claude parece deixar na página só o pedaço visível da conversa.

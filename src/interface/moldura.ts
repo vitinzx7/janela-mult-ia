@@ -11,6 +11,7 @@
     ligado: boolean;
     memoria: boolean;
     maximizado: boolean;
+    podePassarContexto: boolean;
     ligacao: 'nenhum' | 'origem' | 'pode-receber' | 'ja-ligado';
     luz: { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] };
     alturaTitulo: number;
@@ -140,6 +141,7 @@
   };
   doMenu('ligar', 'ligar');
   doMenu('cracha', 'cracha');
+  doMenu('contexto', 'passar-contexto');
   doMenu('receber', 'receber-memoria');
   doMenu('guardar', 'guardar-conversa');
 
@@ -187,6 +189,7 @@
     }
     // Só quem tem linha pode ser mestre; quem já é não precisa do botão; na memória única não tem crachá.
     mostrarSe('cracha', e.ligado && !e.mestre && !e.memoria);
+    mostrarSe('contexto', e.podePassarContexto);
     mostrarSe('receber', e.memoria);
     mostrarSe('guardar', e.memoria);
     const rotulo = document.getElementById('rotulo');
