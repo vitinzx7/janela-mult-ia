@@ -10,7 +10,7 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 |---|---|---|---|
 | 1 | Spike descartável: 3 painéis, login, escrever/enviar, medir RAM | branch `spike/paineis`, tag `v0.1.0-spike` | feito e testado logado |
 | 2 | Núcleo com adaptadores falsos e testes | `main`, tag `v0.2.0` | feito |
-| 3 | Adaptadores reais e semáforo | — | próxima |
+| 3 | Adaptadores reais e semáforo | `main` (`npm start`) | feito; falta o teste logado |
 | 4 | Plug, crachá e aprovação na interface | — | |
 | 5 | Delegar de ponta a ponta | — | |
 | 6 | Comparar | — | |
@@ -47,6 +47,20 @@ git switch spike/paineis
 npm run spike          # compila e abre a janela com os 3 painéis
 git switch main        # volta pro núcleo
 ```
+
+## Etapa 3: a janela de verdade
+
+`npm start` compila e abre a janela (dados em `~/.config/janela-multi-ia`, separado do spike). Na barra
+de cima, uma bolinha por IA: verde (o adaptador acha o que precisa), vermelha (com o que falta, ex.:
+`caixa`, `login`) e cinza (fechado ou carregando). O botão "Testar adaptadores" roda as 6 operações em
+cada painel e gasta 1 mensagem por IA.
+
+- `src/adaptadores/seletores.ts`: todos os seletores dos 3 sites. Os de caixa foram achados no spike
+  logado; os de parar e de resposta ainda não foram vistos numa página real.
+- `src/janela/`: processo principal, segurança dos painéis e da barra, semáforo, teste dos adaptadores.
+- `npm run test:electron`: roda as 6 operações no Chromium de verdade contra páginas falsas locais
+  (sem rede).
+- Conhecido: deslogado, o ChatGPT mostra uma caixa diferente e o semáforo diz `caixa` em vez de `login`.
 
 ## Mapa do código (src/nucleo)
 
