@@ -41,7 +41,7 @@ function botao(texto: string, aoClicar: () => void, desligado = false): HTMLButt
 
 function ficha(c: ChatUi): HTMLButtonElement {
   const b = botao('', () => void api.comando({ tipo: 'mostrar-chat', id: c.id }));
-  b.className = `ficha${c.frente ? ' frente' : ''}${c.visivel ? '' : ' escondido'}`;
+  b.className = `ficha ${c.ia}${c.frente ? ' frente' : ''}${c.visivel ? '' : ' escondido'}`;
   const luz = elemento('span', '', `luz ${c.luz.cor}`);
   b.append(luz, elemento('span', c.rotulo));
   if (c.mestre) b.append(elemento('span', '★', 'estrela'));
@@ -97,6 +97,7 @@ function desenharNovo(): void {
         void api.comando({ tipo: 'adicionar-chat', ia });
       });
       b.title = `Abrir mais um chat do ${nome}`;
+      b.className = ia;
       return b;
     }),
   );

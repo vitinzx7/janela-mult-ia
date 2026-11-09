@@ -1,35 +1,32 @@
-:root { color-scheme: dark; --fundo: #17171b; --grade: #24242b; --barra: #1f1f25; --texto: #e6e6ea; --borda: #34343c; --altura-barra: 44px; }
-* { box-sizing: border-box; }
+/* A mesa: o fundo quadriculado (como uma folha de diagrama), a barra de cima e as linhas entre os chats.
+   Cores e medidas em tokens.css. */
 html, body { height: 100%; }
-/* A mesa: fundo quadriculado, como uma folha de diagrama. */
 body {
-  margin: 0; color: var(--texto); font: 13px system-ui, sans-serif; overflow: hidden; user-select: none;
+  margin: 0; color: var(--texto); font: var(--fonte); overflow: hidden; user-select: none;
   background-color: var(--fundo);
   background-image: linear-gradient(var(--grade) 1px, transparent 1px), linear-gradient(90deg, var(--grade) 1px, transparent 1px);
   background-size: 24px 24px;
 }
-#barra { height: var(--altura-barra); display: flex; gap: 10px; align-items: center; padding: 0 10px; background: var(--barra); border-bottom: 1px solid var(--borda); white-space: nowrap; }
-.marca { font-weight: 600; margin-right: 6px; }
+#barra { position: relative; height: var(--altura-barra); display: flex; gap: 8px; align-items: center; padding: 0 10px; background: var(--superficie); border-bottom: 1px solid var(--borda); white-space: nowrap; }
+.marca { font-weight: 650; letter-spacing: .2px; margin-right: 6px; }
 #chats, #novo, #opcoes-novo { display: flex; gap: 6px; align-items: center; }
-#abrir-novo { width: 28px; padding: 3px 0; font-weight: 600; }
-#opcoes-novo[hidden] { display: none; }
 #chats { overflow: hidden; }
 .espaco { flex: 1; }
-button { background: #2a2a31; color: var(--texto); border: 1px solid var(--borda); border-radius: 4px; padding: 3px 9px; font: inherit; cursor: pointer; }
-button:hover:not(:disabled) { background: #3a3a44; }
-button:disabled { opacity: .5; cursor: default; }
-.ficha { display: inline-flex; gap: 6px; align-items: center; }
-.ficha.frente { border-color: #8a8aa0; }
+
+/* Uma ficha por chat: a bolinha do semáforo e o nome, com a cor da IA na beira. */
+.ficha { display: inline-flex; gap: 7px; align-items: center; padding: 4px 10px 4px 8px; border-left: 3px solid var(--cor-ia, var(--borda-forte)); }
+.ficha.frente { background: var(--superficie-3); border-top-color: var(--borda-forte); border-right-color: var(--borda-forte); border-bottom-color: var(--borda-forte); }
 .ficha.escondido { opacity: .55; font-style: italic; }
-.luz { width: 10px; height: 10px; border-radius: 50%; background: #6b6b75; flex: none; }
-.luz.verde { background: #3ecf5a; }
-.luz.vermelha { background: #e5484d; }
+.ficha .estrela { color: var(--mestre); }
+#abrir-novo { width: 30px; padding: 4px 0; font-weight: 700; }
+#opcoes-novo button { padding: 4px 10px; border-left: 3px solid var(--cor-ia, var(--borda-forte)); }
+
+#aviso { color: var(--aviso); font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 38vw; }
+#botao-painel { display: inline-flex; align-items: center; gap: 6px; }
+#botao-painel.tem { background: color-mix(in srgb, var(--acento) 25%, var(--superficie-2)); border-color: var(--acento); }
+#botao-painel.aberto { background: var(--superficie-3); border-color: var(--borda-forte); }
+
 /* As linhas ficam por baixo dos chats: aparecem no vão entre um quadro e outro, como no desenho. */
 #linhas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
-#linhas line { stroke: #f08a3c; stroke-width: 3; stroke-linecap: round; }
+#linhas line { stroke: var(--acento); stroke-width: 3; stroke-linecap: round; }
 #linhas line.pausada { stroke: #7a7a86; stroke-dasharray: 7 7; }
-#barra { position: relative; }
-#aviso { color: #f2c38a; font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
-#botao-painel.tem { background: #6a4a1e; border-color: #f08a3c; }
-#botao-painel.aberto { border-color: #8a8aa0; background: #34343c; }
-.ficha .estrela { color: #e8c547; }
