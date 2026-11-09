@@ -967,3 +967,32 @@ test('limpar memória: só o grupo do chat; fora da memória única é erro', as
   assert.match(falhou(agente.nucleo.limparMemoriaDoGrupo(C1)), /não está num grupo de memória única/);
   assert.equal(agente.nucleo.memoriaDoGrupo(C1), null);
 });
+
+test('levar conversa: a conversa antiga do Claude entra na memória e chega no Gemini; ler de novo não repete', async () => {
+  const b = await memoriaUnica();
+  ia(b, C1).conversa = [
+    { autor: 'usuario', texto: 'o que é SOC?' },
+    { autor: 'ia', texto: 'Centro de operações de segurança.' },
+    { autor: 'usuario', texto: 'e blue team?' },
+    { autor: 'ia', texto: 'Quem defende.' },
+  ];
+  assert.deepEqual(ok(await b.nucleo.levarConversa(C1)), { lidas: 2, novas: 2 });
+  assert.equal(b.nucleo.memoriaDoGrupo(C1)?.trocas, 2);
+  ok(await b.nucleo.chatFocado(M1));
+  const levada = ia(b, M1).anexos[0]?.conteudo ?? '';
+  assert.match(levada, /## Usuário, pra Claude 1\no que é SOC\?\n\n## Claude 1\nCentro de operações de segurança\./);
+  assert.ok(levada.indexOf('SOC') < levada.indexOf('blue team'), 'em ordem');
+  assert.equal(ok(await b.nucleo.chatFocado(C1)).trocas, 0, 'a conversa é do Claude: não volta pra ele');
+  assert.deepEqual(ok(await b.nucleo.levarConversa(C1)), { lidas: 2, novas: 0 });
+  assert.deepEqual(escritoEm(b), [], 'ler a conversa não escreve nem envia nada');
+});
+
+test('levar conversa: fora da memória única é erro; leitura que falha vira erro e não guarda nada', async () => {
+  const agente = await montar([C1, M1], [[C1, M1]]);
+  assert.match(falhou(await agente.nucleo.levarConversa(C1)), /não está num grupo de memória única/);
+  const b = await memoriaUnica();
+  ia(b, C1).conversa = [{ autor: 'usuario', texto: 'p?' }, { autor: 'ia', texto: 'r.' }];
+  ia(b, C1).falharProximasLeituras(1);
+  assert.match(falhou(await b.nucleo.levarConversa(C1)), /Não consegui ler a conversa de Claude 1/);
+  assert.equal(b.nucleo.memoriaDoGrupo(C1)?.trocas, 0);
+});

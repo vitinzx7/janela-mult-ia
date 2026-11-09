@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ESTABILIDADE_DA_TROCA_MS, Memoria, ObservadorDeTrocas, type Leitura } from '../src/nucleo/memoria';
+import { emTrocas, ESTABILIDADE_DA_TROCA_MS, Memoria, ObservadorDeTrocas, type Leitura } from '../src/nucleo/memoria';
 import * as textos from '../src/nucleo/textos';
 
 const C = 'claude-1';
@@ -144,4 +144,26 @@ test('memória: limpar apaga as trocas desses chats e o que eles tinham recebido
   assert.equal(m.proximaParte(G), 1, 'a conta das partes recomeça');
   const t4 = m.registrar(C, 'd?', 'D.');
   assert.deepEqual(ids(m.faltam(G, [C, P])), [t3.id, t4.id], 'o que o Gemini tinha recebido também foi esquecido');
+});
+
+test('emTrocas: cada mensagem do Vitin abre uma troca; respostas seguidas se juntam; sobra e vazio ficam de fora', () => {
+  const u = (texto: string) => ({ autor: 'usuario' as const, texto });
+  const a = (texto: string) => ({ autor: 'ia' as const, texto });
+  assert.deepEqual(emTrocas([a('Olá, como posso ajudar?'), u('p1'), a('r1a'), a('r1b'), u('  '), u('p2'), a(' r2 '), u('p3 ainda gerando')]), [
+    { pergunta: null, resposta: 'Olá, como posso ajudar?' },
+    { pergunta: 'p1', resposta: 'r1a\n\nr1b' },
+    { pergunta: 'p2', resposta: 'r2' },
+  ]);
+  assert.deepEqual(emTrocas([]), []);
+});
+
+test('memória: importar põe a conversa antiga antes do que foi guardado depois, como do chat, sem repetir', () => {
+  const m = new Memoria();
+  const depois = m.registrar(C, 'nova?', 'Nova.');
+  assert.equal(m.importar(C, [{ pergunta: 'velha 1?', resposta: 'V1.' }, { pergunta: 'nova?', resposta: 'Nova.' }, { pergunta: 'velha 2?', resposta: 'V2.' }]), 2);
+  assert.deepEqual(m.todas([C]).map((t) => t.pergunta), ['velha 1?', 'velha 2?', 'nova?']);
+  assert.deepEqual(m.faltam(C, [C]), [], 'as importadas são do próprio chat: não voltam pra ele');
+  assert.deepEqual(m.faltam(G, [C]).map((t) => t.pergunta), ['velha 1?', 'velha 2?', 'nova?']);
+  assert.equal(m.importar(C, [{ pergunta: 'velha 1?', resposta: 'V1.' }]), 0, 'ler de novo não repete');
+  assert.ok(m.todas([C]).some((t) => t.id === depois.id));
 });

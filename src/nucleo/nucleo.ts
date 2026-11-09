@@ -6,9 +6,9 @@ import { estimarTokens } from './custo';
 import { Estado } from './estado';
 import { FilaDeAprovacao } from './fila';
 import { acharBlocos, gerarMarca, removerPronto, terminouComMarca } from './marcas';
-import { Memoria, ObservadorDeTrocas, type Leitura, type Troca } from './memoria';
+import { emTrocas, Memoria, ObservadorDeTrocas, type Leitura, type Troca } from './memoria';
 import * as textos from './textos';
-import type { Adaptador, ChatId, Efeito, EnvioPendente, FotoDoEstado, Modo, ModoDoGrupo, Relogio, Resultado } from './tipos';
+import type { Adaptador, ChatId, Efeito, EnvioPendente, FotoDoEstado, MensagemDaConversa, Modo, ModoDoGrupo, Relogio, Resultado } from './tipos';
 import { vigiarAteTerminar, type OpcoesVigia } from './vigia';
 
 type TipoMarca = 'pedido' | 'contexto' | 'pronto';
@@ -194,6 +194,29 @@ export class Nucleo {
     const apagadas = this.memoria.limpar(this.chatsDoGrupo(id));
     this.avisar();
     return { ok: true, valor: apagadas };
+  }
+
+  /**
+   * Leva a conversa aberta no chat (uma conversa antiga, de antes de ele entrar no grupo) pra memória do
+   * grupo: lê a conversa inteira da página e guarda as trocas como dele. Os outros chats recebem quando o
+   * Vitin clicar neles, como sempre. Ler de novo não repete o que já estava guardado.
+   */
+  async levarConversa(id: ChatId): Promise<Resultado<{ readonly lidas: number; readonly novas: number }>> {
+    if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} não está num grupo de memória única.`);
+    const adaptador = this.adaptadores.get(id);
+    if (adaptador === undefined) return erro(`${this.nome(id)} está fechado.`);
+    let mensagens: readonly MensagemDaConversa[];
+    try {
+      mensagens = await adaptador.lerConversa();
+    } catch (e) {
+      return erro(`Não consegui ler a conversa de ${this.nome(id)}: ${mensagemDe(e)}`);
+    }
+    // A leitura demora: nesse meio-tempo o chat pode ter saído do grupo ou fechado.
+    if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} saiu da memória única enquanto eu lia a conversa.`);
+    const trocas = emTrocas(mensagens);
+    const novas = this.memoria.importar(id, trocas);
+    this.avisar();
+    return { ok: true, valor: { lidas: trocas.length, novas } };
   }
 
   /** Quantas trocas a memória única guarda agora (de todos os chats). */
