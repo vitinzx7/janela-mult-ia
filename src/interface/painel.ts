@@ -33,6 +33,8 @@
     podePassarContexto: boolean;
     temChatCompleto: boolean;
     lendoChatCompleto: boolean;
+    modelo: { botao: string; atual: string | null; opcoes: string[] } | null;
+    mexendoNoModelo: boolean;
     podeLigarCom: { id: string; rotulo: string }[];
   }
   interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null; modelos: string | null }
@@ -52,7 +54,7 @@
   }
   interface ApiDoPainel {
     pedirEstado(): Promise<EstadoUi>;
-    comando(c: { tipo: string; id?: string; a?: string; b?: string; chat?: string; modo?: string; ia?: string; acao?: string; de?: string; para?: string; aba?: string }): Promise<boolean>;
+    comando(c: { tipo: string; id?: string; a?: string; b?: string; chat?: string; modo?: string; ia?: string; acao?: string; de?: string; para?: string; aba?: string; nome?: string }): Promise<boolean>;
     aoMudar(cb: (e: EstadoUi) => void): void;
   }
   const api = (window as unknown as { painel: ApiDoPainel }).painel;
@@ -228,6 +230,27 @@
   /** Os chats que o Vitin deixou abertos na lista, e quem ele escolheu pra ligar (o redesenho não perde). */
   const chatsAbertos = new Set<string>();
   const escolhaDeLigar = new Map<string, string>();
+  const escolhaDeModelo = new Map<string, string>();
+
+  /** O modelo do chat: ler o que o site oferece e escolher (a janela abre o seletor do site e clica). */
+  function grupoDoModelo(c: ChatUi): HTMLElement {
+    if (c.mexendoNoModelo) return grupoDeBotoes('Modelo', el('span', 'mexendo no seletor do site…', 'vazio'));
+    const ler = botao(c.modelo === null ? 'ver modelos' : '↻', 'pequeno', () => void api.comando({ tipo: 'ler-modelos', id: c.id }), 'Abre o seletor de modelo do site, lê as opções e fecha (não envia nada)');
+    if (c.modelo === null) return grupoDeBotoes('Modelo', ler);
+    const m = c.modelo;
+    const select = document.createElement('select');
+    for (const nome of m.opcoes) {
+      const opcao = document.createElement('option');
+      opcao.value = nome;
+      opcao.textContent = nome;
+      select.append(opcao);
+    }
+    const escolhido = escolhaDeModelo.get(c.id) ?? m.atual ?? '';
+    if (m.opcoes.includes(escolhido)) select.value = escolhido;
+    select.addEventListener('change', () => escolhaDeModelo.set(c.id, select.value));
+    const usar = botao('usar', 'pequeno', () => void api.comando({ tipo: 'escolher-modelo', id: c.id, nome: select.value }), 'Escolhe esse modelo no site');
+    return grupoDeBotoes('Modelo', el('span', `agora: ${m.atual ?? m.botao}`, 'dica'), select, usar, ler);
+  }
 
   /** Um título curto na frente e os botões ao lado; quando quebram linha, continuam alinhados. */
   function grupoDeBotoes(titulo: string, ...itens: HTMLElement[]): HTMLElement {
@@ -316,6 +339,7 @@
         'Lê o chat inteiro (a página rola até o começo e volta) e copia, pra colar onde quiser; em memória única, também guarda na memória do grupo',
       );
       completo.disabled = c.lendoChatCompleto;
+      d.append(grupoDoModelo(c));
       d.append(
         grupoDeBotoes(
           'Conversa',

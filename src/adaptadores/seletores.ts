@@ -42,6 +42,11 @@ export interface SiteWeb {
   readonly pergunta: readonly LeituraDeMensagem[];
   /** Como anexar um arquivo na caixa sem enviar. */
   readonly anexar: JeitoDeAnexar;
+  /**
+   * O botão que abre o seletor de modelo (o primeiro visível vence). As opções são lidas do menu que ele abre:
+   * os itens de rádio (role=menuitemradio), que é como o ChatGPT mostra os modelos; sem rádio, os itens comuns.
+   */
+  readonly seletorDeModelo: readonly string[];
 }
 
 export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
@@ -68,6 +73,8 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       { mensagem: '[data-testid="user-message"]' },
     ],
     anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
+    // visto na medição dos modelos de 09/11 ("Modelo: Opus 5.5 Alto")
+    seletorDeModelo: ['button[data-testid="model-selector-dropdown"]'],
   },
   chatgpt: {
     ia: 'chatgpt',
@@ -94,6 +101,8 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       { mensagem: '[data-user-message-bubble]' },
     ],
     anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
+    // visto na medição dos modelos de 09/11: abriu e mostrou os modelos como itens de rádio
+    seletorDeModelo: ['button[aria-label="Select ChatGPT model"]', 'button[data-selected-reasoning-effort][aria-haspopup]'],
   },
   gemini: {
     ia: 'gemini',
@@ -118,6 +127,9 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       { mensagem: 'user-query', conteudo: '.query-text-line', juntar: '\n' },
     ],
     anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
+    // visto na medição dos modelos de 09/11 ("Abrir seletor de modo. No momento: Flash-Lite Médio"; sem
+    // aria-haspopup). O rótulo é em português; o inglês fica de reserva, NÃO VERIFICADO.
+    seletorDeModelo: ['button[aria-label^="Abrir seletor de modo"]', 'button[aria-label*="mode picker" i]'],
   },
 };
 

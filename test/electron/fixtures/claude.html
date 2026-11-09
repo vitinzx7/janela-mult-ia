@@ -5,8 +5,8 @@
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <header>
 <button type="button" id="upgrade">Upgrade to Pro</button>
-<button type="button" id="seletor-modelo" aria-haspopup="menu">Opus 5</button>
-<div id="menu-modelo" role="menu" hidden><div role="menuitem">Opus 5</div><div role="menuitem">Sonnet 5</div><div role="menuitem">Haiku 5</div></div>
+<button type="button" id="seletor-modelo" data-testid="model-selector-dropdown" aria-haspopup="menu">Modelo: Opus 5</button>
+<div id="menu-modelo" role="menu" hidden><div role="menuitemradio" aria-checked="true">Opus 5</div><div role="menuitemradio" aria-checked="false">Sonnet 5</div><div role="menuitemradio" aria-checked="false">Haiku 5</div></div>
 </header>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
@@ -81,4 +81,11 @@
   const menuModelo = document.getElementById('menu-modelo');
   seletorModelo.addEventListener('pointerdown', (e) => { if (e.button === 0) menuModelo.hidden = !menuModelo.hidden; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menuModelo.hidden = true; });
+  // Escolher marca a opção e muda o botão, mas o menu continua aberto (a janela tem que fechar com Esc).
+  for (const item of menuModelo.children) {
+    item.addEventListener('click', () => {
+      for (const outro of menuModelo.children) outro.setAttribute('aria-checked', String(outro === item));
+      seletorModelo.textContent = 'Modelo: ' + item.textContent;
+    });
+  }
 </script>

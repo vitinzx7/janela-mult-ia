@@ -80,6 +80,12 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
   dados; arquivo estragado vale como "sem arrumação" e abre um chat de cada IA. A janela nunca abre maior que a tela.
 - **Maximizar**: `▢` na barra de título (ou dois toques nela) faz o chat ocupar a janela toda; `❐` (ou dois
   toques, ou arrastar) restaura.
+- **Modelo de cada chat**: `⚙ Config › Chats ›` (o chat) `› Modelo`: "ver modelos" abre o seletor do site
+  (clique de verdade), lê as opções e fecha; depois escolha na lista e "usar". A janela confere a troca pelo
+  botão do seletor ou, quando ele não diz o modelo (o do ChatGPT), abrindo de novo e vendo o que ficou marcado.
+  Nunca envia nada. Seletores medidos em 09/11: Claude `[data-testid=model-selector-dropdown]`, ChatGPT
+  "Select ChatGPT model" (os modelos são os itens de rádio do menu), Gemini "Abrir seletor de modo" (sem
+  aria-haspopup; o rótulo é em português).
 - **Cor por grupo**: cada grupo ganha uma cor com nome (violeta, amarelo, rosa...). Ela aparece no contorno de
   cada chat do grupo, no traço embaixo da ficha na barra, no cartão do grupo na Config ("Grupo violeta") e no
   plug. A cor fica estável enquanto o grupo cresce: quem entra herda; ao juntar dois grupos, fica a da maioria;
