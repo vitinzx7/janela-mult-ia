@@ -2,7 +2,7 @@
 // os argumentos entram por JSON.stringify, nunca por concatenação de texto cru.
 // Cuidado: dentro da crase, barra invertida some ("\s" vira "s"). Regex do script leva barra dobrada: \\s, \\w.
 
-import type { LeituraDeResposta } from './seletores';
+import type { LeituraDeMensagem } from './seletores';
 
 const j = (v: unknown): string => JSON.stringify(v);
 
@@ -47,11 +47,12 @@ export function scriptLimparCaixa(seletor: string): string {
 }
 
 /**
- * Texto da última resposta (sem espaços nas pontas), ou null se não há nenhuma. Vale o primeiro
- * candidato que acha alguma mensagem. Dentro da última, junta só os blocos de conteúdo (bloco dentro
- * de bloco conta uma vez); mensagem ainda sem bloco, com a IA só raciocinando, é null.
+ * Texto da última mensagem (sem espaços nas pontas), ou null se não há nenhuma. Serve pra resposta e
+ * pra pergunta. Vale o primeiro candidato que acha alguma mensagem. Dentro da última, junta só os
+ * blocos de conteúdo (bloco dentro de bloco conta uma vez); mensagem ainda sem bloco, com a IA só
+ * raciocinando, é null.
  */
-export function scriptLerUltimaResposta(leituras: readonly LeituraDeResposta[]): string {
+export function scriptLerUltimaMensagem(leituras: readonly LeituraDeMensagem[]): string {
   return `(() => { /*ler*/
     for (const l of ${j(leituras)}) {
       const mensagens = document.querySelectorAll(l.mensagem);
@@ -65,7 +66,7 @@ export function scriptLerUltimaResposta(leituras: readonly LeituraDeResposta[]):
           .filter((b) => !blocos.some((outro) => outro !== b && outro.contains(b)))
           .map((b) => (b.innerText || '').trim())
           .filter((t) => t !== '')
-          .join('\\n\\n');
+          .join(l.juntar ?? '\\n\\n');
       }
       texto = texto.trim();
       return texto === '' ? null : texto;

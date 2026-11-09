@@ -9,6 +9,7 @@ import { PaginaElectron } from '../../src/adaptadores/pagina-electron';
 import type { JeitoDeAnexar } from '../../src/adaptadores/scripts';
 import { SITES_WEB, seletoresDeResposta } from '../../src/adaptadores/seletores';
 import { relogioReal } from '../../src/janela/tempo';
+import { linhasDe } from '../../src/janela/teste-adaptadores';
 import { arquivoDeTeste, CONTEUDO_DO_TESTE, testarAnexo } from '../../src/janela/teste-anexo';
 import { IAS, type IaId } from '../../src/nucleo/tipos';
 
@@ -80,6 +81,7 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere((await ad.checarSaude()).ok, 'saúde ok com a página aberta');
     confere((await ad.lerUltimaResposta()) === 'resposta antiga', 'lerUltimaResposta devolve só a última (a antiga, antes de enviar)');
     confere(!(await ad.estaGerando()), 'estaGerando é false antes de enviar');
+    confere((await ad.lerUltimaPergunta()) === 'pergunta antiga', 'lerUltimaPergunta devolve a pergunta antiga antes de enviar');
     const botoesAntes = (await ad.botoesPertoDaCaixa()) ?? [];
     confere(botoesAntes.some((b) => b.includes('[data-testid=send-button]')), `antes de enviar, os botões perto da caixa mostram o de enviar (${botoesAntes.join(' | ')})`);
     confere(!botoesAntes.join(' ').includes('@'), 'rótulo com @ não sai na lista de botões');
@@ -107,6 +109,8 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
 
     const msgs = await mensagens();
     confere(msgs.length === 2 && msgs[1] === TEXTO, 'o texto chegou inteiro numa mensagem só');
+    const pergunta = await ad.lerUltimaPergunta();
+    confere(pergunta !== null && linhasDe(pergunta) === linhasDe(TEXTO), `lerUltimaPergunta devolve a pergunta nova, sem rótulo escondido (${JSON.stringify(pergunta)})`);
     confere((await ad.lerUltimaResposta()) === `RESPOSTA: ${TEXTO}`, 'lerUltimaResposta devolve a resposta nova completa (não a antiga)');
     confere((await caixaTexto()).trim() === '', 'caixa esvaziou depois de enviar');
     confere((await ad.checarSaude()).ok, 'saúde ok no fim');

@@ -139,6 +139,18 @@ Medição pra "memória única": dá pra anexar um arquivo na caixa de cada site
 - No Chromium com páginas falsas (`npm run test:electron`) os três jeitos funcionam: o arquivo nasce no
   mundo isolado e o JavaScript da página lê o conteúdo inteiro. Se cada site aceita, só o teste logado diz.
 
+### Ler a sua mensagem (falta rodar logado)
+
+Outra medição pra memória única: o histórico precisa das suas mensagens, não só das respostas.
+
+- O "Testar adaptadores" ganhou o passo `ler-pergunta`: depois da resposta, lê a sua última mensagem e
+  confere, linha a linha, se é o texto que o teste enviou. Se vier diferente, o que leu vai pro log
+  (é o texto do teste, não conversa sua).
+- Seletores tirados do raio-x de 09/11: Claude `[data-testid="user-message"]`, ChatGPT
+  `[data-user-message-bubble]`, Gemini `user-query` › `.query-text-line` (o `user-query` traz um rótulo
+  escondido que repete o texto; por isso só as linhas).
+- No Gemini, linha vazia na pergunta some na leitura (nas páginas falsas; no site, não medido).
+
 ## As linhas (etapa 4)
 
 Do jeito do desenho: cada linha é um plug entre dois chats, e chats ligados formam um grupo.

@@ -5,7 +5,7 @@
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
-  <div class="user">pergunta antiga</div>
+  <div class="user" data-user-message-bubble>pergunta antiga</div>
   <div data-chatgpt-selection-message-id="m1"><div data-markdown-text-style="regular">resposta antiga</div></div>
 </div>
 <form>
@@ -38,6 +38,7 @@
     u.className = 'user';
     u.dataset.texto = texto;
     u.textContent = texto;
+    u.setAttribute('data-user-message-bubble', '');
     chat.appendChild(u);
     caixa.textContent = '';
     barra.innerHTML = '<button type="button" aria-label="Stop"></button>';

@@ -13,15 +13,17 @@
 
 import type { IaId } from '../nucleo/tipos';
 
-/** Como achar a resposta: a mensagem inteira da IA e, dentro dela, só o texto da resposta. */
-export interface LeituraDeResposta {
-  /** Cada mensagem da IA; a última do documento é a mais nova. */
+/** Como ler uma mensagem (da IA ou sua): a mensagem inteira e, dentro dela, só o texto. */
+export interface LeituraDeMensagem {
+  /** Cada mensagem; a última do documento é a mais nova. */
   readonly mensagem: string;
   /**
-   * Os blocos de texto da resposta dentro da mensagem, sem rótulo de acessibilidade, raciocínio
-   * ou botões. Sem isto, vale o texto da mensagem inteira.
+   * Os blocos de texto dentro da mensagem, sem rótulo de acessibilidade, raciocínio ou botões.
+   * Sem isto, vale o texto da mensagem inteira.
    */
   readonly conteudo?: string;
+  /** Com o que juntar os blocos (padrão: uma linha em branco, como parágrafos). */
+  readonly juntar?: string;
 }
 
 export interface SiteWeb {
@@ -34,7 +36,9 @@ export interface SiteWeb {
   readonly caixa: readonly string[];
   /** Botão de parar: visível = a IA está gerando. */
   readonly parar: readonly string[];
-  readonly resposta: readonly LeituraDeResposta[];
+  readonly resposta: readonly LeituraDeMensagem[];
+  /** As suas mensagens (a pergunta). Por enquanto só o teste logado lê; é medição pra memória única. */
+  readonly pergunta: readonly LeituraDeMensagem[];
 }
 
 export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
@@ -55,6 +59,10 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       // visto no raio-x de 09/11: a mensagem traz um h3.sr-only ("Claude respondeu: ..."), o resumo do
       // raciocínio e a barra de botões; o texto da resposta fica só nos .standard-markdown.
       { mensagem: '[data-testid="assistant-message"]', conteudo: '.standard-markdown' },
+    ],
+    pergunta: [
+      // visto no raio-x de 09/11: tem só o texto enviado (41 caracteres, os mesmos do texto do teste)
+      { mensagem: '[data-testid="user-message"]' },
     ],
   },
   chatgpt: {
@@ -77,6 +85,10 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       // visto no raio-x de 09/11 (o [data-message-author-role] de antes sumiu)
       { mensagem: '[data-chatgpt-selection-message-id]', conteudo: '[data-markdown-text-style]' },
     ],
+    pergunta: [
+      // visto no raio-x de 09/11: tem só o texto enviado (41 caracteres, os mesmos do texto do teste)
+      { mensagem: '[data-user-message-bubble]' },
+    ],
   },
   gemini: {
     ia: 'gemini',
@@ -95,10 +107,15 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       // visto no raio-x de 09/11: o message-content tem só o texto (o rótulo do raciocínio fica fora)
       { mensagem: 'model-response', conteudo: 'message-content' },
     ],
+    pergunta: [
+      // visto no raio-x de 09/11: o user-query traz um h5 escondido (pra leitor de tela) que repete o
+      // texto com um rótulo; o texto fica num p.query-text-line por linha.
+      { mensagem: 'user-query', conteudo: '.query-text-line', juntar: '\n' },
+    ],
   },
 };
 
 /** Os seletores de resposta como texto, pro raio-x e o diagnóstico contarem: a mensagem e o conteúdo dentro dela. */
-export function seletoresDeResposta(leituras: readonly LeituraDeResposta[]): string[] {
+export function seletoresDeResposta(leituras: readonly LeituraDeMensagem[]): string[] {
   return leituras.flatMap((l) => (l.conteudo === undefined ? [l.mensagem] : [l.mensagem, `${l.mensagem} ${l.conteudo}`]));
 }

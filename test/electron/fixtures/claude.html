@@ -5,7 +5,7 @@
 <style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
-  <div class="user">pergunta antiga</div>
+  <div class="user" data-testid="user-message">pergunta antiga</div>
   <div data-testid="assistant-message"><h3 class="sr-only">Claude respondeu:</h3><div class="status">Pensando no pedido</div><div class="standard-markdown">resposta antiga</div><div class="acoes"><button type="button" aria-label="Copiar">copiar</button></div></div>
 </div>
 <form>
@@ -38,6 +38,7 @@
     u.className = 'user';
     u.dataset.texto = texto;
     u.textContent = texto;
+    u.dataset.testid = 'user-message';
     chat.appendChild(u);
     caixa.textContent = '';
     barra.innerHTML = '<button type="button" data-testid="chat-input-stop" aria-label="Interromper resposta">parar</button>';

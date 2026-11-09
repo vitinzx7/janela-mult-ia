@@ -9,7 +9,7 @@ import {
   scriptEstaGerando,
   scriptFocarCaixa,
   scriptInputsDeArquivo,
-  scriptLerUltimaResposta,
+  scriptLerUltimaMensagem,
   scriptLimparCaixa,
   scriptOlharAnexo,
   scriptRaioX,
@@ -76,6 +76,8 @@ export interface AdaptadorDoSite extends Adaptador, MedidorDeAnexo {
   raioX(procurar: string): Promise<unknown>;
   /** Os botões visíveis perto da caixa, descritos; null se não achou a caixa. */
   botoesPertoDaCaixa(): Promise<readonly string[] | null>;
+  /** Texto da sua última mensagem na conversa, ou null. Medição pra memória única. */
+  lerUltimaPergunta(): Promise<string | null>;
 }
 
 export class AdaptadorWeb implements AdaptadorDoSite {
@@ -133,7 +135,7 @@ export class AdaptadorWeb implements AdaptadorDoSite {
 
   async lerUltimaResposta(): Promise<string | null> {
     return this.registrar('lerUltimaResposta', 'resposta', async () => {
-      const r = await this.pagina.executar(scriptLerUltimaResposta(this.site.resposta));
+      const r = await this.pagina.executar(scriptLerUltimaMensagem(this.site.resposta));
       if (r === null) return null;
       if (typeof r !== 'string') throw new ErroElemento('resposta', this.ia, 'o script devolveu algo que não é texto');
       return r;
@@ -184,6 +186,12 @@ export class AdaptadorWeb implements AdaptadorDoSite {
   async botoesPertoDaCaixa(): Promise<readonly string[] | null> {
     const r = await this.pagina.executar(scriptBotoesPertoDaCaixa(this.site.caixa));
     return Array.isArray(r) ? r.map(String) : null;
+  }
+
+  async lerUltimaPergunta(): Promise<string | null> {
+    const r = await this.pagina.executar(scriptLerUltimaMensagem(this.site.pergunta));
+    if (r !== null && typeof r !== 'string') throw new ErroElemento('pergunta', this.ia, 'o script devolveu algo que não é texto');
+    return r;
   }
 
   // O teste do anexo também fica fora do registrar: é medição, não operação do núcleo.
