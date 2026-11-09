@@ -2,9 +2,9 @@ import { app, BaseWindow, ipcMain, Menu, session, shell, WebContentsView } from 
 import type { IpcMainInvokeEvent, Session, WebContents } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { criarAdaptador } from '../adaptadores';
+import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
-import type { Adaptador, IaId } from '../nucleo/tipos';
+import type { IaId } from '../nucleo/tipos';
 import { IAS } from '../nucleo/tipos';
 import {
   CANAL_COMANDO,
@@ -19,11 +19,12 @@ import { opcoesDaBarra, opcoesDoPainel, PARTICAO_BARRA, PARTICAO_IAS } from './o
 import { descreverLuz, INTERVALO_SEMAFORO_MS, Semaforo } from './semaforo';
 import type { FonteDoPainel } from './semaforo';
 import { decidirAbertura, SITES } from './sites';
-import { relogioReal } from './tempo';
-import { testarAdaptador } from './teste-adaptadores';
+import { comTempoLimite, relogioReal } from './tempo';
+import { RESPOSTA_ESPERADA, testarAdaptador } from './teste-adaptadores';
 import type { ResultadoDoPasso } from './teste-adaptadores';
 
 const ALTURA_BARRA = 92;
+const TEMPO_DO_RAIO_X_MS = 10_000;
 const SMOKE = process.env['JANELA_SMOKE'] === '1';
 const BLANK = process.env['JANELA_URLS'] === 'blank';
 const USER_DATA = process.env['JANELA_USER_DATA'];
@@ -39,6 +40,8 @@ interface Painel {
   visivel: boolean;
   carregou: boolean;
   fonte: FonteDoPainel;
+  /** O mesmo adaptador da fonte, com as medições do teste logado. */
+  doSite: AdaptadorDoSite | null;
   teste: ResultadoDoPasso[];
 }
 
@@ -50,6 +53,7 @@ const paineis: Painel[] = SITES.map((s) => ({
   visivel: true,
   carregou: false,
   fonte: null,
+  doSite: null,
   teste: [],
 }));
 
@@ -147,8 +151,9 @@ function abrirPainel(p: Painel): void {
   wc.once('did-finish-load', carregado);
   wc.once('did-fail-load', carregado);
   try {
-    const adaptador: Adaptador = criarAdaptador(p.ia, new PaginaElectron(wc));
+    const adaptador = criarAdaptador(p.ia, new PaginaElectron(wc));
     p.fonte = { adaptador };
+    p.doSite = adaptador;
   } catch (e) {
     p.fonte = { erro: e instanceof Error ? e.message : String(e) };
     log(p.ia, 'sem adaptador:', p.fonte.erro);
@@ -166,6 +171,7 @@ function fecharPainel(p: Painel): void {
   const wc = view.webContents;
   p.view = null;
   p.fonte = null;
+  p.doSite = null;
   p.carregou = false;
   p.teste = [];
   janela.contentView.removeChildView(view);
@@ -210,16 +216,39 @@ async function testarAdaptadores(): Promise<void> {
         log(`TESTE ${p.ia}: ${r.passo} FALHOU - ${r.detalhe}`);
         continue;
       }
-      await testarAdaptador(p.fonte.adaptador, relogioReal, (r) => {
-        p.teste = [...p.teste, r];
-        log(`TESTE ${p.ia}: ${r.passo} ${r.ok ? 'ok' : 'FALHOU'} - ${r.detalhe}`);
-        enviarEstado();
-      });
+      const doSite = p.doSite;
+      await testarAdaptador(
+        p.fonte.adaptador,
+        relogioReal,
+        (r) => {
+          p.teste = [...p.teste, r];
+          log(`TESTE ${p.ia}: ${r.passo} ${r.ok ? 'ok' : 'FALHOU'} - ${r.detalhe}`);
+          enviarEstado();
+        },
+        relogioReal,
+        doSite === null
+          ? undefined
+          : {
+              sonda: async () => (await doSite.botoesPertoDaCaixa())?.join(' | ') ?? 'caixa não achada',
+              aoObservar: (linha) => log(`TESTE ${p.ia} viu ${linha}`),
+            },
+      );
+      if (doSite !== null) await registrarRaioX(p.ia, doSite);
     }
   } finally {
     testando = false;
     log('TESTE dos adaptadores terminou');
     enviarEstado();
+  }
+}
+
+/** Uma linha de JSON com a estrutura da página (nunca o texto), pra consertar seletor sem chutar. */
+async function registrarRaioX(ia: IaId, doSite: AdaptadorDoSite): Promise<void> {
+  try {
+    const r = await comTempoLimite(doSite.raioX(RESPOSTA_ESPERADA), relogioReal, TEMPO_DO_RAIO_X_MS, `raioX(${ia})`);
+    log(`RAIO-X ${ia} ${JSON.stringify(r)}`);
+  } catch (e) {
+    log(`RAIO-X ${ia} falhou: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
