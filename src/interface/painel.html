@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Painel da Janela Multi-IA</title>
+<title>Config da Janela Multi-IA</title>
 <link rel="stylesheet" href="painel.css">
 </head>
 <body>
-<header><strong id="titulo">Fila de aprovação</strong><button id="fechar" type="button" title="Fechar o painel (a fila continua; reabre pelo botão na barra de cima)">×</button></header>
+<header><strong>Config</strong><button id="fechar" type="button" title="Fechar (a fila continua; reabre pelo ⚙ na barra de cima)">×</button></header>
 <p id="aviso"></p>
-<section id="fila"></section>
-<h2>Grupos e linhas</h2>
-<section id="linhas"></section>
+<details id="sec-fila"><summary>Aprovação <span id="n-fila" class="contagem"></span></summary><section id="fila"></section></details>
+<details id="sec-grupos" open><summary>Grupos e linhas <span id="n-grupos" class="numero"></span></summary><section id="linhas"></section></details>
+<details id="sec-testes"><summary>Testes</summary><section id="testes"></section></details>
 <script src="painel.js"></script>
 </body>
 </html>

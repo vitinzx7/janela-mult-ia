@@ -75,6 +75,8 @@ interface ChatVivo {
   /** O mesmo adaptador da fonte, com as medições do teste logado. */
   doSite: AdaptadorDoSite | null;
   teste: ResultadoDoPasso[];
+  /** O jeito que o último teste do anexo achou (null = ainda não testado). */
+  anexo: string | null;
 }
 
 /** Na ordem em que foram abertos (é a ordem das fichas na barra). */
@@ -231,6 +233,7 @@ function abrirChat(ia: IaId): void {
     fonte: null,
     doSite: null,
     teste: [],
+    anexo: null,
   };
   vivos.set(c.id, v);
 
@@ -315,14 +318,20 @@ function avisarSeErro(r: Resultado<unknown>): void {
   if (!r.ok) avisar(r.erro);
 }
 
-/** Memória única: conta o que foi anexado (nunca enviado) ou por que não deu. */
-function avisarDoAnexo(id: ChatId, r: Resultado<AnexoDaMemoria>): void {
+/**
+ * Memória única: conta o que foi anexado (nunca enviado) ou por que não deu. Quando o Vitin pediu (o
+ * histórico inteiro), "nada a anexar" também vira aviso.
+ */
+function avisarDoAnexo(id: ChatId, r: Resultado<AnexoDaMemoria>, pedido = false): void {
   if (!r.ok) {
     avisar(r.erro);
     return;
   }
   const { trocas, tokens } = r.valor;
-  if (trocas === 0) return;
+  if (trocas === 0) {
+    if (pedido) avisar('A memória deste grupo ainda não tem nenhuma troca guardada.');
+    return;
+  }
   const rotulo = vivos.get(id)?.rotulo ?? id;
   avisar(`Memória anexada em ${rotulo}: ${trocas} troca${trocas === 1 ? '' : 's'}, ~${tokens} tokens. Não foi enviada: vai junto com a sua próxima mensagem.`);
 }
@@ -413,6 +422,7 @@ async function testarAnexos(): Promise<void> {
       log(`ANEXO ${v.id}: arquivo ${teste.arquivo.nome}`);
       const r = await testarAnexo(v.doSite, teste, relogioReal, (linha) => log(`ANEXO ${v.id} ${linha}`));
       log(`ANEXO ${v.id}: ${r.jeito === null ? 'NENHUM' : r.jeito} - ${r.detalhe}`);
+      v.anexo = r.jeito ?? 'nenhum jeito';
       resumo.push(`${v.rotulo}: ${r.jeito ?? 'nenhum'}`);
     }
   } finally {
@@ -442,7 +452,6 @@ function estadoDaMesa(): EstadoDaMesa {
   return {
     alturaBarra: ALTURA_BARRA,
     ias: SITES.map((s) => ({ ia: s.ia, nome: s.nome })),
-    testando,
     chats: [...vivos.values()].map((v) => {
       const c = mesa.pegar(v.id);
       return {
@@ -454,7 +463,6 @@ function estadoDaMesa(): EstadoDaMesa {
         mestre: ehMestre(v.id),
         quadro: c?.quadro ?? { x: 0, y: 0, width: 0, height: 0 },
         luz: semaforo.luz(v.id),
-        teste: v.teste,
       };
     }),
     linhas: nucleo.foto().linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado })),
@@ -508,6 +516,11 @@ function estadoDoPainel(): EstadoDoPainel {
       chat: g.chats[0] ?? '',
     })),
     aviso,
+    testando,
+    podeTestar: vivos.size > 0,
+    testes: [...vivos.values()]
+      .filter((v) => v.teste.length > 0 || v.anexo !== null)
+      .map((v) => ({ rotulo: v.rotulo, passos: v.teste, anexo: v.anexo })),
   };
 }
 
@@ -561,12 +574,6 @@ function chatDaMoldura(ev: IpcMainInvokeEvent): ChatVivo | null {
 
 function executarDaMesa(c: ComandoDaMesa): void {
   switch (c.tipo) {
-    case 'testar-adaptadores':
-      void testarAdaptadores();
-      return;
-    case 'testar-anexo':
-      void testarAnexos();
-      return;
     case 'adicionar-chat':
       abrirChat(c.ia);
       return;
@@ -633,6 +640,9 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
     case 'cracha':
       void nucleo.passarCracha(v.id).then(avisarSeErro);
       return;
+    case 'historico-inteiro':
+      void nucleo.levarHistoricoInteiro(v.id).then((r) => avisarDoAnexo(v.id, r, true));
+      return;
     default:
       return c satisfies never;
   }
@@ -657,6 +667,12 @@ function executarDoPainel(c: ComandoDoPainel): void {
       return;
     case 'modo-do-grupo':
       void nucleo.mudarModoDoGrupo(c.chat, c.modo).then(avisarSeErro);
+      return;
+    case 'testar-adaptadores':
+      void testarAdaptadores();
+      return;
+    case 'testar-anexo':
+      void testarAnexos();
       return;
     case 'fechar-painel':
       mostrarPainel(false);

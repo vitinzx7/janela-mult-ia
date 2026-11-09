@@ -2,9 +2,8 @@
 // Os tipos abaixo espelham src/janela/ipc.ts (a interface não pode importar: é script de navegador).
 
 interface LuzUi { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] }
-interface PassoUi { passo: string; ok: boolean; detalhe: string }
 interface QuadroUi { x: number; y: number; width: number; height: number }
-interface ChatUi { id: string; ia: string; rotulo: string; visivel: boolean; frente: boolean; mestre: boolean; quadro: QuadroUi; luz: LuzUi; teste: PassoUi[] }
+interface ChatUi { id: string; ia: string; rotulo: string; visivel: boolean; frente: boolean; mestre: boolean; quadro: QuadroUi; luz: LuzUi }
 interface LinhaUi { a: string; b: string; estado: 'ativa' | 'pausada' }
 interface EstadoUi {
   alturaBarra: number;
@@ -14,7 +13,6 @@ interface EstadoUi {
   pendentes: number;
   painelAberto: boolean;
   aviso: string | null;
-  testando: boolean;
 }
 
 interface ApiDaJanela {
@@ -80,56 +78,67 @@ function desenharLinhas(estado: EstadoUi): void {
   );
 }
 
-function desenhar(estado: EstadoUi): void {
-  desenharLinhas(estado);
-  const aviso = document.getElementById('aviso');
-  const painel = document.getElementById('botao-painel');
-  if (aviso) aviso.textContent = estado.aviso ?? '';
-  if (painel) {
-    painel.textContent = estado.pendentes > 0 ? `Painel (${estado.pendentes})` : 'Painel';
-    painel.className = estado.pendentes > 0 ? 'tem' : '';
-    painel.title = estado.painelAberto ? 'Fechar o painel' : 'Abrir a fila de aprovação e as linhas';
-  }
-  document.documentElement.style.setProperty('--altura-barra', `${estado.alturaBarra}px`);
-  const adicionar = document.getElementById('adicionar');
-  const chats = document.getElementById('chats');
-  const testar = document.getElementById('testar') as HTMLButtonElement | null;
-  const resumo = document.getElementById('resumo-teste');
-  if (!adicionar || !chats || !testar || !resumo) return;
+/** O "+" abre ali mesmo, na barra, as IAs que dá pra abrir; escolher uma (ou o ×) fecha. */
+let novoAberto = false;
+let ultimo: EstadoUi | null = null;
 
-  adicionar.replaceChildren(
-    ...estado.ias.map(({ ia, nome }) => {
-      const b = botao(`+ ${nome}`, () => void api.comando({ tipo: 'adicionar-chat', ia }));
+function desenharNovo(): void {
+  const abrir = document.getElementById('abrir-novo');
+  const opcoes = document.getElementById('opcoes-novo');
+  if (!abrir || !opcoes || ultimo === null) return;
+  abrir.textContent = novoAberto ? '×' : '+';
+  abrir.title = novoAberto ? 'Fechar' : 'Abrir mais um chat';
+  opcoes.hidden = !novoAberto;
+  opcoes.replaceChildren(
+    ...ultimo.ias.map(({ ia, nome }) => {
+      const b = botao(nome, () => {
+        novoAberto = false;
+        desenharNovo();
+        void api.comando({ tipo: 'adicionar-chat', ia });
+      });
       b.title = `Abrir mais um chat do ${nome}`;
       return b;
     }),
   );
-  chats.replaceChildren(...estado.chats.map(ficha));
+}
 
-  testar.disabled = estado.testando || estado.chats.length === 0;
-  const testarAnexo = document.getElementById('testar-anexo') as HTMLButtonElement | null;
-  if (testarAnexo) testarAnexo.disabled = testar.disabled;
-  resumo.replaceChildren(
-    ...estado.chats
-      .filter((c) => c.teste.length > 0)
-      .map((c) => {
-        const ultimo = c.teste[c.teste.length - 1];
-        const ok = ultimo !== undefined && ultimo.ok;
-        const span = elemento('span', `${c.rotulo}: ${ok ? 'ok' : `${ultimo?.passo ?? '?'} FALHOU`}  `, ok ? 'passo-ok' : 'passo-falhou');
-        span.title = c.teste.map((t) => `${t.passo}: ${t.detalhe}`).join('\n');
-        return span;
-      }),
-  );
+function desenhar(estado: EstadoUi): void {
+  ultimo = estado;
+  desenharLinhas(estado);
+  const aviso = document.getElementById('aviso');
+  const painel = document.getElementById('botao-painel');
+  if (aviso) {
+    aviso.textContent = estado.aviso ?? '';
+    aviso.title = estado.aviso ?? '';
+  }
+  if (painel) {
+    painel.textContent = estado.pendentes > 0 ? `⚙ Config · ${estado.pendentes}` : '⚙ Config';
+    painel.className = `${estado.pendentes > 0 ? 'tem' : ''}${estado.painelAberto ? ' aberto' : ''}`;
+    painel.title =
+      estado.pendentes > 0
+        ? `${estado.pendentes} envio(s) esperando o seu OK`
+        : estado.painelAberto
+          ? 'Fechar a config'
+          : 'Config: aprovação, grupos e linhas, testes';
+  }
+  document.documentElement.style.setProperty('--altura-barra', `${estado.alturaBarra}px`);
+  const chats = document.getElementById('chats');
+  if (chats) chats.replaceChildren(...estado.chats.map(ficha));
+  desenharNovo();
 }
 
 document.getElementById('botao-painel')?.addEventListener('click', () => {
   void api.comando({ tipo: 'alternar-painel' });
 });
-document.getElementById('testar')?.addEventListener('click', () => {
-  void api.comando({ tipo: 'testar-adaptadores' });
+document.getElementById('abrir-novo')?.addEventListener('click', () => {
+  novoAberto = !novoAberto;
+  desenharNovo();
 });
-document.getElementById('testar-anexo')?.addEventListener('click', () => {
-  void api.comando({ tipo: 'testar-anexo' });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && novoAberto) {
+    novoAberto = false;
+    desenharNovo();
+  }
 });
 api.aoMudar(desenhar);
 void api.pedirEstado().then(desenhar);

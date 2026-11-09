@@ -23,6 +23,10 @@ button.destaque { background: #f08a3c; color: #1b1208; border-color: #f08a3c; fo
 button.destaque:hover { background: #ffa25a; }
 button:disabled { opacity: .55; cursor: default; }
 #cracha { color: #e8c547; }
+#acoes { display: flex; gap: 6px; align-items: center; }
+#mais.ativo { background: #3a3a44; border-color: #4a4a55; }
+/* Com o menu aberto, os selos e o que falta saem pra dar lugar às ações. */
+body.menu #falta, body.menu #mestre, body.menu #memoria { display: none; }
 #mestre { color: #e8c547; font-size: 12px; font-weight: 600; }
 #memoria { color: #7fc8f8; font-size: 12px; font-weight: 600; }
 /* Durante uma ligação: quem pode receber a linha fica com a borda tracejada na cor das linhas. */
