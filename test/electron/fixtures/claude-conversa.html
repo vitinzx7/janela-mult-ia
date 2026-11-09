@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fixture claude conversa longa</title>
+<!-- Lista virtualizada no molde do que o raio-x de 09/11 viu no Claude (linhas com data-index num feed que rola):
+     só as linhas perto da tela existem na página, e cada rolagem desenha de novo. O resto é inventado; não é o site. -->
+<style>
+  body { margin: 0; }
+  #rolagem { height: 400px; overflow-y: auto; position: relative; }
+  #altura { position: relative; }
+  .linha { position: absolute; left: 0; right: 0; height: 110px; box-sizing: border-box; padding: 8px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+</style>
+<div id="rolagem"><div id="altura"></div></div>
+<script>
+  const N = 40, ALT = 110; // 20 trocas: linha par é a pergunta, ímpar é a resposta
+  const rolagem = document.getElementById('rolagem');
+  const altura = document.getElementById('altura');
+  altura.style.height = N * ALT + 'px';
+  function linha(i) {
+    const d = document.createElement('div');
+    d.className = 'linha';
+    d.dataset.index = String(i);
+    d.dataset.testid = 'transcript-row';
+    d.style.top = i * ALT + 'px';
+    const k = Math.floor(i / 2) + 1;
+    if (i % 2 === 0) {
+      const u = document.createElement('div');
+      u.dataset.testid = 'user-message';
+      u.textContent = 'pergunta ' + k;
+      d.append(u);
+    } else {
+      const a = document.createElement('div');
+      a.dataset.testid = 'assistant-message';
+      a.innerHTML = '<h3 class="sr-only">Claude respondeu:</h3><div class="standard-markdown"></div>';
+      a.querySelector('.standard-markdown').textContent = 'resposta ' + k;
+      d.append(a);
+    }
+    return d;
+  }
+  function desenhar() {
+    const de = Math.max(0, Math.floor(rolagem.scrollTop / ALT) - 2);
+    const ate = Math.min(N - 1, Math.ceil((rolagem.scrollTop + rolagem.clientHeight) / ALT) + 2);
+    altura.replaceChildren(...Array.from({ length: ate - de + 1 }, (_, j) => linha(de + j)));
+  }
+  rolagem.addEventListener('scroll', desenhar);
+  rolagem.scrollTop = N * ALT;
+  desenhar();
+</script>

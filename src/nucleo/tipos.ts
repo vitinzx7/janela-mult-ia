@@ -37,6 +37,13 @@ export interface ArquivoDeTexto {
   readonly conteudo: string;
 }
 
+/** Uma mensagem da conversa aberta num chat, lida da página. */
+export interface MensagemDaConversa {
+  /** Quem escreveu: o Vitin ou a IA. */
+  readonly autor: 'usuario' | 'ia';
+  readonly texto: string;
+}
+
 /** As operações que todo adaptador (um por chat, do site do chat) oferece. Só o adaptador toca no HTML. */
 export interface Adaptador {
   readonly ia: IaId;
@@ -51,6 +58,11 @@ export interface Adaptador {
   lerUltimaPergunta(): Promise<string | null>;
   /** Anexa o arquivo na caixa, sem enviar. Dá erro se o arquivo não aparecer na página. */
   anexar(arquivo: ArquivoDeTexto): Promise<void>;
+  /**
+   * A conversa aberta inteira, em ordem, lida da página (rolando, se o site só mostra um pedaço). Serve pra
+   * levar uma conversa antiga pra memória única. Pode demorar: a página rola sozinha e volta pro fim.
+   */
+  lerConversa(): Promise<readonly MensagemDaConversa[]>;
 }
 
 export type Resultado<T> =

@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fixture gemini conversa longa</title>
+<!-- Mostra só as últimas trocas e carrega as antigas quando a conversa sobe até o topo (o raio-x de 09/11 viu um
+     infinite-scroller no Gemini). O rótulo escondido do user-query repete o texto, como no site. Não é o site. -->
+<style>
+  body { margin: 0; }
+  #rolagem { height: 400px; overflow-y: auto; }
+  user-query, model-response { display: block; padding: 6px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+</style>
+<div id="rolagem"><div id="historico"></div></div>
+<script>
+  const rolagem = document.getElementById('rolagem');
+  const historico = document.getElementById('historico');
+  let primeira = 13; // mostra 13 a 20 (8 trocas); as outras carregam ao subir
+  function troca(k) {
+    const u = document.createElement('user-query');
+    u.innerHTML = '<div class="query-text"><h5 class="sr-only"></h5><p class="query-text-line"></p></div>';
+    u.querySelector('h5').textContent = 'Você disse pergunta ' + k;
+    u.querySelector('p').textContent = 'pergunta ' + k;
+    const r = document.createElement('model-response');
+    r.innerHTML = '<message-content></message-content>';
+    r.querySelector('message-content').textContent = 'resposta ' + k;
+    return [u, r];
+  }
+  for (let k = primeira; k <= 20; k++) historico.append(...troca(k));
+  rolagem.scrollTop = rolagem.scrollHeight;
+  let carregando = false;
+  rolagem.addEventListener('scroll', () => {
+    if (rolagem.scrollTop > 30 || carregando || primeira <= 1) return;
+    carregando = true;
+    setTimeout(() => {
+      const de = Math.max(1, primeira - 6);
+      const alturaAntes = rolagem.scrollHeight;
+      const novas = [];
+      for (let k = de; k < primeira; k++) novas.push(...troca(k));
+      historico.prepend(...novas);
+      rolagem.scrollTop += rolagem.scrollHeight - alturaAntes; // mantém o lugar, como o site
+      primeira = de;
+      carregando = false;
+    }, 300);
+  });
+</script>

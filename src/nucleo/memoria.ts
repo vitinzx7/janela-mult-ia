@@ -1,7 +1,7 @@
 // Memória única: o histórico das trocas (a mensagem do Vitin e a resposta) de cada chat, e o que cada
 // chat já tem. Quem decide quem está ligado a quem é o Estado; aqui só se guarda, se conta e se decide
 // quando uma troca terminou. Fica só na memória do programa: fechar a janela apaga.
-import type { ChatId } from './tipos';
+import type { ChatId, MensagemDaConversa } from './tipos';
 
 export interface Troca {
   readonly id: number;
@@ -41,6 +41,27 @@ export class Memoria {
     const tem = this.tem.get(chat);
     const naCaixa = this.naCaixa.get(chat);
     return this.trocas.filter((t) => de.includes(t.chat) && !tem?.has(t.id) && !naCaixa?.has(t.id));
+  }
+
+  /**
+   * Trocas de uma conversa que já existia no chat (lida da página): entram como trocas dele, antes de tudo o
+   * que foi guardado depois. A que já está guardada (mesma pergunta e resposta) não entra de novo. Devolve
+   * quantas entraram.
+   */
+  importar(chat: ChatId, trocas: readonly TrocaNova[]): number {
+    const chaveDe = (t: { readonly pergunta: string | null; readonly resposta: string }): string => JSON.stringify([t.pergunta, t.resposta]);
+    const ja = new Set(this.trocas.filter((t) => t.chat === chat).map(chaveDe));
+    const novas: Troca[] = [];
+    for (const t of trocas) {
+      const k = chaveDe(t);
+      if (ja.has(k)) continue;
+      ja.add(k);
+      novas.push(Object.freeze({ id: this.proximo++, chat, pergunta: t.pergunta, resposta: t.resposta }));
+    }
+    this.trocas = [...novas, ...this.trocas];
+    const tem = this.conjunto(this.tem, chat);
+    for (const t of novas) tem.add(t.id);
+    return novas.length;
   }
 
   /** Todas as trocas feitas nos chats `de`, em ordem (pro histórico inteiro). */
@@ -164,4 +185,30 @@ export class ObservadorDeTrocas {
     this.base.delete(chat);
     this.candidato.delete(chat);
   }
+}
+
+/**
+ * Junta as mensagens de uma conversa lida da página em trocas: cada mensagem do Vitin abre uma troca, e as
+ * respostas que vêm depois (pode ser mais de uma) fecham. Resposta sem pergunta antes vira troca sem
+ * pergunta; pergunta sem resposta (a última, ainda gerando) não entra; mensagem vazia é pulada.
+ */
+export function emTrocas(mensagens: readonly MensagemDaConversa[]): TrocaNova[] {
+  const trocas: TrocaNova[] = [];
+  let pergunta: string | null = null;
+  let respostas: string[] = [];
+  const fechar = (): void => {
+    if (respostas.length > 0) trocas.push({ pergunta, resposta: respostas.join('\n\n') });
+    pergunta = null;
+    respostas = [];
+  };
+  for (const m of mensagens) {
+    const texto = m.texto.trim();
+    if (texto === '') continue;
+    if (m.autor === 'usuario') {
+      fechar();
+      pergunta = texto;
+    } else respostas.push(texto);
+  }
+  fechar();
+  return trocas;
 }

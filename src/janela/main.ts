@@ -97,6 +97,8 @@ let limparAviso: ReturnType<typeof setTimeout> | null = null;
 let pendentesVistos = 0;
 let varrendo = false;
 let testando = false;
+/** Chats com a conversa sendo lida (a página rola sozinha): um pedido de cada vez por chat. */
+const lendoConversa = new Set<ChatId>();
 let semaforo: Semaforo;
 const URL_DA_MESA = pathToFileURL(join(__dirname, '..', 'interface', 'index.html')).href;
 const URL_DA_MOLDURA = pathToFileURL(join(__dirname, '..', 'interface', 'moldura.html')).href;
@@ -435,6 +437,32 @@ async function testarAnexos(): Promise<void> {
   }
 }
 
+// ---------- levar uma conversa antiga pra memória única ----------
+
+/** Lê a conversa aberta no chat (a página rola sozinha) e põe na memória do grupo. No log, só contagens. */
+async function levarConversa(v: ChatVivo): Promise<void> {
+  if (lendoConversa.has(v.id)) return;
+  lendoConversa.add(v.id);
+  avisar(`Lendo a conversa de ${v.rotulo}: a página vai rolar até o começo e voltar. Não mexa nela até terminar.`);
+  try {
+    const r = await nucleo.levarConversa(v.id);
+    log(`CONVERSA ${v.id} ${JSON.stringify(v.doSite?.ultimaColheita() ?? null)}`);
+    if (!r.ok) {
+      avisar(r.erro);
+      return;
+    }
+    const { lidas, novas } = r.valor;
+    log(`CONVERSA ${v.id}: ${lidas} troca(s) lida(s), ${novas} nova(s) na memória`);
+    avisar(
+      lidas === 0
+        ? `Não achei nenhuma troca na conversa de ${v.rotulo}.`
+        : `Conversa de ${v.rotulo} na memória: ${lidas} troca${lidas === 1 ? '' : 's'}${novas < lidas ? ` (${lidas - novas} já estava${lidas - novas === 1 ? '' : 'm'})` : ''}. Clique nos outros chats do grupo pra levar.`,
+    );
+  } finally {
+    lendoConversa.delete(v.id);
+  }
+}
+
 /** Uma linha de JSON com a estrutura da página (nunca o texto), pra consertar seletor sem chutar. */
 async function registrarRaioX(id: ChatId, doSite: AdaptadorDoSite): Promise<void> {
   try {
@@ -651,6 +679,9 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
       return;
     case 'historico-inteiro':
       void nucleo.levarHistoricoInteiro(v.id).then((r) => avisarDoAnexo(v.id, r, true));
+      return;
+    case 'levar-conversa':
+      void levarConversa(v);
       return;
     default:
       return c satisfies never;

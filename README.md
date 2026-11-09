@@ -219,6 +219,10 @@ Os chats de um grupo "viram um só": o que você conversa com um chega nos outro
 - Só vai o que falta (escolha do Vitin em 09/11): o que um chat já levou não vai de novo, e a troca dele mesmo
   não volta pra ele. Cada arquivo diz qual parte é ("parte 2: continua das partes anteriores"). Linha
   pausada não repassa.
+- **Levar conversa antiga**: `⋯ › levar conversa` num chat do grupo lê a conversa aberta nele inteira
+  (rolando a página até o começo e voltando) e põe na memória do grupo, palavra por palavra, antes do que foi
+  guardado depois. Os outros chats recebem quando você clica neles. Ler de novo não repete. No log,
+  `CONVERSA <chat> {...}` com contagens e estrutura (se precisou rolar, se carregou mais), nunca o texto.
 - **Histórico inteiro**: `⋯ › histórico` num chat do grupo anexa a conversa inteira (inclusive as trocas
   dele), sem enviar. É pra quando você abre conversa nova nele ou a IA se perde. Depois volta a ir só o que falta.
 - **Ver e limpar**: no grupo em memória única, `⚙ Config › Grupos e linhas` tem "Memória (N trocas
@@ -231,8 +235,10 @@ Os chats de um grupo "viram um só": o que você conversa com um chega nos outro
 
 Limites conhecidos:
 
-- O que um chat conversou antes de entrar no grupo (ou antes de ligar o modo) não entra: ligue primeiro,
-  converse depois. A janela não lê a conversa inteira (o Claude parece deixar na página só o pedaço visível).
+- O que um chat conversou antes de entrar no grupo (ou antes de ligar o modo) não entra sozinho: use
+  `⋯ › levar conversa`. A leitura rola a página porque o Claude só desenha as mensagens perto da tela e o
+  Gemini só carrega as antigas quando a conversa sobe; nas páginas falsas leu as 20 trocas nos 3, nos sites
+  ainda não foi medida.
 - Se você tirar o anexo antes de enviar, a janela conta como enviado e não manda de novo.
 - Se você abrir conversa nova num chat do grupo, a janela não percebe sozinha: use `⋯ › histórico`.
 - Imagem não vai: a memória leva só o texto das trocas (arquivos automáticos estão fora da v1).

@@ -25,12 +25,13 @@ Cada grupo escolhe o seu modo.
 - A lógica fica no núcleo (decidido em 09/11). Cada troca (minha mensagem + a resposta) é guardada quando a resposta termina, porque o Claude parece deixar na página só o pedaço visível da conversa.
 - Medido em 09/11: anexar pelo programa funciona nos 3 sites (o jeito "colar", sem enviar), e a leitura das minhas mensagens também (`ler-pergunta` passou nos 3).
 - Decidido em 09/11: o arquivo leva só o que o chat ainda não tem, e diz qual parte é. O menu `⋯` do chat tem "histórico", que anexa a conversa inteira do grupo (pra conversa nova ou IA perdida).
-- Feito na construção, falta eu confirmar: no Config, cada grupo em memória única mostra o texto guardado e tem "limpar memória" (com confirmação), pra começar outro contexto. O que um chat conversou antes de entrar no grupo não entra.
+- Feito na construção, falta eu confirmar: no Config, cada grupo em memória única mostra o texto guardado e tem "limpar memória" (com confirmação), pra começar outro contexto. O que um chat conversou antes de entrar no grupo não entra sozinho.
+- Decidido em 09/11: conversa antiga entra pelo `⋯ › levar conversa`, copiada palavra por palavra da página (não resumo). A leitura rola a página; no log, só contagens.
 - Feito na construção, falta eu confirmar: memória única não tem mestre (ligar o modo tira o crachá do grupo); chat sozinho que entra num grupo fica no modo do grupo, e dois grupos que se ligam ficam no modo de onde a linha saiu; linha pausada para de passar a memória; o comparar não manda pra chat em memória única; troca que termina enquanto eu já estou em outro chat do grupo vai anexada nele sem eu clicar de novo; se eu tirar o anexo antes de enviar, a janela conta como enviado; a memória fica só na RAM (fechar a janela apaga) e o arquivo é .txt (o formato medido).
 
 ## Arquitetura
 - **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação, marcas e a memória única (o histórico de cada grupo). Nunca toca em HTML.
-- **Adaptadores** (um por site), todos com as mesmas operações: abrir conversa nova, escrever, enviar, ler a última resposta, dizer se ainda está gerando, checar a própria saúde, ler a minha última mensagem e anexar um arquivo de texto na caixa sem enviar (as duas últimas pra memória única, decididas em 09/11).
+- **Adaptadores** (um por site), todos com as mesmas operações: abrir conversa nova, escrever, enviar, ler a última resposta, dizer se ainda está gerando, checar a própria saúde, ler a minha última mensagem e anexar um arquivo de texto na caixa sem enviar (as duas últimas pra memória única, decididas em 09/11), e ler a conversa inteira (pra levar conversa antiga pra memória única, decidido em 09/11).
 - Seletores de cada site num arquivo só. Um semáforo na interface mostra qual adaptador parou de achar o elemento.
 - Quem procura os blocos no texto é o núcleo, então qualquer IA pode segurar o crachá.
 
