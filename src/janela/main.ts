@@ -25,6 +25,8 @@ import {
   validarComandoDoPainel,
 } from './ipc';
 import type {
+  AcaoDoChat,
+  ChatNoPainel,
   ComandoDaMesa,
   ComandoDaMoldura,
   ComandoDoPainel,
@@ -643,10 +645,34 @@ function memoriaNoPainel(chat: ChatId): { trocas: number; texto: string } | null
   return { trocas: m.trocas, texto: `(… o começo foi cortado aqui; o histórico inteiro leva tudo)\n${m.texto.slice(-LIMITE_DO_TEXTO_DA_MEMORIA)}` };
 }
 
+function chatNoPainel(v: ChatVivo): ChatNoPainel {
+  const foto = nucleo.foto();
+  const c = mesa.pegar(v.id);
+  const grupo = foto.grupos.find((g) => g.chats.includes(v.id));
+  const mestre = grupo?.mestre === v.id;
+  const memoria = grupo?.modo === 'memoria-unica';
+  const ligadoDireto = (outro: ChatId): boolean => foto.linhas.some((l) => (l.a === v.id && l.b === outro) || (l.a === outro && l.b === v.id));
+  return {
+    id: v.id,
+    ia: v.ia,
+    rotulo: v.rotulo,
+    luz: semaforo.luz(v.id),
+    visivel: c?.visivel ?? false,
+    maximizado: c?.maximizado ?? false,
+    frente: mesa.daFrente() === v.id,
+    mestre,
+    memoria,
+    podeCracha: grupo !== undefined && !mestre && !memoria,
+    podeLigarCom: [...vivos.values()].filter((o) => o.id !== v.id && !ligadoDireto(o.id)).map((o) => ({ id: o.id, rotulo: o.rotulo })),
+  };
+}
+
 function estadoDoPainel(): EstadoDoPainel {
   const foto = nucleo.foto();
   const nome = (id: string | null): string | null => (id === null ? null : nucleo.nome(id));
   return {
+    ias: SITES.map((s) => ({ ia: s.ia, nome: s.nome })),
+    chats: [...vivos.values()].map(chatNoPainel),
     pendentes: nucleo.pendentes().map((e) => ({
       id: e.id,
       tipo: e.tipo,
@@ -758,21 +784,13 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
     case 'gesto-fim':
       mesa.terminarGesto(v.id);
       log(v.id, 'quadro', JSON.stringify(mesa.pegar(v.id)?.quadro));
-      agendarSalvar();
+      // O arrasto pode ter restaurado um chat maximizado: a moldura precisa saber (e a arrumação muda).
+      enviarEstado();
       return;
     case 'maximizar':
-      maximizarChat(v.id);
-      return;
     case 'esconder':
-      if (mesa.esconder(v.id)) {
-        aplicarQuadro(v.id);
-        log(v.id, 'escondido (continua gastando RAM)');
-        enviarEstado();
-      }
-      return;
     case 'fechar':
-      // Responde ao IPC antes de destruir a própria página que pediu.
-      setImmediate(() => fecharChat(v.id));
+      executarAcaoDoChat(v, c.tipo);
       return;
     case 'ligar':
       ligandoDe = v.id;
@@ -787,10 +805,42 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
       if (de === null || de === v.id) return;
       ligandoDe = null;
       enviarEstado();
-      log(`ligando ${de} -> ${v.id}`);
-      void nucleo.ligar(de, v.id).then(avisarSeErro);
+      ligarChats(de, v.id);
       return;
     }
+    case 'cracha':
+    case 'receber-memoria':
+    case 'guardar-conversa':
+      executarAcaoDoChat(v, c.tipo);
+      return;
+    default:
+      return c satisfies never;
+  }
+}
+
+/** Uma ação num chat: a barra de título, o ⋯ e o Config chamam todos por aqui. */
+function executarAcaoDoChat(v: ChatVivo, acao: AcaoDoChat): void {
+  switch (acao) {
+    case 'mostrar':
+      if (!mesa.mostrar(v.id)) return;
+      aplicarQuadro(v.id);
+      empilharNoTopo(v.id);
+      enviarEstado();
+      return;
+    case 'esconder':
+      if (mesa.esconder(v.id)) {
+        aplicarQuadro(v.id);
+        log(v.id, 'escondido (continua gastando RAM)');
+        enviarEstado();
+      }
+      return;
+    case 'maximizar':
+      maximizarChat(v.id);
+      return;
+    case 'fechar':
+      // Responde ao IPC antes de destruir a página (a da moldura, se foi ela que pediu).
+      setImmediate(() => fecharChat(v.id));
+      return;
     case 'cracha':
       void nucleo.passarCracha(v.id).then(avisarSeErro);
       return;
@@ -801,8 +851,14 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
       void guardarConversa(v);
       return;
     default:
-      return c satisfies never;
+      return acao satisfies never;
   }
+}
+
+/** Liga dois chats por uma linha (pela barra de título ou pelo Config). */
+function ligarChats(de: ChatId, para: ChatId): void {
+  log(`ligando ${de} -> ${para}`);
+  void nucleo.ligar(de, para).then(avisarSeErro);
 }
 
 function executarDoPainel(c: ComandoDoPainel): void {
@@ -839,6 +895,17 @@ function executarDoPainel(c: ComandoDoPainel): void {
       return;
     case 'esquecer-arrumacao':
       esquecerArrumacao();
+      return;
+    case 'adicionar-chat':
+      abrirChat(c.ia);
+      return;
+    case 'chat': {
+      const v = vivos.get(c.id);
+      if (v !== undefined) executarAcaoDoChat(v, c.acao);
+      return;
+    }
+    case 'ligar':
+      if (vivos.has(c.de) && vivos.has(c.para)) ligarChats(c.de, c.para);
       return;
     case 'fechar-painel':
       mostrarPainel(false);

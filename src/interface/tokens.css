@@ -1,0 +1,45 @@
+/* As cores, medidas e fonte das três telas (a mesa, a moldura de cada chat e a config): mudou aqui, muda em
+   todas. Cada tela carrega este arquivo antes do dela. */
+:root {
+  color-scheme: dark;
+  --fundo: #141418;
+  --grade: #1d1d23;
+  --superficie: #1b1b21;
+  --superficie-2: #24242c;
+  --superficie-3: #2f2f39;
+  --borda: #33333d;
+  --borda-forte: #4a4a57;
+  --texto: #e9e9ef;
+  --apagado: #9b9baa;
+  --acento: #f08a3c;
+  --acento-forte: #ffa25a;
+  --sobre-acento: #1b1208;
+  --ok: #3ecf5a;
+  --ok-texto: #86e19a;
+  --erro: #e5484d;
+  --erro-texto: #f4a5a8;
+  --aviso: #f2c38a;
+  --memoria: #7fc8f8;
+  --mestre: #e8c547;
+  --claude: #d97757;
+  --chatgpt: #10a37f;
+  --gemini: #4285f4;
+  --raio: 8px;
+  --raio-pequeno: 5px;
+  --fonte: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Ubuntu, sans-serif;
+  --mono: 12px/1.45 ui-monospace, 'JetBrains Mono', 'DejaVu Sans Mono', monospace;
+  --foco: 0 0 0 2px color-mix(in srgb, var(--acento) 70%, transparent);
+  --transicao: 120ms ease;
+}
+* { box-sizing: border-box; }
+button, select { font: inherit; color: var(--texto); background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); padding: 4px 10px; cursor: pointer; transition: background var(--transicao), border-color var(--transicao); }
+button:hover:not(:disabled), select:hover { background: var(--superficie-3); border-color: var(--borda-forte); }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: none; box-shadow: var(--foco); }
+button:disabled { opacity: .45; cursor: default; }
+.luz { width: 9px; height: 9px; border-radius: 50%; background: #6b6b75; flex: none; }
+.luz.verde { background: var(--ok); box-shadow: 0 0 5px color-mix(in srgb, var(--ok) 55%, transparent); }
+.luz.vermelha { background: var(--erro); }
+.claude { --cor-ia: var(--claude); }
+.chatgpt { --cor-ia: var(--chatgpt); }
+.gemini { --cor-ia: var(--gemini); }
+[hidden] { display: none !important; }
