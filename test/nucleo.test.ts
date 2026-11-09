@@ -920,3 +920,50 @@ test('histórico inteiro: fora da memória única é erro; sem nada guardado nã
   assert.equal(ok(await b.nucleo.levarHistoricoInteiro(M1)).trocas, 0);
   assert.equal(ia(b, M1).anexos.length, 0);
 });
+
+test('memória única: outro contexto. Chat novo ligado ao grupo recebe o primeiro pedido; limpar começa do zero', async () => {
+  const b = await memoriaUnica([C1, M1, C2], [[C1, M1]]);
+  conversar(ia(b, C1), 'primeiro pedido?', 'Primeiro.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.chatFocado(M1));
+
+  // O Vitin abre o Claude 2 pra testar outro contexto e liga no Claude 1: o primeiro pedido vem junto.
+  ok(await b.nucleo.ligar(C2, C1));
+  await varrerMemoria(b); // a primeira olhada no Claude 2 (conversa vazia), como a janela faz a cada 2 s
+  ok(await b.nucleo.chatFocado(C2));
+  assert.match(ia(b, C2).anexos[0]?.conteudo ?? '', /primeiro pedido\?/);
+  const guardada = b.nucleo.memoriaDoGrupo(C2);
+  assert.equal(guardada?.trocas, 1);
+  assert.match(guardada?.texto ?? '', /histórico inteiro[\s\S]*primeiro pedido\?\n\n## Claude 1\nPrimeiro\./, 'dá pra conferir o texto sem abrir o arquivo no site');
+
+  // Limpa: nada guardado, e nenhum chat recebe o contexto velho.
+  assert.equal(ok(b.nucleo.limparMemoriaDoGrupo(M1)), 1);
+  assert.deepEqual(b.nucleo.memoriaDoGrupo(C1), { trocas: 0, texto: '' });
+  assert.equal(ok(await b.nucleo.levarHistoricoInteiro(C2)).trocas, 0);
+
+  // O contexto novo começa na parte 1 e não traz o velho.
+  conversar(ia(b, C2), 'outro contexto?', 'Outro.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.chatFocado(M1));
+  const novo = ia(b, M1).anexos.at(-1)?.conteudo ?? '';
+  assert.match(novo, /parte 1:/);
+  assert.match(novo, /outro contexto\?/);
+  assert.doesNotMatch(novo, /primeiro pedido/);
+  assert.deepEqual(escritoEm(b), []);
+});
+
+test('limpar memória: só o grupo do chat; fora da memória única é erro', async () => {
+  const b = await memoriaUnica([C1, M1, G1, C2], [[C1, M1]]);
+  ok(await b.nucleo.ligar(G1, C2));
+  ok(await b.nucleo.mudarModoDoGrupo(G1, 'memoria-unica'));
+  await varrerMemoria(b);
+  conversar(ia(b, C1), 'grupo um?', 'Um.');
+  conversar(ia(b, G1), 'grupo dois?', 'Dois.');
+  await varrerMemoria(b, 2);
+  assert.equal(ok(b.nucleo.limparMemoriaDoGrupo(C1)), 1);
+  assert.equal(b.nucleo.memoriaDoGrupo(G1)?.trocas, 1, 'o outro grupo continua com a memória dele');
+
+  const agente = await montar([C1, M1], [[C1, M1]]);
+  assert.match(falhou(agente.nucleo.limparMemoriaDoGrupo(C1)), /não está num grupo de memória única/);
+  assert.equal(agente.nucleo.memoriaDoGrupo(C1), null);
+});

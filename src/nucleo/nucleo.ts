@@ -40,6 +40,13 @@ export interface AnexoDaMemoria {
 
 const NADA_A_ANEXAR: Resultado<AnexoDaMemoria> = { ok: true, valor: { trocas: 0, tokens: 0 } };
 
+/** A memória guardada de um grupo, pra o Vitin conferir sem abrir o arquivo no site. */
+export interface MemoriaDoGrupo {
+  readonly trocas: number;
+  /** O texto que o histórico inteiro levaria (vazio se não tem nada guardado). */
+  readonly texto: string;
+}
+
 /** O que a varredura anexou sozinha no chat em foco (ou por que não conseguiu), pra janela avisar. */
 export interface AnexoDaVarredura {
   readonly chat: ChatId;
@@ -165,6 +172,28 @@ export class Nucleo {
    */
   ignorarTelaAtual(): void {
     for (const id of this.observados) this.observador.esquecer(id);
+  }
+
+  /** A memória guardada do grupo do chat (null se o grupo não está em memória única). */
+  memoriaDoGrupo(id: ChatId): MemoriaDoGrupo | null {
+    if (!this.estado.emMemoriaUnica(id)) return null;
+    const trocas = this.memoria.todas(this.chatsDoGrupo(id));
+    const texto =
+      trocas.length === 0
+        ? ''
+        : textos.memoria(trocas.map((t) => ({ de: this.nome(t.chat), pergunta: t.pergunta, resposta: t.resposta })), 'inteiro');
+    return { trocas: trocas.length, texto };
+  }
+
+  /**
+   * Apaga a memória do grupo do chat: as trocas guardadas e o que cada chat dele já tinha recebido. É pra
+   * começar outro contexto; o próximo anexo começa do zero. Devolve quantas trocas foram apagadas.
+   */
+  limparMemoriaDoGrupo(id: ChatId): Resultado<number> {
+    if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} não está num grupo de memória única.`);
+    const apagadas = this.memoria.limpar(this.chatsDoGrupo(id));
+    this.avisar();
+    return { ok: true, valor: apagadas };
   }
 
   /** Quantas trocas a memória única guarda agora (de todos os chats). */
@@ -558,6 +587,10 @@ export class Nucleo {
       marca: codigoPronto,
     });
     this.avisar();
+  }
+
+  private chatsDoGrupo(id: ChatId): readonly ChatId[] {
+    return this.estado.foto().grupos.find((g) => g.chats.includes(id))?.chats ?? [id];
   }
 
   private avisar(): void {

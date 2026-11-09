@@ -63,6 +63,21 @@ export class Memoria {
     this.partes.set(chat, inteiro ? 1 : this.proximaParte(chat));
   }
 
+  /**
+   * Começa do zero pra esses chats (o Vitin vai testar outro contexto): apagam as trocas feitas neles e o
+   * que cada um tinha recebido. Devolve quantas trocas sumiram.
+   */
+  limpar(chats: readonly ChatId[]): number {
+    const antes = this.trocas.length;
+    this.trocas = this.trocas.filter((t) => !chats.includes(t.chat));
+    for (const c of chats) {
+      this.tem.delete(c);
+      this.naCaixa.delete(c);
+      this.partes.delete(c);
+    }
+    return antes - this.trocas.length;
+  }
+
   /** O chat fechou: some o que ele tinha e as trocas feitas nele. */
   esquecer(chat: ChatId): void {
     this.tem.delete(chat);
