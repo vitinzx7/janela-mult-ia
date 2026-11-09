@@ -3,13 +3,18 @@ import type { Pagina } from './pagina';
 import { SITES_WEB, seletoresDeResposta, type SiteWeb } from './seletores';
 import {
   scriptAcharCaixa,
+  scriptAnexar,
   scriptBotoesPertoDaCaixa,
   scriptContarElementos,
   scriptEstaGerando,
   scriptFocarCaixa,
+  scriptInputsDeArquivo,
   scriptLerUltimaResposta,
   scriptLimparCaixa,
+  scriptOlharAnexo,
   scriptRaioX,
+  type ArquivoDeTexto,
+  type JeitoDeAnexar,
 } from './scripts';
 
 export const ESPERA_CAIXA_MS = 20_000;
@@ -44,8 +49,29 @@ export interface Diagnostico {
   readonly contagens: Readonly<Record<'caixa' | 'parar' | 'resposta', Readonly<Record<string, number>>>>;
 }
 
+export interface TentativaDeAnexo {
+  /** O evento chegou a ser disparado (false: faltou a caixa ou um input de arquivo que aceite .txt). */
+  readonly disparou: boolean;
+  readonly detalhe: string;
+}
+
+export interface OlharDoAnexo {
+  /** Onde o texto procurado aparece: a cadeia de pais de cada lugar, só estrutura. */
+  readonly cadeias: readonly (readonly string[])[];
+  /** Quantos caracteres a caixa tem (null: caixa não achada). */
+  readonly caixa: number | null;
+}
+
+/** As medições do teste do anexo: tentar anexar sem enviar e olhar se o arquivo apareceu. */
+export interface MedidorDeAnexo {
+  tentarAnexar(jeito: JeitoDeAnexar, arquivo: ArquivoDeTexto): Promise<TentativaDeAnexo>;
+  olharAnexo(procurar: string): Promise<OlharDoAnexo>;
+  /** Os inputs de arquivo da página, descritos, com o que cada um aceita. */
+  inputsDeArquivo(): Promise<readonly string[]>;
+}
+
 /** O adaptador de um site: as seis operações do núcleo e as medições do teste logado. */
-export interface AdaptadorDoSite extends Adaptador {
+export interface AdaptadorDoSite extends Adaptador, MedidorDeAnexo {
   /** Estrutura da página (nunca o texto), pra achar seletor medindo em vez de chutar. */
   raioX(procurar: string): Promise<unknown>;
   /** Os botões visíveis perto da caixa, descritos; null se não achou a caixa. */
@@ -158,6 +184,28 @@ export class AdaptadorWeb implements AdaptadorDoSite {
   async botoesPertoDaCaixa(): Promise<readonly string[] | null> {
     const r = await this.pagina.executar(scriptBotoesPertoDaCaixa(this.site.caixa));
     return Array.isArray(r) ? r.map(String) : null;
+  }
+
+  // O teste do anexo também fica fora do registrar: é medição, não operação do núcleo.
+  async tentarAnexar(jeito: JeitoDeAnexar, arquivo: ArquivoDeTexto): Promise<TentativaDeAnexo> {
+    const r = (await this.pagina.executar(scriptAnexar(this.site.caixa, jeito, arquivo))) as Partial<TentativaDeAnexo> | null;
+    if (typeof r?.disparou !== 'boolean' || typeof r.detalhe !== 'string') {
+      throw new ErroElemento('anexo', this.ia, 'o script de anexar devolveu algo inesperado');
+    }
+    return { disparou: r.disparou, detalhe: r.detalhe };
+  }
+
+  async olharAnexo(procurar: string): Promise<OlharDoAnexo> {
+    const r = (await this.pagina.executar(scriptOlharAnexo(this.site.caixa, procurar))) as Partial<OlharDoAnexo> | null;
+    if (!Array.isArray(r?.cadeias) || (r.caixa !== null && typeof r.caixa !== 'number')) {
+      throw new ErroElemento('anexo', this.ia, 'o script de olhar o anexo devolveu algo inesperado');
+    }
+    return { cadeias: r.cadeias.map((c) => (Array.isArray(c) ? c.map(String) : [])), caixa: r.caixa ?? null };
+  }
+
+  async inputsDeArquivo(): Promise<readonly string[]> {
+    const r = await this.pagina.executar(scriptInputsDeArquivo());
+    return Array.isArray(r) ? r.map(String) : [];
   }
 
   private caiuNoLogin(): boolean {

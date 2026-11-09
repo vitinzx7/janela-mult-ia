@@ -107,6 +107,8 @@ function desenhar(estado: EstadoUi): void {
   chats.replaceChildren(...estado.chats.map(ficha));
 
   testar.disabled = estado.testando || estado.chats.length === 0;
+  const testarAnexo = document.getElementById('testar-anexo') as HTMLButtonElement | null;
+  if (testarAnexo) testarAnexo.disabled = testar.disabled;
   resumo.replaceChildren(
     ...estado.chats
       .filter((c) => c.teste.length > 0)
@@ -125,6 +127,9 @@ document.getElementById('botao-painel')?.addEventListener('click', () => {
 });
 document.getElementById('testar')?.addEventListener('click', () => {
   void api.comando({ tipo: 'testar-adaptadores' });
+});
+document.getElementById('testar-anexo')?.addEventListener('click', () => {
+  void api.comando({ tipo: 'testar-anexo' });
 });
 api.aoMudar(desenhar);
 void api.pedirEstado().then(desenhar);

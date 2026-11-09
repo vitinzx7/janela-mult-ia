@@ -51,3 +51,19 @@
     }, PASSO_MS);
   }
 </script>
+<!-- Anexo: este fixture só aceita COLAR o arquivo (inventado pra exercitar esse caminho; não é o que o site
+     faz). O cartão mostra o nome sem a extensão, com o tipo separado. -->
+<script>
+  caixa.addEventListener('paste', async (e) => {
+    const f = e.clipboardData && e.clipboardData.files[0];
+    if (!f) return;
+    e.preventDefault();
+    const texto = await f.text();
+    const cartao = document.createElement('div');
+    cartao.className = 'anexo';
+    cartao.dataset.conteudo = texto;
+    cartao.innerHTML = '<span class="nome"></span><span class="tipo">TXT</span>';
+    cartao.querySelector('.nome').textContent = f.name.replace(/\.[^.]+$/, '');
+    document.querySelector('form').prepend(cartao);
+  });
+</script>

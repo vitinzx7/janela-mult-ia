@@ -63,7 +63,8 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
 - Partida: um chat de cada IA, lado a lado. Chat a mais nasce menor, em diagonal, sem cair exatamente em
   cima de outro. Encolher a janela empurra os chats pra dentro; crescer devolve cada um pro lugar escolhido.
 - Ainda não guarda a arrumação entre uma abertura e outra.
-- "Testar adaptadores" roda as 6 operações em cada chat aberto e gasta 1 mensagem por chat.
+- "Testar adaptadores" roda as 6 operações em cada chat aberto e gasta 1 mensagem por chat. "Testar
+  anexo" não envia nada (ver "Teste do anexo" abaixo).
 
 Como foi medido (Electron 45, mouse e teclado de verdade simulados com XTest no Xvfb):
 
@@ -121,6 +122,22 @@ adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar). O
 - Gemini: `button[aria-label="Parar resposta"]` e `model-response message-content` provados.
 - O Claude e o Gemini estavam em português; o ChatGPT, em inglês.
 - Não visto ainda: resposta longa, resposta com raciocínio aberto, e o ChatGPT com modelo que raciocina.
+
+### Teste do anexo (falta rodar logado)
+
+Medição pra "memória única": dá pra anexar um arquivo na caixa de cada site pelo programa, sem enviar?
+
+- "Testar anexo" (na barra) **não envia nada**. Em cada chat aberto: abre conversa nova, cria um
+  `anexo-xxxxxx.txt` com uma frase de teste e tenta três jeitos, nesta ordem, parando no primeiro que
+  faz o nome do arquivo aparecer na página: `colar` (finge um Ctrl+V com o arquivo), `soltar` (finge
+  arrastar o arquivo pra caixa) e `input` (põe o arquivo no `<input type="file">` da página).
+- O arquivo fica na caixa, sem enviar. O site já sobe o arquivo pro servidor dele quando anexa (é o
+  que acontece quando você anexa na mão). Pra limpar, tire o anexo ou abra outra conversa.
+- No log: `ANEXO <chat>: <jeito> - ...` com o resultado; `ANEXO <chat> <jeito>: ...` com cada tentativa
+  (se a página tratou o evento, quanto tempo o nome levou pra aparecer, onde apareceu, só estrutura);
+  e os inputs de arquivo da página, com o que cada um aceita.
+- No Chromium com páginas falsas (`npm run test:electron`) os três jeitos funcionam: o arquivo nasce no
+  mundo isolado e o JavaScript da página lê o conteúdo inteiro. Se cada site aceita, só o teste logado diz.
 
 ## As linhas (etapa 4)
 

@@ -211,3 +211,116 @@ export function scriptRaioX(p: {
     };
   })()`;
 }
+
+// ---------- teste do anexo ----------
+// Mede se o programa consegue anexar um arquivo na caixa, sem enviar. Três jeitos: fingir um "colar"
+// com o arquivo dentro e pôr o arquivo direto no <input type="file"> da página (os dois que o llm-god
+// usa pra imagem), e fingir "arrastar e soltar" o arquivo na caixa. Nada aqui aperta enviar.
+
+export type JeitoDeAnexar = 'colar' | 'soltar' | 'input';
+/** Na ordem em que o teste tenta: o primeiro que faz o nome do arquivo aparecer na página, vence. */
+export const JEITOS_DE_ANEXAR: readonly JeitoDeAnexar[] = ['colar', 'soltar', 'input'];
+
+export interface ArquivoDeTexto {
+  readonly nome: string;
+  readonly conteudo: string;
+}
+
+/** Acha a caixa visível (a mesma regra do scriptAcharCaixa) e guarda em `caixa`. */
+const ACHAR_CAIXA = (candidatos: readonly string[]): string => `let caixa = null;
+    for (const s of ${j(candidatos)}) {
+      const el = document.querySelector(s);
+      if (el && visivel(el)) { caixa = el; break; }
+    }`;
+
+/**
+ * Dispara um jeito de anexar e devolve { disparou, detalhe }. `disparou` false = faltou a caixa ou um
+ * input que aceite .txt. O detalhe diz se a página tratou o evento (chamou preventDefault), que é um
+ * sinal de que ela tem quem ouça aquele jeito.
+ */
+export function scriptAnexar(candidatosCaixa: readonly string[], jeito: JeitoDeAnexar, arquivo: ArquivoDeTexto): string {
+  return `(() => { /*anexar*/
+    ${VISIVEL}
+    ${ACHAR_CAIXA(candidatosCaixa)}
+    const arquivo = new File([${j(arquivo.conteudo)}], ${j(arquivo.nome)}, { type: 'text/plain' });
+    const pacote = () => { const dt = new DataTransfer(); dt.items.add(arquivo); return dt; };
+    const tratou = (ev) => (ev.defaultPrevented ? 'a página tratou o evento' : 'a página não tratou o evento');
+    const jeito = ${j(jeito)};
+    if (jeito === 'input') {
+      // accept vazio aceita tudo; "image/*" não serve (o teste no Chromium pegou isso).
+      const ACEITA_TXT = ['*', '*/*', 'text/*', 'text/plain', '.txt'];
+      const aceita = (i) => {
+        const tipos = (i.getAttribute('accept') || '').toLowerCase().split(',').map((t) => t.trim()).filter((t) => t !== '');
+        return tipos.length === 0 || tipos.some((t) => ACEITA_TXT.includes(t));
+      };
+      const inputs = [...document.querySelectorAll('input[type="file"]')];
+      const alvo = inputs.find(aceita);
+      if (!alvo) {
+        return { disparou: false, detalhe: inputs.length === 0 ? 'nenhum input de arquivo na página' : 'nenhum dos ' + inputs.length + ' inputs de arquivo aceita .txt' };
+      }
+      alvo.files = pacote().files;
+      alvo.dispatchEvent(new Event('input', { bubbles: true }));
+      alvo.dispatchEvent(new Event('change', { bubbles: true }));
+      return { disparou: true, detalhe: 'arquivo posto no input de arquivo ' + (inputs.indexOf(alvo) + 1) + ' de ' + inputs.length };
+    }
+    if (!caixa) return { disparou: false, detalhe: 'caixa não achada' };
+    caixa.focus();
+    if (jeito === 'colar') {
+      const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: pacote() });
+      caixa.dispatchEvent(ev);
+      return { disparou: true, detalhe: 'colar na caixa; ' + tratou(ev) };
+    }
+    // Soltar: o navegador manda "entrou", "está por cima" e "soltou", sempre com o mesmo pacote.
+    const dt = pacote();
+    const arrastar = (tipo) => {
+      const ev = new DragEvent(tipo, { bubbles: true, cancelable: true, dataTransfer: dt });
+      caixa.dispatchEvent(ev);
+      return ev;
+    };
+    arrastar('dragenter');
+    arrastar('dragover');
+    return { disparou: true, detalhe: 'soltar na caixa; ' + tratou(arrastar('drop')) };
+  })()`;
+}
+
+/**
+ * Onde o texto procurado (o nome do arquivo de teste) aparece na página, em texto ou em title,
+ * aria-label e alt: a cadeia de pais de cada lugar, de dentro pra fora, só estrutura. E quantos
+ * caracteres a caixa tem (se o "colar" virou texto em vez de anexo, ela cresce).
+ */
+export function scriptOlharAnexo(candidatosCaixa: readonly string[], procurar: string): string {
+  return `(() => { /*olhar-anexo*/
+    ${VISIVEL}
+    ${DESCREVER_ELEMENTO}
+    ${TAMANHO}
+    const procurado = ${j(procurar)};
+    const lugares = new Set();
+    const andar = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (andar.nextNode() && lugares.size < 4) {
+      const el = andar.currentNode.parentElement;
+      if (!el || el.closest('script, style, noscript, template')) continue;
+      if (andar.currentNode.nodeValue.includes(procurado)) lugares.add(el);
+    }
+    for (const el of document.querySelectorAll('[title], [aria-label], [alt]')) {
+      if (lugares.size >= 4) break;
+      if (['title', 'aria-label', 'alt'].some((a) => (el.getAttribute(a) || '').includes(procurado))) lugares.add(el);
+    }
+    const cadeias = [...lugares].map((el) => {
+      const cadeia = [];
+      for (let a = el; a && a !== document.body && cadeia.length < 12; a = a.parentElement) cadeia.push(descrever(a) + tamanho(a));
+      return cadeia;
+    });
+    ${ACHAR_CAIXA(candidatosCaixa)}
+    return { cadeias, caixa: caixa === null ? null : (caixa.innerText || '').length };
+  })()`;
+}
+
+/** Os inputs de arquivo da página, descritos, com o accept (o que cada um aceita). */
+export function scriptInputsDeArquivo(): string {
+  return `(() => { /*inputs*/
+    ${DESCREVER_ELEMENTO}
+    return [...document.querySelectorAll('input[type="file"]')]
+      .slice(0, 10)
+      .map((i) => descrever(i) + ' accept=' + JSON.stringify((i.getAttribute('accept') || '').slice(0, 120)) + (i.multiple ? ' multiple' : ''));
+  })()`;
+}

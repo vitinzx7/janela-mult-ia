@@ -51,3 +51,20 @@
     }, PASSO_MS);
   }
 </script>
+<!-- Anexo: este fixture só aceita SOLTAR o arquivo (inventado; não é o que o site faz). Quem ouve é o form,
+     por fora da caixa: o evento sobe da caixa até ele. -->
+<script>
+  const zona = document.querySelector('form');
+  zona.addEventListener('dragover', (e) => e.preventDefault());
+  zona.addEventListener('drop', async (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    const texto = await f.text();
+    const cartao = document.createElement('div');
+    cartao.className = 'anexo';
+    cartao.textContent = f.name;
+    cartao.dataset.conteudo = texto;
+    zona.prepend(cartao);
+  });
+</script>
