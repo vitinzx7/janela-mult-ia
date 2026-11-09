@@ -12,13 +12,14 @@ interface EstadoUi {
   linhas: LinhaUi[];
   pendentes: number;
   painelAberto: boolean;
+  aba: 'aprovacao' | 'config';
   aviso: string | null;
   comparar: { ligado: boolean; destinos: string[]; enviando: boolean; enviados: number; altura: number };
 }
 
 interface ApiDaJanela {
   pedirEstado(): Promise<EstadoUi>;
-  comando(c: { tipo: string; ia?: string; id?: string; texto?: string; modo?: string }): Promise<boolean>;
+  comando(c: { tipo: string; ia?: string; id?: string; texto?: string; modo?: string; aba?: string }): Promise<boolean>;
   aoMudar(cb: (e: EstadoUi) => void): void;
 }
 // Exposta pelo preload via contextBridge.
@@ -113,15 +114,19 @@ function desenhar(estado: EstadoUi): void {
     aviso.textContent = estado.aviso ?? '';
     aviso.title = estado.aviso ?? '';
   }
+  const aprovacao = document.getElementById('botao-aprovacao');
+  if (aprovacao) {
+    const n = estado.pendentes;
+    const aberta = estado.painelAberto && estado.aba === 'aprovacao';
+    aprovacao.textContent = n > 0 ? `Aprovação · ${n}` : 'Aprovação';
+    aprovacao.className = `${n > 0 ? 'tem' : ''}${aberta ? ' aberto' : ''}`;
+    aprovacao.title = aberta ? 'Fechar a aprovação' : n > 0 ? `${n} envio(s) esperando o seu OK` : 'O que a janela quer mandar por conta própria espera o seu OK aqui';
+  }
   if (painel) {
-    painel.textContent = estado.pendentes > 0 ? `⚙ Config · ${estado.pendentes}` : '⚙ Config';
-    painel.className = `${estado.pendentes > 0 ? 'tem' : ''}${estado.painelAberto ? ' aberto' : ''}`;
-    painel.title =
-      estado.pendentes > 0
-        ? `${estado.pendentes} envio(s) esperando o seu OK`
-        : estado.painelAberto
-          ? 'Fechar a config'
-          : 'Config: aprovação, grupos e linhas, testes';
+    const aberta = estado.painelAberto && estado.aba === 'config';
+    painel.textContent = '⚙ Config';
+    painel.className = aberta ? 'aberto' : '';
+    painel.title = aberta ? 'Fechar a config' : 'Config: chats, grupos e linhas, comparar e avançado';
   }
   document.documentElement.style.setProperty('--altura-barra', `${estado.alturaBarra}px`);
   const chats = document.getElementById('chats');
@@ -166,7 +171,10 @@ document.getElementById('sair-comparar')?.addEventListener('click', () => {
   void api.comando({ tipo: 'modo-da-janela', modo: 'delegar' });
 });
 document.getElementById('botao-painel')?.addEventListener('click', () => {
-  void api.comando({ tipo: 'alternar-painel' });
+  void api.comando({ tipo: 'abrir-painel', aba: 'config' });
+});
+document.getElementById('botao-aprovacao')?.addEventListener('click', () => {
+  void api.comando({ tipo: 'abrir-painel', aba: 'aprovacao' });
 });
 document.getElementById('abrir-novo')?.addEventListener('click', () => {
   novoAberto = !novoAberto;

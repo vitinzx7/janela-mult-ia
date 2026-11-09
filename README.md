@@ -64,8 +64,10 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
 - Na barra de cima: uma ficha por chat, com a bolinha do semáforo (verde: o adaptador acha o que precisa;
   vermelha: com o que falta, ex.: `caixa`, `login`; cinza: carregando), o `+`, que abre ali mesmo as 3 IAs
   pra abrir mais um chat (claude-2, claude-3...), o aviso e o `⚙ Config`.
-- `⚙ Config` abre, na direita e por cima dos chats, **todas as opções** em seções que abrem e fecham:
-  Aprovação (abre sozinha quando chega envio); Chats (abrir mais um e, por chat, tudo o que se faz nele: as
+- O painel da direita, por cima dos chats, tem duas abas, cada uma com um botão na barra de cima:
+  **Aprovação** (o que a janela quer mandar por conta própria, com o texto exato; abre sozinha quando chega
+  envio, e o botão mostra quantos esperam) e **⚙ Config**. Clicar no botão da aba que já está aberta fecha.
+- `⚙ Config` tem **todas as opções** em seções que abrem e fecham: Chats (abrir mais um e, por chat, tudo o que se faz nele: as
   mesmas ações da barra de título e do `⋯`, mais ligar um no outro); Grupos e linhas (o modo de cada grupo, a
   memória, pausar, retomar, desligar); Comparar; e Avançado (testes, esquecer a arrumação, atalhos). Menu que
   abrisse a partir da barra ficaria atrás dos chats (cada chat é uma camada nativa por cima da mesa); por isso
@@ -192,8 +194,8 @@ Do jeito do desenho: cada linha é um plug entre dois chats, e chats ligados for
   mesa, no vão entre os dois. Quem já está ligado mostra `já ligado`.
 - **Crachá**: `⋯ › ★ crachá` num chat com linha faz dele o mestre do grupo dele (aparece `★ mestre`). Cada grupo
   tem o seu mestre e trabalha sozinho.
-- **Config** (`⚙` na barra; abre sozinho quando chega algo pra aprovar): a Aprovação, com o texto exato que
-  vai ser colado, os tokens estimados, `Aprovar` e `Recusar`; e os grupos, com `pausar`/`retomar` e
+- **Aprovação** (botão na barra; abre sozinha quando chega algo pra aprovar): o texto exato que vai ser
+  colado, os tokens estimados, `Aprovar` e `Recusar`. Na **⚙ Config** ficam os grupos, com `pausar`/`retomar` e
   `desligar` em cada linha (dentro de "Linhas", que abre e fecha).
 - **O fio**: a cada 2 s a janela lê a última resposta de cada mestre procurando blocos de pedido. Cada
   bloco vira um envio na fila; aprovado, vai pro chat do outro lado; a resposta volta pra fila, e

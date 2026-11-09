@@ -20,13 +20,18 @@ export const CANAL_PAINEL_ESTADO = 'painel:estado';
 
 // ---------- a mesa (fundo da janela, com a barra de ferramentas e as linhas) ----------
 
+/** O painel da direita tem duas abas: a Aprovação (o que espera o OK do Vitin) e a Config (o resto). */
+export type AbaDoPainel = 'aprovacao' | 'config';
+const ehAba = (x: unknown): x is AbaDoPainel => x === 'aprovacao' || x === 'config';
+
 /** O maior texto que a caixa de comparar manda de uma vez. */
 export const LIMITE_DO_COMPARAR = 20_000;
 
 export type ComandoDaMesa =
   | { readonly tipo: 'adicionar-chat'; readonly ia: IaId }
   | { readonly tipo: 'mostrar-chat'; readonly id: ChatId }
-  | { readonly tipo: 'alternar-painel' }
+  /** Abre o painel nessa aba; se ele já está aberto nela, fecha. */
+  | { readonly tipo: 'abrir-painel'; readonly aba: AbaDoPainel }
   /** A caixa de comparar: o que o Vitin escreveu vai pra todos os chats ligados (digitar e enviar já é o OK). */
   | { readonly tipo: 'comparar-enviar'; readonly texto: string }
   | { readonly tipo: 'modo-da-janela'; readonly modo: Modo };
@@ -69,6 +74,8 @@ export interface EstadoDaMesa {
   readonly linhas: readonly LinhaNaTela[];
   readonly pendentes: number;
   readonly painelAberto: boolean;
+  /** Em que aba o painel está (vale quando aberto). */
+  readonly aba: AbaDoPainel;
   /** Última mensagem pro Vitin (ex.: por que um envio não saiu), ou null. */
   readonly aviso: string | null;
   readonly comparar: CompararNaTela;
@@ -193,6 +200,7 @@ export interface LinhaNoPainel extends LinhaNaTela {
 }
 
 export interface EstadoDoPainel {
+  readonly aba: AbaDoPainel;
   /** As IAs que dá pra abrir (pro "Abrir chat"). */
   readonly ias: readonly { readonly ia: IaId; readonly nome: string }[];
   readonly chats: readonly ChatNoPainel[];
@@ -237,6 +245,8 @@ export type ComandoDoPainel =
   /** Liga dois chats por uma linha (de onde a linha sai importa: ver Estado.ligar). */
   | { readonly tipo: 'ligar'; readonly de: ChatId; readonly para: ChatId }
   | { readonly tipo: 'modo-da-janela'; readonly modo: Modo }
+  /** Troca de aba dentro do painel. */
+  | { readonly tipo: 'aba'; readonly aba: AbaDoPainel }
   | { readonly tipo: 'testar-adaptadores' }
   | { readonly tipo: 'testar-anexo' }
   /** Apaga a arrumação salva: a próxima abertura volta pra de partida. */
@@ -278,7 +288,7 @@ function lados(x: unknown): Lados | null {
 export function validarComandoDaMesa(x: unknown): ComandoDaMesa | null {
   const o = objeto(x);
   if (o === null) return null;
-  if (o['tipo'] === 'alternar-painel') return { tipo: 'alternar-painel' };
+  if (o['tipo'] === 'abrir-painel') return ehAba(o['aba']) ? { tipo: 'abrir-painel', aba: o['aba'] } : null;
   if (o['tipo'] === 'modo-da-janela') return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;
   if (o['tipo'] === 'comparar-enviar') {
     const t = o['texto'];
@@ -357,6 +367,8 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     }
     case 'modo-da-janela':
       return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;
+    case 'aba':
+      return ehAba(o['aba']) ? { tipo: 'aba', aba: o['aba'] } : null;
     default:
       return null;
   }
