@@ -41,7 +41,12 @@ test('memória: fechar o chat esquece o que ele tinha e as trocas feitas nele', 
   assert.equal(m.tamanho, 1);
 });
 
-const leitura = (pergunta: string | null, resposta: string | null, gerando = false): Leitura => ({ gerando, pergunta, resposta });
+const leitura = (pergunta: string | null, resposta: string | null, gerando = false, conversa: string | null = null): Leitura => ({
+  gerando,
+  pergunta,
+  resposta,
+  conversa,
+});
 
 test('observador: a primeira olhada só marca o que já estava lá; troca nova conta depois de parada', () => {
   const o = new ObservadorDeTrocas();
@@ -166,4 +171,32 @@ test('memória: importar põe a conversa antiga antes do que foi guardado depois
   assert.deepEqual(m.faltam(G, [C]).map((t) => t.pergunta), ['velha 1?', 'velha 2?', 'nova?']);
   assert.equal(m.importar(C, [{ pergunta: 'velha 1?', resposta: 'V1.' }]), 0, 'ler de novo não repete');
   assert.ok(m.todas([C]).some((t) => t.id === depois.id));
+});
+
+test('observador: abrir outra conversa que já existia não é troca; a IA gerando depois é', () => {
+  const o = new ObservadorDeTrocas();
+  const E = ESTABILIDADE_DA_TROCA_MS;
+  o.observar(C, leitura('a?', 'A.', false, 'conversa-a'), 0);
+  // O Vitin abre a conversa B pela barra lateral do site: a última troca na tela muda, sem gerar.
+  o.observar(C, leitura('b velha?', 'B velha.', false, 'conversa-b'), 1000);
+  assert.equal(o.observar(C, leitura('b velha?', 'B velha.', false, 'conversa-b'), 1000 + E), null, 'navegação só marca o que está na tela');
+  assert.equal(o.observar(C, leitura('b velha?', 'B velha.', false, 'conversa-b'), 9000), null);
+  // Agora ele pergunta na conversa B: a IA gera, e a troca conta.
+  o.observar(C, leitura(null, null, true, 'conversa-b'), 10_000);
+  o.observar(C, leitura('b nova?', 'B nova.', false, 'conversa-b'), 12_000);
+  assert.deepEqual(o.observar(C, leitura('b nova?', 'B nova.', false, 'conversa-b'), 12_000 + E), { pergunta: 'b nova?', resposta: 'B nova.' });
+});
+
+test('observador: conversa nova conta; e se o endereço pulou direto de uma conversa pra outra, a geração decide', () => {
+  const o = new ObservadorDeTrocas();
+  const E = ESTABILIDADE_DA_TROCA_MS;
+  o.observar(C, leitura('a?', 'A.', false, 'conversa-a'), 0);
+  o.observar(C, leitura(null, null, false, null), 1000); // abriu uma conversa nova (sem id ainda)
+  o.observar(C, leitura('nova?', 'Nova.', false, 'conversa-c'), 3000);
+  assert.deepEqual(o.observar(C, leitura('nova?', 'Nova.', false, 'conversa-c'), 3000 + E), { pergunta: 'nova?', resposta: 'Nova.' });
+  // Pulou direto de C pra D (sem a olhada na conversa nova), mas a IA gerou: é troca de verdade.
+  o.observar(G, leitura('x?', 'X.', false, 'conversa-c'), 0);
+  o.observar(G, leitura(null, null, true, 'conversa-d'), 1000);
+  o.observar(G, leitura('d?', 'D.', false, 'conversa-d'), 3000);
+  assert.deepEqual(o.observar(G, leitura('d?', 'D.', false, 'conversa-d'), 3000 + E), { pergunta: 'd?', resposta: 'D.' });
 });

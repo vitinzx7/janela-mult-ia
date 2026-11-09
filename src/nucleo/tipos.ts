@@ -63,6 +63,11 @@ export interface Adaptador {
    * levar uma conversa antiga pra memória única. Pode demorar: a página rola sozinha e volta pro fim.
    */
   lerConversa(): Promise<readonly MensagemDaConversa[]>;
+  /**
+   * Qual conversa está aberta, pelo endereço da página (o id da conversa); null numa conversa nova, que ainda
+   * não tem endereço próprio. Serve pra memória única não confundir "abri outra conversa" com troca nova.
+   */
+  conversaAtual(): string | null;
 }
 
 export type Resultado<T> =

@@ -32,7 +32,7 @@ Cada grupo escolhe o seu modo.
 
 ## Arquitetura
 - **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação, marcas e a memória única (o histórico de cada grupo). Nunca toca em HTML.
-- **Adaptadores** (um por site), todos com as mesmas operações: abrir conversa nova, escrever, enviar, ler a última resposta, dizer se ainda está gerando, checar a própria saúde, ler a minha última mensagem e anexar um arquivo de texto na caixa sem enviar (as duas últimas pra memória única, decididas em 09/11), e ler a conversa inteira (pra guardar conversa antiga na memória única, decidido em 09/11).
+- **Adaptadores** (um por site), todos com as mesmas operações: abrir conversa nova, escrever, enviar, ler a última resposta, dizer se ainda está gerando, checar a própria saúde, ler a minha última mensagem e anexar um arquivo de texto na caixa sem enviar (as duas últimas pra memória única, decididas em 09/11), e ler a conversa inteira (pra guardar conversa antiga na memória única, decidido em 09/11), e dizer qual conversa está aberta, pelo endereço (pra memória única não confundir "abri outra conversa" com troca nova).
 - Seletores de cada site num arquivo só. Um semáforo na interface mostra qual adaptador parou de achar o elemento.
 - Quem procura os blocos no texto é o núcleo, então qualquer IA pode segurar o crachá.
 

@@ -196,6 +196,12 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere(/não achei/.test(semOpcao) && !(await menuAberto()), `opção que não existe é erro e o menu fecha (${semOpcao})`);
     confere((await mensagens()).length === 1, 'mexer no modelo não enviou nada');
 
+    // O id da conversa vem do endereço, no jeito de cada site; conversa nova (sem id) é null.
+    confere(ad.conversaAtual() === null, `conversa nova não tem id (${wc.getURL()})`);
+    const caminho = { claude: '/chat/abc-123', chatgpt: '/c/abc-123', gemini: '/app/abc-123' }[ia];
+    await wc.loadURL(`https://${SITES_WEB[ia].host}${caminho}`);
+    confere(ad.conversaAtual() === 'abc-123', `o id da conversa sai do endereço (${ad.conversaAtual()})`);
+
     // Conversa longa: a leitura inteira rola a página (lista virtualizada no Claude, carregamento no topo no Gemini).
     await wc.loadURL(`https://${SITES_WEB[ia].host}/conversa-longa`);
     const conversa = await ad.lerConversa();

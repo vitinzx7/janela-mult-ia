@@ -281,7 +281,9 @@ Limites conhecidos:
   Gemini só carrega as antigas quando a conversa sobe; nas páginas falsas leu as 20 trocas nos 3, nos sites
   ainda não foi medida.
 - Se você tirar o anexo antes de enviar, a janela conta como enviado e não manda de novo.
-- Se você abrir conversa nova num chat do grupo, a janela não percebe sozinha: use `⋯ › receber memória inteira`.
+- Abrir outra conversa que já existia num chat do grupo não vira troca nova: a janela vê pelo endereço que a
+  conversa mudou e só marca o que está na tela (se a IA gerar depois, aí é troca). Mas uma conversa nova não
+  recebe a memória sozinha: use `⋯ › receber memória inteira`.
 - Imagem não vai: a memória leva só o texto das trocas (arquivos automáticos estão fora da v1).
 
 No log, `MEMÓRIA: N troca(s) guardada(s), M sem a sua mensagem` a cada troca guardada (só contagens, nunca o

@@ -290,6 +290,15 @@ export class AdaptadorWeb implements AdaptadorDoSite {
     return this.colheita;
   }
 
+  conversaAtual(): string | null {
+    try {
+      const m = new RegExp(this.site.conversaNoEndereco).exec(new URL(this.pagina.url()).pathname);
+      return m?.[1] ?? null;
+    } catch {
+      return null; // página ainda em branco
+    }
+  }
+
   async lerModelos(): Promise<ModelosDoChat> {
     const botao = await this.abrirSeletorDeModelo();
     const opcoes = await this.opcoesDeModelo();

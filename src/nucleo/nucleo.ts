@@ -285,9 +285,10 @@ export class Nucleo {
       let leitura: Leitura;
       try {
         const gerando = await adaptador.estaGerando();
+        const conversa = adaptador.conversaAtual();
         leitura = gerando
-          ? { gerando, pergunta: null, resposta: null }
-          : { gerando, resposta: await adaptador.lerUltimaResposta(), pergunta: await adaptador.lerUltimaPergunta() };
+          ? { gerando, pergunta: null, resposta: null, conversa }
+          : { gerando, resposta: await adaptador.lerUltimaResposta(), pergunta: await adaptador.lerUltimaPergunta(), conversa };
       } catch {
         // Leitura que falha fica pra próxima varredura; a saúde do adaptador aparece no semáforo.
         continue;
