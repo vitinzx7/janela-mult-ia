@@ -4,19 +4,32 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
-import type { IaId } from '../nucleo/tipos';
+import { Nucleo } from '../nucleo/nucleo';
+import type { IaId, Resultado } from '../nucleo/tipos';
 import {
   CANAL_COMANDO,
   CANAL_ESTADO,
   CANAL_MOLDURA_COMANDO,
   CANAL_MOLDURA_ESTADO,
   CANAL_MOLDURA_PEDIR_ESTADO,
+  CANAL_PAINEL_COMANDO,
+  CANAL_PAINEL_ESTADO,
+  CANAL_PAINEL_PEDIR_ESTADO,
   CANAL_PEDIR_ESTADO,
   remetenteValido,
   validarComandoDaMesa,
   validarComandoDaMoldura,
+  validarComandoDoPainel,
 } from './ipc';
-import type { ComandoDaMesa, ComandoDaMoldura, EstadoDaMesa, EstadoDaMoldura } from './ipc';
+import type {
+  ComandoDaMesa,
+  ComandoDaMoldura,
+  ComandoDoPainel,
+  EstadoDaMesa,
+  EstadoDaMoldura,
+  EstadoDoPainel,
+  PapelNaLigacao,
+} from './ipc';
 import { ALTURA_TITULO, BORDA, Mesa, areaDaPagina, type ChatId, type Retangulo } from './mesa';
 import { opcoesDaBarra, opcoesDoPainel, PARTICAO_BARRA, PARTICAO_IAS } from './opcoes';
 import { descreverLuz, INTERVALO_SEMAFORO_MS, Semaforo } from './semaforo';
@@ -29,6 +42,11 @@ import type { ResultadoDoPasso } from './teste-adaptadores';
 /** Altura da barra de ferramentas da mesa; os chats ficam sempre abaixo dela. */
 const ALTURA_BARRA = 44;
 const TEMPO_DO_RAIO_X_MS = 10_000;
+/** O painel (fila e linhas) fica na direita, por cima dos chats. */
+const LARGURA_PAINEL = 400;
+/** De quanto em quanto tempo a janela lê a última resposta de cada mestre, procurando blocos. */
+const INTERVALO_VARREDURA_MS = 2000;
+const TEMPO_DO_AVISO_MS = 15_000;
 const SMOKE = process.env['JANELA_SMOKE'] === '1';
 const BLANK = process.env['JANELA_URLS'] === 'blank';
 const USER_DATA = process.env['JANELA_USER_DATA'];
@@ -61,11 +79,22 @@ interface ChatVivo {
 const vivos = new Map<ChatId, ChatVivo>();
 let janela: BaseWindow | null = null;
 let fundo: WebContentsView | null = null;
+let painel: WebContentsView | null = null;
+let painelAberto = false;
 let mesa: Mesa;
+let nucleo: Nucleo;
+/** O chat de onde sai a linha que o Vitin está ligando (null = nenhuma ligação em andamento). */
+let ligandoDe: ChatId | null = null;
+/** Última mensagem pro Vitin, mostrada na barra e no painel até o próximo aviso ou o tempo passar. */
+let aviso: string | null = null;
+let limparAviso: ReturnType<typeof setTimeout> | null = null;
+let pendentesVistos = 0;
+let varrendo = false;
 let testando = false;
 let semaforo: Semaforo;
 const URL_DA_MESA = pathToFileURL(join(__dirname, '..', 'interface', 'index.html')).href;
 const URL_DA_MOLDURA = pathToFileURL(join(__dirname, '..', 'interface', 'moldura.html')).href;
+const URL_DO_PAINEL = pathToFileURL(join(__dirname, '..', 'interface', 'painel.html')).href;
 
 function log(...partes: unknown[]): void {
   console.log('[janela]', ...partes);
@@ -166,6 +195,8 @@ function empilharNoTopo(id: ChatId): void {
   const v = vivos.get(id);
   if (janela === null || v === undefined) return;
   janela.contentView.addChildView(v.caixa);
+  // O painel fica por cima de qualquer chat: a fila de aprovação nunca fica escondida.
+  if (painel !== null) janela.contentView.addChildView(painel);
 }
 
 function trazerPraFrente(id: ChatId): void {
@@ -219,6 +250,7 @@ function abrirChat(ia: IaId): void {
     const adaptador = criarAdaptador(ia, new PaginaElectron(wc));
     v.fonte = { adaptador };
     v.doSite = adaptador;
+    void nucleo.abrirChat(c.id, v.rotulo, adaptador).then((r) => avisarSeErro(r));
   } catch (e) {
     v.fonte = { erro: mensagemDe(e) };
     log(c.id, 'sem adaptador:', v.fonte.erro);
@@ -236,6 +268,8 @@ function fecharChat(id: ChatId): void {
   if (janela === null || v === undefined) return;
   vivos.delete(id);
   mesa.remover(id);
+  if (ligandoDe === id) ligandoDe = null;
+  void nucleo.fecharChat(id).then((r) => avisarSeErro(r));
   janela.contentView.removeChildView(v.caixa);
   for (const wc of [v.pagina.webContents, v.moldura.webContents]) if (!wc.isDestroyed()) wc.close();
   semaforo.esquecer(id);
@@ -247,8 +281,45 @@ function reencaixarTudo(): void {
   if (janela === null) return;
   const { width, height } = janela.getContentBounds();
   fundo?.setBounds({ x: 0, y: 0, width, height });
+  painel?.setBounds({ x: Math.max(0, width - LARGURA_PAINEL), y: ALTURA_BARRA, width: Math.min(LARGURA_PAINEL, width), height: Math.max(0, height - ALTURA_BARRA) });
   mesa.mudarArea(areaDaMesa());
   for (const id of vivos.keys()) aplicarQuadro(id);
+}
+
+function mostrarPainel(abrir: boolean): void {
+  if (janela === null || painel === null) return;
+  painelAberto = abrir;
+  painel.setVisible(abrir);
+  if (abrir) janela.contentView.addChildView(painel);
+  enviarEstado();
+}
+
+function avisar(mensagem: string): void {
+  aviso = mensagem;
+  log('AVISO', mensagem);
+  if (limparAviso !== null) clearTimeout(limparAviso);
+  limparAviso = setTimeout(() => {
+    aviso = null;
+    enviarEstado();
+  }, TEMPO_DO_AVISO_MS);
+  enviarEstado();
+}
+
+function avisarSeErro(r: Resultado<unknown>): void {
+  if (!r.ok) avisar(r.erro);
+}
+
+/** Lê a última resposta de cada mestre procurando blocos; uma varredura de cada vez. */
+async function varrer(): Promise<void> {
+  if (varrendo) return;
+  varrendo = true;
+  try {
+    await nucleo.varrerMestres();
+  } catch (e) {
+    log('varredura falhou:', mensagemDe(e));
+  } finally {
+    varrendo = false;
+  }
 }
 
 // ---------- teste dos adaptadores ----------
@@ -307,22 +378,41 @@ async function registrarRaioX(id: ChatId, doSite: AdaptadorDoSite): Promise<void
 
 // ---------- estado e IPC ----------
 
+const ehMestre = (id: ChatId): boolean => nucleo.foto().grupos.some((g) => g.mestre === id);
+
 function estadoDaMesa(): EstadoDaMesa {
   const frente = mesa.daFrente();
   return {
     alturaBarra: ALTURA_BARRA,
     ias: SITES.map((s) => ({ ia: s.ia, nome: s.nome })),
     testando,
-    chats: [...vivos.values()].map((v) => ({
-      id: v.id,
-      ia: v.ia,
-      rotulo: v.rotulo,
-      visivel: mesa.pegar(v.id)?.visivel ?? false,
-      frente: frente === v.id,
-      luz: semaforo.luz(v.id),
-      teste: v.teste,
-    })),
+    chats: [...vivos.values()].map((v) => {
+      const c = mesa.pegar(v.id);
+      return {
+        id: v.id,
+        ia: v.ia,
+        rotulo: v.rotulo,
+        visivel: c?.visivel ?? false,
+        frente: frente === v.id,
+        mestre: ehMestre(v.id),
+        quadro: c?.quadro ?? { x: 0, y: 0, width: 0, height: 0 },
+        luz: semaforo.luz(v.id),
+        teste: v.teste,
+      };
+    }),
+    linhas: nucleo.foto().linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado })),
+    pendentes: nucleo.pendentes().length,
+    painelAberto,
+    aviso,
   };
+}
+
+function papelNaLigacao(id: ChatId): PapelNaLigacao {
+  if (ligandoDe === null) return 'nenhum';
+  if (ligandoDe === id) return 'origem';
+  const de = ligandoDe;
+  const jaLigado = nucleo.foto().linhas.some((l) => (l.a === de && l.b === id) || (l.a === id && l.b === de));
+  return jaLigado ? 'ja-ligado' : 'pode-receber';
 }
 
 function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
@@ -330,20 +420,49 @@ function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
     rotulo: v.rotulo,
     ia: v.ia,
     frente: mesa.daFrente() === v.id,
+    mestre: ehMestre(v.id),
+    ligado: nucleo.foto().linhas.some((l) => l.a === v.id || l.b === v.id),
+    ligacao: papelNaLigacao(v.id),
     luz: semaforo.luz(v.id),
     alturaTitulo: ALTURA_TITULO,
     borda: BORDA,
   };
 }
 
+function estadoDoPainel(): EstadoDoPainel {
+  const foto = nucleo.foto();
+  const nome = (id: string | null): string | null => (id === null ? null : nucleo.nome(id));
+  return {
+    pendentes: nucleo.pendentes().map((e) => ({
+      id: e.id,
+      tipo: e.tipo,
+      destino: nucleo.nome(e.destino),
+      origem: nome(e.origem),
+      sobre: nome(e.sobre),
+      texto: e.texto,
+      tokens: e.tokensEstimados,
+    })),
+    linhas: foto.linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado, nomeA: nucleo.nome(l.a), nomeB: nucleo.nome(l.b) })),
+    grupos: foto.grupos.map((g) => ({ chats: g.chats.map((c) => nucleo.nome(c)), mestre: nome(g.mestre) })),
+    aviso,
+  };
+}
+
 const pronta = (wc: WebContents | undefined): wc is WebContents => wc !== undefined && !wc.isDestroyed() && !wc.isLoading();
 
-function enviarEstado(): void {
+/** Só a mesa: durante um arrasto ela redesenha as linhas; as molduras e o painel não mudam. */
+function enviarEstadoDaMesa(): void {
   const wc = fundo?.webContents;
   if (pronta(wc)) wc.send(CANAL_ESTADO, estadoDaMesa());
+}
+
+function enviarEstado(): void {
+  enviarEstadoDaMesa();
   for (const v of vivos.values()) {
     if (pronta(v.moldura.webContents)) v.moldura.webContents.send(CANAL_MOLDURA_ESTADO, estadoDaMoldura(v));
   }
+  const wcPainel = painel?.webContents;
+  if (pronta(wcPainel)) wcPainel.send(CANAL_PAINEL_ESTADO, estadoDoPainel());
 }
 
 function infoDo(ev: IpcMainInvokeEvent, idEsperado: number, urlEsperada: string) {
@@ -359,6 +478,12 @@ function infoDo(ev: IpcMainInvokeEvent, idEsperado: number, urlEsperada: string)
 function remetenteDaMesa(ev: IpcMainInvokeEvent): boolean {
   const ok = fundo !== null && remetenteValido(infoDo(ev, fundo.webContents.id, URL_DA_MESA));
   if (!ok) log('IPC REJEITADO: remetente que não é a mesa', ev.senderFrame?.url ?? '(sem quadro)');
+  return ok;
+}
+
+function remetenteDoPainel(ev: IpcMainInvokeEvent): boolean {
+  const ok = painel !== null && remetenteValido(infoDo(ev, painel.webContents.id, URL_DO_PAINEL));
+  if (!ok) log('IPC REJEITADO: remetente que não é o painel', ev.senderFrame?.url ?? '(sem quadro)');
   return ok;
 }
 
@@ -378,6 +503,9 @@ function executarDaMesa(c: ComandoDaMesa): void {
       return;
     case 'adicionar-chat':
       abrirChat(c.ia);
+      return;
+    case 'alternar-painel':
+      mostrarPainel(!painelAberto);
       return;
     case 'mostrar-chat':
       if (!vivos.has(c.id) || !mesa.mostrar(c.id)) return;
@@ -399,7 +527,10 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
       }
       return;
     case 'gesto':
-      if (mesa.gesto(v.id, c.lados, c.dx, c.dy) !== null) aplicarQuadro(v.id);
+      if (mesa.gesto(v.id, c.lados, c.dx, c.dy) !== null) {
+        aplicarQuadro(v.id);
+        enviarEstadoDaMesa();
+      }
       return;
     case 'gesto-fim':
       mesa.terminarGesto(v.id);
@@ -415,6 +546,51 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
     case 'fechar':
       // Responde ao IPC antes de destruir a própria página que pediu.
       setImmediate(() => fecharChat(v.id));
+      return;
+    case 'ligar':
+      ligandoDe = v.id;
+      enviarEstado();
+      return;
+    case 'cancelar-ligar':
+      ligandoDe = null;
+      enviarEstado();
+      return;
+    case 'ligar-aqui': {
+      const de = ligandoDe;
+      if (de === null || de === v.id) return;
+      ligandoDe = null;
+      enviarEstado();
+      log(`ligando ${de} -> ${v.id}`);
+      void nucleo.ligar(de, v.id).then(avisarSeErro);
+      return;
+    }
+    case 'cracha':
+      void nucleo.passarCracha(v.id).then(avisarSeErro);
+      return;
+    default:
+      return c satisfies never;
+  }
+}
+
+function executarDoPainel(c: ComandoDoPainel): void {
+  switch (c.tipo) {
+    case 'aprovar':
+      void nucleo.aprovar(c.id).then(avisarSeErro);
+      return;
+    case 'recusar':
+      avisarSeErro(nucleo.rejeitar(c.id));
+      return;
+    case 'pausar-linha':
+      void nucleo.pausarLinha(c.a, c.b).then(avisarSeErro);
+      return;
+    case 'retomar-linha':
+      void nucleo.retomarLinha(c.a, c.b).then(avisarSeErro);
+      return;
+    case 'desligar':
+      void nucleo.desligar(c.a, c.b).then(avisarSeErro);
+      return;
+    case 'fechar-painel':
+      mostrarPainel(false);
       return;
     default:
       return c satisfies never;
@@ -434,6 +610,20 @@ function registrarIpc(): void {
       return false;
     }
     executarDaMesa(c);
+    return true;
+  });
+  ipcMain.handle(CANAL_PAINEL_PEDIR_ESTADO, (ev) => {
+    if (!remetenteDoPainel(ev)) throw new Error('remetente não autorizado');
+    return estadoDoPainel();
+  });
+  ipcMain.handle(CANAL_PAINEL_COMANDO, (ev, bruto: unknown) => {
+    if (!remetenteDoPainel(ev)) throw new Error('remetente não autorizado');
+    const c = validarComandoDoPainel(bruto);
+    if (!c) {
+      log('comando inválido do painel ignorado');
+      return false;
+    }
+    executarDoPainel(c);
     return true;
   });
   ipcMain.handle(CANAL_MOLDURA_PEDIR_ESTADO, (ev) => {
@@ -462,6 +652,15 @@ function criarFundo(): WebContentsView {
   return view;
 }
 
+function criarPainel(): WebContentsView {
+  const view = new WebContentsView({ webPreferences: opcoesDaBarra(join(__dirname, 'preload-painel.js')) });
+  protegerPaginaLocal(view.webContents, 'painel');
+  view.webContents.on('did-finish-load', enviarEstado);
+  void view.webContents.loadFile(join(__dirname, '..', 'interface', 'painel.html'));
+  view.setVisible(false);
+  return view;
+}
+
 // ---------- smoke ----------
 
 function webPrefsEfetivas(wc: WebContents): unknown {
@@ -487,7 +686,7 @@ async function rodarSmoke(): Promise<void> {
   // Dá tempo das páginas desenharem o estado que receberam (prova que o script rodou sob a CSP).
   const js = (wc: WebContents, codigo: string): Promise<unknown> => wc.executeJavaScript(codigo);
   await ate(async () => (await js(fundo!.webContents, 'document.querySelectorAll(".ficha").length')) === chats.length, 5000);
-  const sonda = '({ janela: typeof window.janela === "object" ? Object.keys(window.janela) : null, moldura: typeof window.moldura === "object" ? Object.keys(window.moldura) : null, require: typeof require, process: typeof process })';
+  const sonda = '({ janela: typeof window.janela === "object" ? Object.keys(window.janela) : null, moldura: typeof window.moldura === "object" ? Object.keys(window.moldura) : null, painel: typeof window.painel === "object" ? Object.keys(window.painel) : null, require: typeof require, process: typeof process })';
   const ses = { ias: session.fromPartition(PARTICAO_IAS), barra: session.fromPartition(PARTICAO_BARRA) };
   const doChat: Record<string, unknown> = {};
   for (const v of chats) {
@@ -521,6 +720,11 @@ async function rodarSmoke(): Promise<void> {
           fichas: await js(wcMesa, 'Array.from(document.querySelectorAll(".ficha")).map((e) => e.textContent)'),
         },
         chats: doChat,
+        painel: {
+          sessaoDaBarra: painel!.webContents.session === ses.barra,
+          mundoDaPagina: await js(painel!.webContents, sonda),
+          visivel: painelAberto,
+        },
         renderizadores: metricas.filter((m) => m.type === 'Tab').length,
         semaforo: chats.map((v) => ({ id: v.id, luz: semaforo.luz(v.id) })),
       }),
@@ -551,6 +755,14 @@ void app.whenReady().then(() => {
       enviarEstado();
     },
   });
+  nucleo = new Nucleo({ relogio: relogioReal });
+  nucleo.inscrever(() => {
+    // Chegou coisa nova pra aprovar: o painel abre sozinho, porque o envio espera o OK do Vitin.
+    const n = nucleo.pendentes().length;
+    if (n > pendentesVistos && !painelAberto) mostrarPainel(true);
+    pendentesVistos = n;
+    enviarEstado();
+  });
   registrarIpc();
   janela = new BaseWindow({ width: 1400, height: 900, title: 'Janela Multi-IA' });
   janela.on('resize', reencaixarTudo);
@@ -561,6 +773,8 @@ void app.whenReady().then(() => {
   mesa = new Mesa(areaDaMesa());
   fundo = criarFundo();
   janela.contentView.addChildView(fundo);
+  painel = criarPainel();
+  janela.contentView.addChildView(painel);
   reencaixarTudo();
   log('janela aberta, conteúdo em', JSON.stringify(janela.getContentBounds()));
   // A arrumação de partida: um chat de cada IA, lado a lado. Daí em diante o Vitin arruma.
@@ -570,4 +784,5 @@ void app.whenReady().then(() => {
     return;
   }
   setInterval(() => void semaforo.ciclo(), INTERVALO_SEMAFORO_MS);
+  setInterval(() => void varrer(), INTERVALO_VARREDURA_MS);
 });

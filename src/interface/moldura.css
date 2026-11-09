@@ -18,3 +18,13 @@ body.frente #titulo { background: color-mix(in srgb, var(--cor) 18%, transparent
 button { background: transparent; color: var(--texto); border: 1px solid transparent; border-radius: 4px; width: 24px; height: 22px; padding: 0; font: 15px system-ui, sans-serif; cursor: pointer; }
 button:hover { background: #3a3a44; border-color: #4a4a55; }
 #fechar:hover { background: #a3363a; }
+button.texto { width: auto; padding: 0 8px; font-size: 12px; border-color: #4a4a55; }
+button.destaque { background: #f08a3c; color: #1b1208; border-color: #f08a3c; font-weight: 600; }
+button.destaque:hover { background: #ffa25a; }
+button:disabled { opacity: .55; cursor: default; }
+#cracha { color: #e8c547; }
+#mestre { color: #e8c547; font-size: 12px; font-weight: 600; }
+/* Durante uma ligação: quem pode receber a linha fica com a borda tracejada na cor das linhas. */
+body.recebendo { border: 2px dashed #f08a3c; }
+body.origem { border: 2px solid #f08a3c; }
+[hidden] { display: none !important; }

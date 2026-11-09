@@ -12,8 +12,8 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 | 2 | Núcleo com adaptadores falsos e testes | `main`, tag `v0.2.0` | feito |
 | 3 | Adaptadores reais e semáforo | `main` | feito: teste logado de 09/11 (00:37) passou nas 3 |
 | 3b | Mesa: chats soltos, mais de um por IA | `main` (`npm start`) | feito; falta o teu teste com os sites |
-| 4 | Plug como linha entre chats, crachá e aprovação | — | |
-| 5 | Delegar de ponta a ponta | — | |
+| 4 | Plug como linha entre chats, crachá e aprovação | `main` (`npm start`) | feito; falta o teu teste com os sites |
+| 5 | Delegar de ponta a ponta | — | já dá pra tentar logado; falta o teste e aprovar as marcas |
 | 6 | Comparar | — | |
 
 O spike fica fora da `main` de propósito: é pra aprender (o login funciona? quanto pesa?) e depois
@@ -122,13 +122,41 @@ adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar). O
 - O Claude e o Gemini estavam em português; o ChatGPT, em inglês.
 - Não visto ainda: resposta longa, resposta com raciocínio aberto, e o ChatGPT com modelo que raciocina.
 
+## As linhas (etapa 4)
+
+Do jeito do desenho: cada linha é um plug entre dois chats, e chats ligados formam um grupo.
+
+- **Ligar**: `ligar` num chat, depois `ligar aqui` no outro (`cancelar` desiste). A linha aparece na
+  mesa, no vão entre os dois. Quem já está ligado mostra `já ligado`.
+- **Crachá**: `★` num chat com linha faz dele o mestre do grupo dele (aparece `★ mestre`). Cada grupo
+  tem o seu mestre e trabalha sozinho.
+- **Painel** (botão na barra; abre sozinho quando chega algo pra aprovar): a fila de aprovação, com o
+  texto exato que vai ser colado, os tokens estimados, `Aprovar` e `Recusar`; e os grupos, com
+  `Pausar`/`Retomar` e `Desligar` em cada linha.
+- **O fio**: a cada 2 s a janela lê a última resposta de cada mestre procurando blocos de pedido. Cada
+  bloco vira um envio na fila; aprovado, vai pro chat do outro lado; a resposta volta pra fila, e
+  aprovada, chega no mestre.
+- Quando não dá pra mandar (ex.: sem caixa de texto), o motivo aparece na barra e no painel, e o envio
+  continua na fila.
+- A linha só aparece no vão entre os chats: se dois chats se encostam ou se cobrem, ela fica escondida
+  atrás deles (o chat é uma camada nativa por cima da mesa).
+
+Regras (as com * foram decididas na construção e estão no CLAUDE.md pra confirmar):
+
+- Só troca mensagem quem está ligado direto por uma linha ativa; o mestre pede só pra quem encosta nele.*
+- Ligar alguém ao mestre abre conversa nova nesse alguém e pede ao mestre o contexto de entrada.
+- Pausar a linha segura os envios nos dois sentidos; desligar revoga os códigos e descarta o que era
+  entre os dois.*
+- Ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu.*
+- Chat que fica sem linha perde o crachá.*
+
 ## Mapa do código (src/nucleo)
 
 O núcleo não importa Electron nem mexe em HTML; `test/arquitetura.test.ts` falha se isso mudar, e o
 `tsconfig` não inclui a lib DOM.
 
-- `tipos.ts`: o contrato. As seis operações do adaptador, plug, crachá, efeitos e envio pendente.
-- `estado.ts`: decide o que muda (modo, crachá, plug) e devolve uma lista de efeitos; não executa nada.
+- `tipos.ts`: o contrato. As seis operações do adaptador, chat, linha, grupos, efeitos e envio pendente.
+- `estado.ts`: decide o que muda (modo, linhas, grupos, mestres) e devolve uma lista de efeitos; não executa nada.
 - `fila.ts`: fila de aprovação. O envio sai congelado: o que é aprovado é o que a prévia mostrou.
 - `marcas.ts`: gera as marcas e acha os blocos e a marca de fim no texto das IAs.
 - `vigia.ts`: decide quando a IA de destino terminou (marca, plano B ou tempo máximo).
@@ -143,8 +171,9 @@ verdade) e um adaptador que simula a IA respondendo.
 
 | Briefing | Código |
 |---|---|
-| crachá (principal) | `cracha` em `FotoDoEstado`, `passarCracha()` |
-| plugar / pausar / desconectar | `plugar()`, `pausar()`, `desconectar()`; `EstadoPlug` |
+| crachá (principal, mestre) | `grupos[].mestre` em `FotoDoEstado`, `passarCracha()` |
+| plug (linha) / pausar / desligar | `ligar()`, `pausarLinha()`, `retomarLinha()`, `desligar()`; `Linha`, `EstadoLinha` |
+| grupo | `FotoDoEstado.grupos`: chats ligados entre si, um mestre por grupo |
 | fila de aprovação, prévia | `FilaDeAprovacao`, `EnvioPendente.texto` |
 | marca | `gerarMarca()`, `aberturaPedido()`, `fechamento()`, `pronto()` |
 | detector de fim, plano B | `vigiarAteTerminar()`: `marca`, `parou-sem-marca`, `tempo-esgotado` |
@@ -163,10 +192,11 @@ o pedido
 
 A janela leva o pedido pro destino com a instrução de terminar com `[[PRONTO R8W4]]` e traz a
 resposta de volta, marcada como dado e não como ordem. Cada código vale um pedido só e está preso
-a um destino e a um principal. Trocar o crachá, pausar ou desconectar revoga os códigos envolvidos.
+a um destino e a um mestre. Trocar o crachá, desligar a linha ou fechar o chat revoga os códigos envolvidos;
+pausar a linha só segura os envios.
 
 ## Custo por envio (tokens estimados, saída dos testes)
 
-- instrução de principal: ~103 (com 2 destinos)
+- instrução de mestre: ~106 (com 2 destinos)
 - pedido de contexto de entrada: ~68
 - o que a janela acrescenta num pedido: ~24; num resultado: ~22 a 34

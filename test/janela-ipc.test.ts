@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as ipc from '../src/janela/ipc';
-import { ehChatId, remetenteValido, validarComandoDaMesa, validarComandoDaMoldura } from '../src/janela/ipc';
+import { ehChatId, remetenteValido, validarComandoDaMesa, validarComandoDaMoldura, validarComandoDoPainel } from '../src/janela/ipc';
 import type { InfoDoRemetente } from '../src/janela/ipc';
 import { MOVER } from '../src/janela/mesa';
 
@@ -40,6 +40,7 @@ test('comando da mesa: só os três tipos, com IA e chat válidos', () => {
   assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), { tipo: 'adicionar-chat', ia: 'claude' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), { tipo: 'mostrar-chat', id: 'gemini-2' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'testar-adaptadores' }), { tipo: 'testar-adaptadores' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'alternar-painel', x: 1 }), { tipo: 'alternar-painel' });
   for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'adicionar-chat' }, { tipo: 'adicionar-chat', ia: 'grok' }, { tipo: 'mostrar-chat', id: 'claude' }, { tipo: 'mostrar-chat', id: 7 }]) {
     assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x));
   }
@@ -47,7 +48,9 @@ test('comando da mesa: só os três tipos, com IA e chat válidos', () => {
 
 test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem campos', () => {
   assert.deepEqual(validarComandoDaMoldura({ tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 }), { tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 });
-  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'fechar']) assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
+  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha']) {
+    assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
+  }
   const ruins = [
     { tipo: 'gesto', lados: MOVER, dx: Number.NaN, dy: 0 },
     { tipo: 'gesto', lados: MOVER, dx: Number.POSITIVE_INFINITY, dy: 0 },
@@ -63,15 +66,42 @@ test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem
   for (const x of ruins) assert.equal(validarComandoDaMoldura(x), null, JSON.stringify(x));
 });
 
-test('a moldura não manda qual chat ela é: nenhum comando dela leva id', () => {
-  const c = validarComandoDaMoldura({ tipo: 'fechar', id: 'claude-1' });
-  assert.ok(c !== null && !('id' in c));
+test('a moldura não manda qual chat ela é: nenhum comando dela leva id (nem o de ligar ou dar crachá)', () => {
+  for (const tipo of ['fechar', 'ligar-aqui', 'cracha']) {
+    const c = validarComandoDaMoldura({ tipo, id: 'claude-1', de: 'gemini-1' });
+    assert.ok(c !== null && !('id' in c) && !('de' in c), tipo);
+  }
+});
+
+test('comando do painel: aprovar e recusar com id de envio; linhas com dois chats válidos e diferentes', () => {
+  const id = '0f8c2a9e-1b7d-4c3a-9e2f-5d6b7a8c9d0e';
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'aprovar', id, extra: 1 }), { tipo: 'aprovar', id });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'recusar', id }), { tipo: 'recusar', id });
+  for (const tipo of ['pausar-linha', 'retomar-linha', 'desligar']) {
+    assert.deepEqual(validarComandoDoPainel({ tipo, a: 'claude-1', b: 'gemini-2' }), { tipo, a: 'claude-1', b: 'gemini-2' });
+  }
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'fechar-painel' }), { tipo: 'fechar-painel' });
+  const ruins = [
+    { tipo: 'aprovar' },
+    { tipo: 'aprovar', id: 7 },
+    { tipo: 'aprovar', id: 'a b' },
+    { tipo: 'aprovar', id: '<img>' },
+    { tipo: 'aprovar', id: 'x'.repeat(65) },
+    { tipo: 'desligar', a: 'claude-1' },
+    { tipo: 'desligar', a: 'claude-1', b: 'claude-1' },
+    { tipo: 'pausar-linha', a: 'claude-1', b: 'grok-1' },
+    { tipo: 'aprovar-tudo' },
+    null,
+    'aprovar',
+  ];
+  for (const x of ruins) assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x));
 });
 
 test('os preloads (que repetem os nomes dos canais) batem com ipc.ts e expõem só o mínimo', () => {
   const preloads: readonly [string, string, readonly string[]][] = [
     ['preload-barra.ts', 'janela', ['CANAL_PEDIR_ESTADO', 'CANAL_COMANDO', 'CANAL_ESTADO']],
     ['preload-moldura.ts', 'moldura', ['CANAL_MOLDURA_PEDIR_ESTADO', 'CANAL_MOLDURA_COMANDO', 'CANAL_MOLDURA_ESTADO']],
+    ['preload-painel.ts', 'painel', ['CANAL_PAINEL_PEDIR_ESTADO', 'CANAL_PAINEL_COMANDO', 'CANAL_PAINEL_ESTADO']],
   ];
   for (const [arquivo, nomeNoMundo, canais] of preloads) {
     const fonte = readFileSync(join(FONTE, 'janela', arquivo), 'utf8');
@@ -87,7 +117,7 @@ test('os preloads (que repetem os nomes dos canais) batem com ipc.ts e expõem s
 });
 
 test('as páginas locais têm CSP restritiva e nenhum script inline', () => {
-  for (const pagina of ['index.html', 'moldura.html']) {
+  for (const pagina of ['index.html', 'moldura.html', 'painel.html']) {
     const html = readFileSync(join(FONTE, 'interface', pagina), 'utf8');
     const csp = /Content-Security-Policy"\s+content="([^"]*)"/.exec(html)?.[1] ?? '';
     assert.ok(csp.includes("default-src 'none'"), pagina);

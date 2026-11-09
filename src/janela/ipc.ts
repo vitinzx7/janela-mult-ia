@@ -1,8 +1,8 @@
-// Contrato entre as páginas locais (a mesa e as molduras dos chats) e o processo principal.
+// Contrato entre as páginas locais (a mesa, as molduras dos chats e o painel) e o processo principal.
 // Sem electron: tudo aqui é puro e testado.
-import type { IaId } from '../nucleo/tipos';
+import type { EstadoLinha, IaId, TipoEnvio } from '../nucleo/tipos';
 import { IAS } from '../nucleo/tipos';
-import type { ChatId, Lados } from './mesa';
+import type { ChatId, Lados, Retangulo } from './mesa';
 import type { Luz } from './semaforo';
 import type { ResultadoDoPasso } from './teste-adaptadores';
 
@@ -14,12 +14,16 @@ export const CANAL_ESTADO = 'janela:estado';
 export const CANAL_MOLDURA_PEDIR_ESTADO = 'moldura:pedir-estado';
 export const CANAL_MOLDURA_COMANDO = 'moldura:comando';
 export const CANAL_MOLDURA_ESTADO = 'moldura:estado';
+export const CANAL_PAINEL_PEDIR_ESTADO = 'painel:pedir-estado';
+export const CANAL_PAINEL_COMANDO = 'painel:comando';
+export const CANAL_PAINEL_ESTADO = 'painel:estado';
 
-// ---------- a mesa (fundo da janela, com a barra de ferramentas) ----------
+// ---------- a mesa (fundo da janela, com a barra de ferramentas e as linhas) ----------
 
 export type ComandoDaMesa =
   | { readonly tipo: 'adicionar-chat'; readonly ia: IaId }
   | { readonly tipo: 'mostrar-chat'; readonly id: ChatId }
+  | { readonly tipo: 'alternar-painel' }
   | { readonly tipo: 'testar-adaptadores' };
 
 export interface ChatNaBarra {
@@ -28,8 +32,17 @@ export interface ChatNaBarra {
   readonly rotulo: string;
   readonly visivel: boolean;
   readonly frente: boolean;
+  readonly mestre: boolean;
+  /** Onde o chat está na janela: as linhas são desenhadas entre os quadros. */
+  readonly quadro: Retangulo;
   readonly luz: Luz;
   readonly teste: readonly ResultadoDoPasso[];
+}
+
+export interface LinhaNaTela {
+  readonly a: ChatId;
+  readonly b: ChatId;
+  readonly estado: EstadoLinha;
 }
 
 export interface EstadoDaMesa {
@@ -37,6 +50,11 @@ export interface EstadoDaMesa {
   readonly alturaBarra: number;
   readonly ias: readonly { readonly ia: IaId; readonly nome: string }[];
   readonly chats: readonly ChatNaBarra[];
+  readonly linhas: readonly LinhaNaTela[];
+  readonly pendentes: number;
+  readonly painelAberto: boolean;
+  /** Última mensagem pro Vitin (ex.: por que um envio não saiu), ou null. */
+  readonly aviso: string | null;
   readonly testando: boolean;
 }
 
@@ -47,17 +65,67 @@ export type ComandoDaMoldura =
   | { readonly tipo: 'gesto'; readonly lados: Lados; readonly dx: number; readonly dy: number }
   | { readonly tipo: 'gesto-fim' }
   | { readonly tipo: 'esconder' }
-  | { readonly tipo: 'fechar' };
+  | { readonly tipo: 'fechar' }
+  /** Começa uma linha saindo deste chat. */
+  | { readonly tipo: 'ligar' }
+  /** Termina a linha começada em outro chat, chegando neste. */
+  | { readonly tipo: 'ligar-aqui' }
+  | { readonly tipo: 'cancelar-ligar' }
+  /** Dá a este chat o crachá do grupo dele. */
+  | { readonly tipo: 'cracha' };
+
+/**
+ * Como a moldura aparece durante uma ligação: nenhuma em andamento; este é de onde a linha sai; este
+ * pode receber a linha; ou já está ligado a quem começou.
+ */
+export type PapelNaLigacao = 'nenhum' | 'origem' | 'pode-receber' | 'ja-ligado';
 
 export interface EstadoDaMoldura {
   readonly rotulo: string;
   readonly ia: IaId;
   readonly frente: boolean;
+  readonly mestre: boolean;
+  /** Tem pelo menos uma linha (só quem tem linha pode receber o crachá). */
+  readonly ligado: boolean;
+  readonly ligacao: PapelNaLigacao;
   readonly luz: Luz;
   /** A moldura desenha a barra e as bordas com estas medidas (as mesmas da mesa). */
   readonly alturaTitulo: number;
   readonly borda: number;
 }
+
+// ---------- o painel (fila de aprovação e linhas) ----------
+
+export interface EnvioNaTela {
+  readonly id: string;
+  readonly tipo: TipoEnvio;
+  readonly destino: string;
+  readonly origem: string | null;
+  readonly sobre: string | null;
+  /** Exatamente o que vai ser colado no chat de destino. */
+  readonly texto: string;
+  readonly tokens: number;
+}
+
+export interface LinhaNoPainel extends LinhaNaTela {
+  readonly nomeA: string;
+  readonly nomeB: string;
+}
+
+export interface EstadoDoPainel {
+  readonly pendentes: readonly EnvioNaTela[];
+  readonly linhas: readonly LinhaNoPainel[];
+  readonly grupos: readonly { readonly chats: readonly string[]; readonly mestre: string | null }[];
+  readonly aviso: string | null;
+}
+
+export type ComandoDoPainel =
+  | { readonly tipo: 'aprovar'; readonly id: string }
+  | { readonly tipo: 'recusar'; readonly id: string }
+  | { readonly tipo: 'pausar-linha'; readonly a: ChatId; readonly b: ChatId }
+  | { readonly tipo: 'retomar-linha'; readonly a: ChatId; readonly b: ChatId }
+  | { readonly tipo: 'desligar'; readonly a: ChatId; readonly b: ChatId }
+  | { readonly tipo: 'fechar-painel' };
 
 // ---------- validação: as páginas são "de fora" do ponto de vista de confiança ----------
 
@@ -69,6 +137,9 @@ export function ehChatId(x: unknown): x is ChatId {
   const m = /^([a-z]+)-([1-9]\d{0,2})$/.exec(x);
   return m !== null && ehIa(m[1]);
 }
+
+/** Id de envio da fila (um UUID): só letras, números e hífen. */
+const ehIdDeEnvio = (x: unknown): x is string => typeof x === 'string' && /^[\w-]{1,64}$/.test(x);
 
 const objeto = (x: unknown): Record<string, unknown> | null =>
   typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null;
@@ -90,7 +161,7 @@ function lados(x: unknown): Lados | null {
 export function validarComandoDaMesa(x: unknown): ComandoDaMesa | null {
   const o = objeto(x);
   if (o === null) return null;
-  if (o['tipo'] === 'testar-adaptadores') return { tipo: 'testar-adaptadores' };
+  if (o['tipo'] === 'testar-adaptadores' || o['tipo'] === 'alternar-painel') return { tipo: o['tipo'] };
   if (o['tipo'] === 'adicionar-chat' && ehIa(o['ia'])) return { tipo: 'adicionar-chat', ia: o['ia'] };
   if (o['tipo'] === 'mostrar-chat' && ehChatId(o['id'])) return { tipo: 'mostrar-chat', id: o['id'] };
   return null;
@@ -104,6 +175,10 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
     case 'gesto-fim':
     case 'esconder':
     case 'fechar':
+    case 'ligar':
+    case 'ligar-aqui':
+    case 'cancelar-ligar':
+    case 'cracha':
       return { tipo: o['tipo'] };
     case 'gesto': {
       const l = lados(o['lados']);
@@ -116,9 +191,29 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
   }
 }
 
+export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
+  const o = objeto(x);
+  if (o === null) return null;
+  switch (o['tipo']) {
+    case 'fechar-painel':
+      return { tipo: 'fechar-painel' };
+    case 'aprovar':
+    case 'recusar':
+      return ehIdDeEnvio(o['id']) ? { tipo: o['tipo'], id: o['id'] } : null;
+    case 'pausar-linha':
+    case 'retomar-linha':
+    case 'desligar': {
+      const { a, b } = o;
+      return ehChatId(a) && ehChatId(b) && a !== b ? { tipo: o['tipo'], a, b } : null;
+    }
+    default:
+      return null;
+  }
+}
+
 export interface InfoDoRemetente {
   readonly idDoRemetente: number;
-  /** O webContents que tem o direito de mandar por esse canal (a mesa, ou a moldura daquele chat). */
+  /** O webContents que tem o direito de mandar por esse canal (a mesa, o painel, ou a moldura daquele chat). */
   readonly idEsperado: number;
   /** URL do quadro que mandou a mensagem (event.senderFrame.url). */
   readonly urlDoQuadro: string;
