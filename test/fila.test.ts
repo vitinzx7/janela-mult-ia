@@ -1,17 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FilaDeAprovacao } from '../src/nucleo/fila';
-import type { IaId } from '../src/nucleo/tipos';
+import type { ChatId } from '../src/nucleo/tipos';
 
 function novaFila(): FilaDeAprovacao {
   let n = 0;
   return new FilaDeAprovacao(() => `id-${++n}`);
 }
 
-const dados = (origem: IaId | null, destino: IaId, texto = 'abcdefgh') => ({
+const dados = (origem: ChatId | null, destino: ChatId, texto = 'abcdefgh', sobre: ChatId | null = null) => ({
   tipo: 'pedido' as const,
   destino,
   origem,
+  sobre,
   texto,
   marca: null,
 });
@@ -53,15 +54,29 @@ test('pegar não tira; remover tira e devolve; id desconhecido é undefined', ()
   assert.equal(f.remover(e.id), undefined);
 });
 
-test('descartarEnvolvendo tira os de origem ou destino, devolve os removidos e preserva o resto', () => {
+test('descartarEnvolvendo tira os de origem, destino ou sobre o chat, devolve os removidos e preserva o resto', () => {
   const f = novaFila();
-  f.adicionar(dados('claude', 'gemini')); // origem
-  f.adicionar(dados('chatgpt', 'claude')); // destino
-  f.adicionar(dados(null, 'claude')); // destino, origem null
-  f.adicionar(dados('chatgpt', 'gemini')); // não envolve
-  const removidos = f.descartarEnvolvendo('claude');
+  f.adicionar(dados('claude-1', 'gemini-1')); // origem
+  f.adicionar(dados('chatgpt-1', 'claude-1')); // destino
+  f.adicionar(dados(null, 'claude-1')); // destino, origem null
+  f.adicionar(dados(null, 'gemini-1', 'x', 'claude-1')); // sobre ele (ex.: pedido de contexto)
+  f.adicionar(dados('chatgpt-1', 'gemini-1')); // não envolve
+  f.adicionar(dados('claude-2', 'gemini-1')); // outro chat da mesma IA: não envolve
+  const removidos = f.descartarEnvolvendo('claude-1');
+  assert.deepEqual(removidos.map((e) => e.id), ['id-1', 'id-2', 'id-3', 'id-4']);
+  assert.deepEqual(f.pendentes().map((e) => e.id), ['id-5', 'id-6']);
+});
+
+test('descartarEntre tira só o que vai de um pro outro, nos dois sentidos, ou pra um sobre o outro', () => {
+  const f = novaFila();
+  f.adicionar(dados('claude-1', 'gemini-1')); // de um pro outro
+  f.adicionar(dados('gemini-1', 'claude-1')); // volta
+  f.adicionar(dados(null, 'claude-1', 'x', 'gemini-1')); // pro mestre, sobre o outro
+  f.adicionar(dados(null, 'claude-1')); // instrução do mestre: não é sobre ninguém
+  f.adicionar(dados('claude-1', 'chatgpt-1')); // o mestre com outro vizinho
+  const removidos = f.descartarEntre('gemini-1', 'claude-1');
   assert.deepEqual(removidos.map((e) => e.id), ['id-1', 'id-2', 'id-3']);
-  assert.deepEqual(f.pendentes().map((e) => e.id), ['id-4']);
+  assert.deepEqual(f.pendentes().map((e) => e.id), ['id-4', 'id-5']);
 });
 
 test('sem gerarId usa ids únicos (randomUUID)', () => {

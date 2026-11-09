@@ -1,20 +1,30 @@
 // Contrato compartilhado do núcleo. O núcleo não importa electron nem mexe em HTML:
 // fala com cada site só pelas seis operações de Adaptador.
 
+/** O site de um chat. Pode haver mais de um chat do mesmo site. */
 export type IaId = 'claude' | 'chatgpt' | 'gemini';
 export const IAS: readonly IaId[] = ['claude', 'chatgpt', 'gemini'];
 
+/** Um chat aberto na mesa (claude-1, claude-2, gemini-1...). É a identidade em todo o núcleo. */
+export type ChatId = string;
+
 export type Modo = 'delegar' | 'comparar';
 
-/** desplugado = chat normal; plugado = a janela repassa; pausado = mantém a conversa e não repassa. */
-export type EstadoPlug = 'desplugado' | 'plugado' | 'pausado';
+/** Uma linha liga dois chats: só troca mensagem quem está ligado. Pausada = existe, mas não repassa. */
+export type EstadoLinha = 'ativa' | 'pausada';
+
+export interface Linha {
+  readonly a: ChatId;
+  readonly b: ChatId;
+  readonly estado: EstadoLinha;
+}
 
 /** Resposta do checarSaude(); alimenta o semáforo da interface. */
 export type Saude =
   | { readonly ok: true }
   | { readonly ok: false; readonly faltando: readonly string[] };
 
-/** As operações que todo adaptador (um por site) oferece. Só o adaptador toca no HTML. */
+/** As operações que todo adaptador (um por chat, do site do chat) oferece. Só o adaptador toca no HTML. */
 export interface Adaptador {
   readonly ia: IaId;
   abrirConversaNova(): Promise<void>;
@@ -30,35 +40,39 @@ export type Resultado<T> =
   | { readonly ok: true; readonly valor: T }
   | { readonly ok: false; readonly erro: string };
 
-// ---------- Estado: modo, crachá e plug ----------
-
-export interface EstadoPainel {
-  /** fechado = sem adaptador, sem RAM e fora da conexão. */
-  readonly aberto: boolean;
-  readonly plug: EstadoPlug;
-}
+// ---------- Estado: modo, linhas, grupos e mestres ----------
 
 export interface FotoDoEstado {
   readonly modo: Modo;
-  /** Quem está com o crachá de principal (null = ninguém). */
-  readonly cracha: IaId | null;
-  readonly paineis: Readonly<Record<IaId, EstadoPainel>>;
+  /** Os chats abertos, na ordem em que abriram. */
+  readonly chats: readonly ChatId[];
+  readonly linhas: readonly Linha[];
+  /**
+   * Cada grupo é um conjunto de chats ligados entre si (direto ou por outros). Cada grupo trabalha
+   * sozinho e tem no máximo um mestre (quem está com o crachá daquele grupo). Chat sem linha não
+   * está em grupo nenhum.
+   */
+  readonly grupos: readonly { readonly chats: readonly ChatId[]; readonly mestre: ChatId | null }[];
 }
 
 /** O que uma mudança de estado pede pro orquestrador fazer. O estado só decide; quem executa é o fluxo. */
 export type Efeito =
-  | { readonly tipo: 'abrir-conversa-nova'; readonly ia: IaId }
+  | { readonly tipo: 'abrir-conversa-nova'; readonly chat: ChatId }
   | {
       readonly tipo: 'pedir-contexto-de-entrada';
-      readonly de: IaId;
-      readonly para: IaId;
+      readonly de: ChatId;
+      readonly para: ChatId;
       readonly quanto: 'tudo' | 'necessario';
     }
-  | { readonly tipo: 'instruir-principal'; readonly ia: IaId }
-  /** Invalida toda marca emitida pra essa IA ou que aponta pra ela. */
-  | { readonly tipo: 'revogar-marcas'; readonly envolvendo: IaId }
-  /** Tira da fila todo envio que vem dessa IA ou vai pra ela. */
-  | { readonly tipo: 'descartar-envios'; readonly envolvendo: IaId };
+  | { readonly tipo: 'instruir-mestre'; readonly chat: ChatId }
+  /** Invalida toda marca emitida por esse chat ou que aponta pra ele. */
+  | { readonly tipo: 'revogar-marcas'; readonly envolvendo: ChatId }
+  /** Invalida as marcas entre os dois (o mestre de um pedindo ao outro), e só elas. */
+  | { readonly tipo: 'revogar-marcas-entre'; readonly a: ChatId; readonly b: ChatId }
+  /** Tira da fila todo envio que vem desse chat, vai pra ele ou é sobre ele. */
+  | { readonly tipo: 'descartar-envios'; readonly envolvendo: ChatId }
+  /** Tira da fila os envios entre os dois (de um pro outro, ou pra um sobre o outro). */
+  | { readonly tipo: 'descartar-envios-entre'; readonly a: ChatId; readonly b: ChatId };
 
 // ---------- Fila de aprovação ----------
 
@@ -68,10 +82,15 @@ export type TipoEnvio = 'instrucao' | 'pedir-contexto' | 'contexto' | 'pedido' |
 export interface EnvioPendente {
   readonly id: string;
   readonly tipo: TipoEnvio;
-  /** Painel onde o texto vai ser colado. */
-  readonly destino: IaId;
+  /** Chat onde o texto vai ser colado. */
+  readonly destino: ChatId;
   /** De quem veio o conteúdo; null quando o texto é só da janela. */
-  readonly origem: IaId | null;
+  readonly origem: ChatId | null;
+  /**
+   * O outro chat de quem o envio trata, quando não é a origem (ex.: o pedido de contexto vai pro mestre,
+   * mas é sobre quem acabou de entrar). Desligar a linha entre os dois descarta o envio.
+   */
+  readonly sobre: ChatId | null;
   /** Exatamente o que vai ser colado. É isso que a prévia mostra. */
   readonly texto: string;
   /** Marca do pedido a que este envio pertence, se houver. */

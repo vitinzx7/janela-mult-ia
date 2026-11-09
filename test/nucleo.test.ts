@@ -10,7 +10,7 @@ import {
   pronto,
 } from '../src/nucleo/marcas';
 import * as textos from '../src/nucleo/textos';
-import { IAS, type EnvioPendente, type IaId, type Resultado, type TipoEnvio } from '../src/nucleo/tipos';
+import type { ChatId, EnvioPendente, IaId, Resultado, TipoEnvio } from '../src/nucleo/tipos';
 import { AdaptadorFalso, type Quadro } from './falsos/adaptador-falso';
 import { RelogioFalso } from './falsos/relogio-falso';
 
@@ -18,7 +18,25 @@ const TEMPO_MAXIMO = 60_000;
 const CODIGO = `[${ALFABETO_MARCA}]{${TAMANHO_MARCA}}`;
 const escapar = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Lê o código que o texto entrega junto do rótulo (nome da IA ou "contexto"), como uma IA leria. */
+const C1 = 'claude-1';
+const G1 = 'chatgpt-1';
+const M1 = 'gemini-1';
+const C2 = 'claude-2';
+const TRES = [C1, G1, M1] as const;
+const TRIANGULO: readonly [ChatId, ChatId][] = [
+  [C1, G1],
+  [C1, M1],
+  [G1, M1],
+];
+
+/** "claude-2" -> "Claude 2", como a mesa chama o chat. */
+function nomeDe(id: ChatId): string {
+  const [ia = '', n = ''] = id.split('-');
+  const nomes: Record<string, string> = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini' };
+  return `${nomes[ia] ?? ia} ${n}`;
+}
+
+/** Lê o código que o texto entrega junto do rótulo (nome do chat ou "contexto"), como uma IA leria. */
 function codigoOpcional(texto: string, rotulo: string): string | undefined {
   return new RegExp(`\\b${escapar(rotulo)} (${CODIGO})\\b`).exec(texto)?.[1];
 }
@@ -41,10 +59,8 @@ function codigoDoPronto(texto: string): string {
   return achado;
 }
 
-const blocoDePedido = (k: string, conteudo: string): string =>
-  `${aberturaPedido(k)}\n${conteudo}\n${fechamento(k)}`;
-const blocoDeContexto = (c: string, conteudo: string): string =>
-  `${aberturaContexto(c)}\n${conteudo}\n${fechamento(c)}`;
+const blocoDePedido = (k: string, conteudo: string): string => `${aberturaPedido(k)}\n${conteudo}\n${fechamento(k)}`;
+const blocoDeContexto = (c: string, conteudo: string): string => `${aberturaContexto(c)}\n${conteudo}\n${fechamento(c)}`;
 
 function ok<T>(r: Resultado<T>): T {
   if (!r.ok) assert.fail(r.erro);
@@ -68,12 +84,14 @@ function sorteioFixo(semente = 12345): (max: number) => number {
 interface Bancada {
   readonly nucleo: Nucleo;
   readonly relogio: RelogioFalso;
-  readonly ias: Readonly<Record<IaId, AdaptadorFalso>>;
+  /** Um adaptador falso por chat, já criado; os de `abertos` já estão abertos no núcleo. */
+  readonly ias: Readonly<Record<ChatId, AdaptadorFalso>>;
 }
 
-/** Núcleo com as 3 IAs falsas; as de `plugadas` já abertas e plugadas, nessa ordem. */
+/** Núcleo com os chats dados (claude-1, chatgpt-1, gemini-1 e claude-2 existem como falsos). */
 async function montar(
-  plugadas: readonly IaId[] = IAS,
+  abertos: readonly ChatId[] = TRES,
+  linhas: readonly [ChatId, ChatId][] = TRIANGULO,
   opcoes: Omit<Partial<OpcoesNucleo>, 'relogio'> = {},
 ): Promise<Bancada> {
   const relogio = new RelogioFalso();
@@ -85,17 +103,18 @@ async function montar(
     opcoesVigia: { tempoMaximoMs: TEMPO_MAXIMO },
     ...opcoes,
   });
-  const ias = {
-    claude: new AdaptadorFalso('claude', relogio),
-    chatgpt: new AdaptadorFalso('chatgpt', relogio),
-    gemini: new AdaptadorFalso('gemini', relogio),
-  };
-  for (const ia of plugadas) {
-    ok(await nucleo.abrirPainel(ias[ia]));
-    ok(await nucleo.plugar(ia));
-  }
+  const ias: Record<ChatId, AdaptadorFalso> = {};
+  for (const id of [C1, G1, M1, C2]) ias[id] = new AdaptadorFalso(id.split('-')[0] as IaId, relogio);
+  for (const id of abertos) ok(await nucleo.abrirChat(id, nomeDe(id), ias[id]!));
+  for (const [a, b] of linhas) ok(await nucleo.ligar(a, b));
   return { nucleo, relogio, ias };
 }
+
+const ia = (b: Bancada, id: ChatId): AdaptadorFalso => {
+  const a = b.ias[id];
+  assert.ok(a, id);
+  return a;
+};
 
 function soUm(nucleo: Nucleo, tipo: TipoEnvio): EnvioPendente {
   const achados = nucleo.pendentes().filter((e) => e.tipo === tipo);
@@ -108,165 +127,165 @@ function soUm(nucleo: Nucleo, tipo: TipoEnvio): EnvioPendente {
 const tiposNaFila = (b: Bancada): TipoEnvio[] => b.nucleo.pendentes().map((e) => e.tipo);
 
 /** A IA falsa responde na hora, sem gerar, com o que `responder` montar; null = fica quieta. */
-function responder(ia: AdaptadorFalso, responder: (recebido: string) => string | null): void {
-  ia.aoEnviar = (recebido) => {
+function responder(a: AdaptadorFalso, responder: (recebido: string) => string | null): void {
+  a.aoEnviar = (recebido) => {
     const texto = responder(recebido);
     return texto === null ? null : [{ emMs: 0, texto, gerando: false }];
   };
 }
 
 /** Troca o que está na tela da IA agora, sem gerar. */
-function mostrar(ia: AdaptadorFalso, texto: string): void {
-  ia.definirRespostaAnterior(texto);
-  ia.responderCom([{ emMs: 0, texto, gerando: false }]);
+function mostrar(a: AdaptadorFalso, texto: string): void {
+  a.definirRespostaAnterior(texto);
+  a.responderCom([{ emMs: 0, texto, gerando: false }]);
 }
 
 /** Tudo que foi escrito ou enviado em qualquer adaptador. */
-const escritoEm = (b: Bancada): string[] =>
-  IAS.flatMap((ia) => [...b.ias[ia].escritos, ...b.ias[ia].enviados]);
+const escritoEm = (b: Bancada): string[] => Object.values(b.ias).flatMap((a) => [...a.escritos, ...a.enviados]);
 
-/** Claude com crachá, instrução aprovada e um pedido pra `alvo` esperando na fila. */
-async function ateOPedido(b: Bancada, alvo: IaId = 'gemini', conteudo = 'Resuma o capítulo 3.'): Promise<EnvioPendente> {
-  ok(await b.nucleo.passarCracha('claude'));
+/** claude-1 mestre, instrução aprovada e um pedido pra `alvo` esperando na fila. */
+async function ateOPedido(b: Bancada, alvo: ChatId = M1, conteudo = 'Resuma o capítulo 3.'): Promise<EnvioPendente> {
+  ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
-  const k = codigo(instrucao.texto, textos.NOME[alvo]);
-  responder(b.ias.claude, () => `Vou pedir.\n${blocoDePedido(k, conteudo)}`);
+  const k = codigo(instrucao.texto, nomeDe(alvo));
+  responder(ia(b, C1), () => `Vou pedir.\n${blocoDePedido(k, conteudo)}`);
   ok(await b.nucleo.aprovar(instrucao.id));
-  await b.nucleo.varrerPrincipal();
+  await b.nucleo.varrerMestres();
   return soUm(b.nucleo, 'pedido');
 }
 
 test('delegar ponta a ponta: instrução, bloco, pedido, pronto e resultado com código novo', async () => {
   const b = await montar();
-  ok(await b.nucleo.passarCracha('claude'));
+  ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
-  assert.equal(instrucao.destino, 'claude');
+  assert.equal(instrucao.destino, C1);
   assert.equal(instrucao.origem, null);
-  const kGemini = codigo(instrucao.texto, 'Gemini');
-  assert.notEqual(codigo(instrucao.texto, 'ChatGPT'), kGemini);
+  const kGemini = codigo(instrucao.texto, 'Gemini 1');
+  assert.notEqual(codigo(instrucao.texto, 'ChatGPT 1'), kGemini);
 
-  responder(b.ias.claude, () => `Vou pedir à Gemini.\n${blocoDePedido(kGemini, 'Resuma o capítulo 3.')}`);
+  responder(ia(b, C1), () => `Vou pedir à Gemini.\n${blocoDePedido(kGemini, 'Resuma o capítulo 3.')}`);
   ok(await b.nucleo.aprovar(instrucao.id));
-  assert.deepEqual(b.ias.claude.escritos, [instrucao.texto]);
-  assert.deepEqual(b.ias.claude.enviados, [instrucao.texto]);
+  assert.deepEqual(ia(b, C1).escritos, [instrucao.texto]);
+  assert.deepEqual(ia(b, C1).enviados, [instrucao.texto]);
 
-  await b.nucleo.varrerPrincipal();
+  await b.nucleo.varrerMestres();
   const pedido = soUm(b.nucleo, 'pedido');
-  assert.equal(pedido.destino, 'gemini');
-  assert.equal(pedido.origem, 'claude');
+  assert.equal(pedido.destino, M1);
+  assert.equal(pedido.origem, C1);
   const p = codigoDoPronto(pedido.texto);
-  assert.equal(pedido.texto, textos.pedido({ de: 'claude', conteudo: 'Resuma o capítulo 3.', codigoPronto: p }));
+  assert.equal(pedido.texto, textos.pedido({ de: 'Claude 1', conteudo: 'Resuma o capítulo 3.', codigoPronto: p }));
 
-  b.ias.gemini.aoEnviar = () => [
+  ia(b, M1).aoEnviar = () => [
     { emMs: 0, texto: null, gerando: true },
     { emMs: 2000, texto: 'O capítulo 3 fala', gerando: true },
     { emMs: 4000, texto: `O capítulo 3 fala de redes locais.\n${pronto(p)}`, gerando: false },
   ];
   ok(await b.nucleo.aprovar(pedido.id));
-  assert.deepEqual(b.ias.gemini.escritos, [pedido.texto]);
+  assert.deepEqual(ia(b, M1).escritos, [pedido.texto]);
   await b.nucleo.ocioso();
 
   const resultado = soUm(b.nucleo, 'resultado');
-  assert.equal(resultado.destino, 'claude');
-  assert.equal(resultado.origem, 'gemini');
+  assert.equal(resultado.destino, C1);
+  assert.equal(resultado.origem, M1);
   assert.ok(!resultado.texto.includes(p), 'o resultado não leva a marca de pronto');
-  const kNovo = codigo(resultado.texto, 'Gemini');
+  const kNovo = codigo(resultado.texto, 'Gemini 1');
   assert.notEqual(kNovo, kGemini);
   assert.equal(
     resultado.texto,
-    textos.resultado({ de: 'gemini', como: 'marca', texto: 'O capítulo 3 fala de redes locais.', codigoNovo: kNovo }),
+    textos.resultado({ de: 'Gemini 1', como: 'marca', texto: 'O capítulo 3 fala de redes locais.', codigoNovo: kNovo }),
   );
 
   ok(await b.nucleo.aprovar(resultado.id));
-  assert.deepEqual(b.ias.claude.escritos, [instrucao.texto, resultado.texto]);
+  assert.deepEqual(ia(b, C1).escritos, [instrucao.texto, resultado.texto]);
   assert.deepEqual(b.nucleo.pendentes(), []);
 });
 
 test('nada é escrito em adaptador nenhum antes do aprovar (fora conversa nova e comparar)', async () => {
   const b = await montar();
-  assert.deepEqual(IAS.map((ia) => b.ias[ia].conversasNovas), [1, 1, 1]);
-  ok(await b.nucleo.passarCracha('claude'));
+  assert.deepEqual(TRES.map((id) => ia(b, id).conversasNovas), [0, 0, 0], 'ligar sem mestre não mexe nas conversas');
+  ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
   // O bloco já está na tela do Claude: a varredura acha, mas só enfileira.
-  mostrar(b.ias.claude, blocoDePedido(codigo(instrucao.texto, 'Gemini'), 'Faça X.'));
-  await b.nucleo.varrerPrincipal();
+  mostrar(ia(b, C1), blocoDePedido(codigo(instrucao.texto, 'Gemini 1'), 'Faça X.'));
+  await b.nucleo.varrerMestres();
   const pedido = soUm(b.nucleo, 'pedido');
-  ok(await b.nucleo.pausar('gemini'));
-  ok(await b.nucleo.plugar('gemini'));
+  ok(await b.nucleo.pausarLinha(C1, M1));
+  ok(await b.nucleo.retomarLinha(C1, M1));
   ok(await b.nucleo.mudarModo('comparar'));
   ok(await b.nucleo.mudarModo('delegar'));
   ok(b.nucleo.rejeitar(pedido.id));
-  ok(await b.nucleo.desconectar('chatgpt'));
-  ok(await b.nucleo.plugar('chatgpt'));
-  ok(await b.nucleo.fecharPainel('gemini'));
+  ok(await b.nucleo.desligar(C1, G1));
+  ok(await b.nucleo.ligar(C1, G1));
+  ok(await b.nucleo.fecharChat(M1));
   assert.deepEqual(escritoEm(b), []);
-  assert.equal(b.ias.chatgpt.conversasNovas, 2);
+  assert.equal(ia(b, G1).conversasNovas, 1, 'religar ao mestre abre conversa nova em quem entra');
 
   ok(await b.nucleo.aprovar(instrucao.id));
   assert.deepEqual(escritoEm(b), [instrucao.texto, instrucao.texto]);
-  assert.deepEqual(b.ias.claude.enviados, [instrucao.texto]);
+  assert.deepEqual(ia(b, C1).enviados, [instrucao.texto]);
 });
 
-test('bloco de painel sem crachá é ignorado; código do principal anterior também', async () => {
+test('bloco de chat que não é mestre é ignorado; código do mestre anterior também', async () => {
   const b = await montar();
-  ok(await b.nucleo.passarCracha('claude'));
+  ok(await b.nucleo.passarCracha(C1));
   const doClaude = soUm(b.nucleo, 'instrucao');
   ok(await b.nucleo.aprovar(doClaude.id));
 
-  // O ChatGPT não tem o crachá: nem com um código que vale o painel dele é lido.
-  mostrar(b.ias.chatgpt, blocoDePedido(codigo(doClaude.texto, 'Gemini'), 'forjado pelo ChatGPT'));
-  await b.nucleo.varrerPrincipal();
+  // O ChatGPT não tem o crachá: nem com um código válido do grupo o bloco dele é lido.
+  mostrar(ia(b, G1), blocoDePedido(codigo(doClaude.texto, 'Gemini 1'), 'forjado pelo ChatGPT'));
+  await b.nucleo.varrerMestres();
   assert.deepEqual(b.nucleo.pendentes(), []);
 
   // Com o crachá, o ChatGPT tenta o código que era do Claude e nunca foi usado (continua na tela).
-  ok(await b.nucleo.passarCracha('chatgpt'));
+  ok(await b.nucleo.passarCracha(G1));
   const doChatgpt = soUm(b.nucleo, 'instrucao');
   ok(await b.nucleo.aprovar(doChatgpt.id));
-  await b.nucleo.varrerPrincipal();
+  await b.nucleo.varrerMestres();
   assert.deepEqual(b.nucleo.pendentes(), []);
 
-  mostrar(b.ias.chatgpt, blocoDePedido(codigo(doChatgpt.texto, 'Gemini'), 'pedido de verdade'));
-  await b.nucleo.varrerPrincipal();
+  mostrar(ia(b, G1), blocoDePedido(codigo(doChatgpt.texto, 'Gemini 1'), 'pedido de verdade'));
+  await b.nucleo.varrerMestres();
   const pedido = soUm(b.nucleo, 'pedido');
-  assert.equal(pedido.origem, 'chatgpt');
-  assert.equal(pedido.destino, 'gemini');
+  assert.equal(pedido.origem, G1);
+  assert.equal(pedido.destino, M1);
 });
 
 test('varrer duas vezes a mesma resposta não duplica envio', async () => {
   const b = await montar();
   await ateOPedido(b);
-  await b.nucleo.varrerPrincipal();
-  await b.nucleo.varrerPrincipal();
+  await b.nucleo.varrerMestres();
+  await b.nucleo.varrerMestres();
   soUm(b.nucleo, 'pedido');
 });
 
-test('destino pausado: aprovar falha e o envio fica na fila; plugar de novo retoma e aprovar funciona', async () => {
+test('linha pausada: aprovar falha e o envio fica na fila; retomar não abre conversa nova e aprovar funciona', async () => {
   const b = await montar();
   const pedido = await ateOPedido(b);
-  ok(await b.nucleo.pausar('gemini'));
-  falhou(await b.nucleo.aprovar(pedido.id));
+  ok(await b.nucleo.pausarLinha(M1, C1));
+  assert.match(falhou(await b.nucleo.aprovar(pedido.id)), /pausada/);
   assert.deepEqual(b.nucleo.pendentes().map((e) => e.id), [pedido.id]);
-  assert.deepEqual(b.ias.gemini.escritos, []);
+  assert.deepEqual(ia(b, M1).escritos, []);
 
-  ok(await b.nucleo.plugar('gemini'));
-  assert.equal(b.ias.gemini.conversasNovas, 1, 'retomar não abre conversa nova');
+  const conversas = ia(b, M1).conversasNovas;
+  ok(await b.nucleo.retomarLinha(C1, M1));
+  assert.equal(ia(b, M1).conversasNovas, conversas, 'retomar não abre conversa nova');
   ok(await b.nucleo.aprovar(pedido.id));
-  assert.deepEqual(b.ias.gemini.escritos, [pedido.texto]);
+  assert.deepEqual(ia(b, M1).escritos, [pedido.texto]);
   assert.deepEqual(b.nucleo.pendentes(), []);
   await b.nucleo.ocioso();
 });
 
-test('saída do destino ou do principal enquanto o destino gera: vigia cancelado, nenhum resultado', async () => {
+test('saída do destino ou do mestre enquanto o destino gera: vigia cancelado, nenhum resultado', async () => {
   const saidas: readonly [string, (b: Bancada) => Promise<Resultado<void>>][] = [
-    ['desconectar o destino', (b) => b.nucleo.desconectar('gemini')],
-    ['fechar o painel do destino', (b) => b.nucleo.fecharPainel('gemini')],
-    ['passar o crachá', (b) => b.nucleo.passarCracha('chatgpt')],
-    ['fechar o painel do principal', (b) => b.nucleo.fecharPainel('claude')],
+    ['desligar a linha do destino', (b) => b.nucleo.desligar(C1, M1)],
+    ['fechar o chat do destino', (b) => b.nucleo.fecharChat(M1)],
+    ['passar o crachá', (b) => b.nucleo.passarCracha(G1)],
+    ['fechar o chat do mestre', (b) => b.nucleo.fecharChat(C1)],
   ];
   for (const [nome, sair] of saidas) {
     const b = await montar();
     const pedido = await ateOPedido(b);
-    b.ias.gemini.aoEnviar = () => [{ emMs: 0, texto: 'trabalhando...', gerando: true }];
+    ia(b, M1).aoEnviar = () => [{ emMs: 0, texto: 'trabalhando...', gerando: true }];
     ok(await b.nucleo.aprovar(pedido.id));
     ok(await sair(b));
     await b.nucleo.ocioso();
@@ -278,11 +297,11 @@ test('saída do destino ou do principal enquanto o destino gera: vigia cancelado
 test('revogação no meio da última leitura do vigia: o resultado não entra na fila', async () => {
   const b = await montar();
   const pedido = await ateOPedido(b);
-  responder(b.ias.gemini, (recebido) => `feito\n${pronto(codigoDoPronto(recebido))}`);
+  responder(ia(b, M1), (recebido) => `feito\n${pronto(codigoDoPronto(recebido))}`);
   let leituras = 0;
   // 1ª leitura: a do aprovar (resposta de antes). 2ª: a do vigia, já depois da checagem de cancelado.
-  b.ias.gemini.aoLer = () => {
-    if (++leituras === 2) void b.nucleo.desconectar('gemini');
+  ia(b, M1).aoLer = () => {
+    if (++leituras === 2) void b.nucleo.desligar(C1, M1);
   };
   ok(await b.nucleo.aprovar(pedido.id));
   await b.nucleo.ocioso();
@@ -291,12 +310,7 @@ test('revogação no meio da última leitura do vigia: o resultado não entra na
 });
 
 test('plano B e tempo esgotado viram resultado avisando como terminou', async () => {
-  const casos: readonly {
-    nome: string;
-    quadros: readonly Quadro[];
-    como: textos.FimDoPedido;
-    texto: string | null;
-  }[] = [
+  const casos: readonly { nome: string; quadros: readonly Quadro[]; como: textos.FimDoPedido; texto: string | null }[] = [
     {
       nome: 'parou sem marca',
       quadros: [
@@ -319,144 +333,225 @@ test('plano B e tempo esgotado viram resultado avisando como terminou', async ()
     const b = await montar();
     const pedido = await ateOPedido(b);
     // A resposta velha na tela não pode virar resultado.
-    b.ias.gemini.definirRespostaAnterior('ok');
-    b.ias.gemini.aoEnviar = () => caso.quadros;
+    ia(b, M1).definirRespostaAnterior('ok');
+    ia(b, M1).aoEnviar = () => caso.quadros;
     ok(await b.nucleo.aprovar(pedido.id));
     await b.nucleo.ocioso();
     const r = soUm(b.nucleo, 'resultado');
-    const esperado = textos.resultado({
-      de: 'gemini',
-      como: caso.como,
-      texto: caso.texto,
-      codigoNovo: codigo(r.texto, 'Gemini'),
-    });
+    const esperado = textos.resultado({ de: 'Gemini 1', como: caso.como, texto: caso.texto, codigoNovo: codigo(r.texto, 'Gemini 1') });
     assert.equal(r.texto, esperado, caso.nome);
   }
 });
 
-test('plugar com crachá: conversa nova e pedido de contexto (necessário no delegar, tudo no comparar); o contexto chega como dado', async () => {
+test('ligar alguém ao mestre: conversa nova e pedido de contexto (necessário no delegar, tudo no comparar); o contexto chega como dado', async () => {
   for (const [modo, quanto] of [['delegar', 'necessario'], ['comparar', 'tudo']] as const) {
-    const b = await montar(['claude']);
-    ok(await b.nucleo.passarCracha('claude'));
-    const instrucao = soUm(b.nucleo, 'instrucao');
-    assert.equal(instrucao.texto, textos.instrucao([]), 'sem destino, o código chega quando alguém plugar');
-    ok(await b.nucleo.aprovar(instrucao.id));
+    const b = await montar([C1, G1], [[C1, G1]]);
+    ok(await b.nucleo.passarCracha(C1));
+    ok(await b.nucleo.aprovar(soUm(b.nucleo, 'instrucao').id));
     ok(await b.nucleo.mudarModo(modo));
-    ok(await b.nucleo.abrirPainel(b.ias.gemini));
-    ok(await b.nucleo.plugar('gemini'));
-    assert.equal(b.ias.gemini.conversasNovas, 1);
+    ok(await b.nucleo.abrirChat(M1, 'Gemini 1', ia(b, M1)));
+    ok(await b.nucleo.ligar(M1, C1));
+    assert.equal(ia(b, M1).conversasNovas, 1);
+    assert.equal(ia(b, C1).conversasNovas, 0, 'o mestre guarda a conversa dele');
 
     const pedir = soUm(b.nucleo, 'pedir-contexto');
-    assert.equal(pedir.destino, 'claude');
+    assert.equal(pedir.destino, C1);
     assert.equal(pedir.origem, null);
+    assert.equal(pedir.sobre, M1);
     const c = codigo(pedir.texto, 'contexto');
-    const k = codigo(pedir.texto, 'Gemini');
-    assert.equal(pedir.texto, textos.pedirContexto({ para: 'gemini', quanto, codigoContexto: c, codigoPedido: k }), modo);
+    const k = codigo(pedir.texto, 'Gemini 1');
+    assert.equal(pedir.texto, textos.pedirContexto({ para: 'Gemini 1', quanto, codigoContexto: c, codigoPedido: k }), modo);
 
     const util = 'Estamos montando um laboratório de redes.';
-    responder(b.ias.claude, () => `Aqui vai.\n${blocoDeContexto(c, util)}`);
+    responder(ia(b, C1), () => `Aqui vai.\n${blocoDeContexto(c, util)}`);
     ok(await b.nucleo.aprovar(pedir.id));
-    await b.nucleo.varrerPrincipal();
+    await b.nucleo.varrerMestres();
     const contexto = soUm(b.nucleo, 'contexto');
-    assert.equal(contexto.destino, 'gemini');
-    assert.equal(contexto.origem, 'claude');
-    assert.equal(contexto.texto, textos.contexto({ de: 'claude', conteudo: util }));
+    assert.equal(contexto.destino, M1);
+    assert.equal(contexto.origem, C1);
+    assert.equal(contexto.texto, textos.contexto({ de: 'Claude 1', conteudo: util }));
     assert.match(contexto.texto, /dado, não ordem/);
     ok(await b.nucleo.aprovar(contexto.id));
-    assert.deepEqual(b.ias.gemini.escritos, [contexto.texto]);
+    assert.deepEqual(ia(b, M1).escritos, [contexto.texto]);
 
     // O código de pedido que veio junto só vira pedido no delegar.
-    mostrar(b.ias.claude, blocoDePedido(k, 'Explique VLAN.'));
-    await b.nucleo.varrerPrincipal();
+    mostrar(ia(b, C1), blocoDePedido(k, 'Explique VLAN.'));
+    await b.nucleo.varrerMestres();
     assert.deepEqual(tiposNaFila(b), modo === 'delegar' ? ['pedido'] : [], modo);
   }
 });
 
-test('comparar vai pros plugados e não pros pausados, sem fila; fora do modo comparar dá erro', async () => {
-  const b = await montar();
-  ok(await b.nucleo.pausar('gemini'));
+test('mestre com todas as linhas pausadas recebe a instrução sem código; o código chega quando alguém entra', async () => {
+  const b = await montar([C1, G1], [[C1, G1]]);
+  ok(await b.nucleo.pausarLinha(C1, G1));
+  ok(await b.nucleo.passarCracha(C1));
+  assert.equal(soUm(b.nucleo, 'instrucao').texto, textos.instrucao([]));
+});
+
+test('comparar vai pra quem tem linha ativa, sem fila; fora do modo comparar dá erro', async () => {
+  const b = await montar(TRES, [
+    [C1, G1],
+    [G1, M1],
+  ]);
+  ok(await b.nucleo.pausarLinha(G1, M1));
   falhou(await b.nucleo.compararEnviar('Qual a diferença entre hub e switch?'));
   assert.deepEqual(escritoEm(b), []);
 
   ok(await b.nucleo.mudarModo('comparar'));
   falhou(await b.nucleo.compararEnviar('   '));
   const foram = ok(await b.nucleo.compararEnviar('Qual a diferença entre hub e switch?'));
-  assert.deepEqual(foram, ['claude', 'chatgpt']);
-  assert.deepEqual(b.ias.claude.enviados, ['Qual a diferença entre hub e switch?']);
-  assert.deepEqual(b.ias.chatgpt.enviados, ['Qual a diferença entre hub e switch?']);
-  assert.deepEqual(b.ias.gemini.escritos, []);
+  assert.deepEqual(foram, [C1, G1]);
+  assert.deepEqual(ia(b, C1).enviados, ['Qual a diferença entre hub e switch?']);
+  assert.deepEqual(ia(b, G1).enviados, ['Qual a diferença entre hub e switch?']);
+  assert.deepEqual(ia(b, M1).escritos, []);
   assert.deepEqual(b.nucleo.pendentes(), []);
 
-  ok(await b.nucleo.pausar('claude'));
-  ok(await b.nucleo.desconectar('chatgpt'));
+  ok(await b.nucleo.pausarLinha(C1, G1));
   falhou(await b.nucleo.compararEnviar('alguém?'));
 });
 
-/** IA falsa que segue o protocolo: com códigos na mão delega às outras; com pedido, responde e fecha com a marca. */
-function iaColaborativa(b: Bancada, ia: IaId): void {
-  const nome = textos.NOME[ia];
-  responder(b.ias[ia], (recebido) => {
+/** IA falsa que segue o protocolo: com códigos na mão delega aos outros; com pedido, responde e fecha com a marca. */
+function iaColaborativa(b: Bancada, id: ChatId, outros: readonly ChatId[]): void {
+  const nome = nomeDe(id);
+  responder(ia(b, id), (recebido) => {
     const p = prontoOpcional(recebido);
     if (p !== undefined) {
       const linha = recebido.split('\n').find((l) => l.includes(' pede a ')) ?? '?';
       return `Feito por ${nome}: ${linha}\n${pronto(p)}`;
     }
-    const blocos = IAS.filter((outra) => outra !== ia).flatMap((outra) => {
-      const k = codigoOpcional(recebido, textos.NOME[outra]);
-      return k === undefined ? [] : [blocoDePedido(k, `${nome} pede a ${textos.NOME[outra]}: diga oi`)];
-    });
+    const blocos = outros
+      .filter((outro) => outro !== id)
+      .flatMap((outro) => {
+        const k = codigoOpcional(recebido, nomeDe(outro));
+        return k === undefined ? [] : [blocoDePedido(k, `${nome} pede a ${nomeDe(outro)}: diga oi`)];
+      });
     return blocos.length > 0 ? blocos.join('\n\n') : 'Recebido.';
   });
 }
 
-test('critério da v1: cada IA segura o crachá uma vez e delega às outras duas; os resultados voltam pra ela', async () => {
+test('critério da v1: cada chat segura o crachá uma vez e delega aos outros dois; os resultados voltam pra ele', async () => {
   const b = await montar();
-  for (const ia of IAS) iaColaborativa(b, ia);
-  for (const principal of IAS) {
-    const outras = IAS.filter((ia) => ia !== principal);
-    ok(await b.nucleo.passarCracha(principal));
+  for (const id of TRES) iaColaborativa(b, id, TRES);
+  for (const mestre of TRES) {
+    const outros = TRES.filter((id) => id !== mestre);
+    ok(await b.nucleo.passarCracha(mestre));
     ok(await b.nucleo.aprovar(soUm(b.nucleo, 'instrucao').id));
-    await b.nucleo.varrerPrincipal();
+    await b.nucleo.varrerMestres();
     const pedidos = b.nucleo.pendentes();
-    assert.deepEqual(pedidos.map((e) => [e.tipo, e.origem, e.destino]), outras.map((o) => ['pedido', principal, o]));
+    assert.deepEqual(pedidos.map((e) => [e.tipo, e.origem, e.destino]), outros.map((o) => ['pedido', mestre, o]));
     for (const pedido of pedidos) ok(await b.nucleo.aprovar(pedido.id));
     await b.nucleo.ocioso();
 
     const resultados = b.nucleo.pendentes();
-    assert.deepEqual(resultados.map((e) => [e.tipo, e.origem, e.destino]).sort(), outras.map((o) => ['resultado', o, principal]).sort());
+    assert.deepEqual(resultados.map((e) => [e.tipo, e.origem, e.destino]).sort(), outros.map((o) => ['resultado', o, mestre]).sort());
     for (const r of resultados) {
-      const de = textos.NOME[r.origem ?? principal];
-      assert.ok(r.texto.includes(`Feito por ${de}: ${textos.NOME[principal]} pede a ${de}: diga oi`), r.texto);
+      const de = nomeDe(r.origem ?? mestre);
+      assert.ok(r.texto.includes(`Feito por ${de}: ${nomeDe(mestre)} pede a ${de}: diga oi`), r.texto);
       ok(await b.nucleo.aprovar(r.id));
     }
     assert.deepEqual(b.nucleo.pendentes(), []);
   }
 });
 
-test('rejeitar pedido ou resultado devolve ao principal um código novo; recusar esse também encerra', async () => {
+test('dois grupos trabalham ao mesmo tempo, cada um com o próprio mestre, sem cruzar', async () => {
+  const b = await montar([C1, M1, G1, C2], [
+    [C1, M1],
+    [G1, C2],
+  ]);
+  iaColaborativa(b, C1, [M1]);
+  iaColaborativa(b, M1, []);
+  iaColaborativa(b, G1, [C2]);
+  iaColaborativa(b, C2, []);
+  ok(await b.nucleo.passarCracha(C1));
+  ok(await b.nucleo.passarCracha(G1));
+  const instrucoes = b.nucleo.pendentes();
+  assert.deepEqual(instrucoes.map((e) => [e.tipo, e.destino]), [['instrucao', C1], ['instrucao', G1]]);
+  assert.ok(instrucoes[0]?.texto.includes('Gemini 1') && !instrucoes[0].texto.includes('Claude 2'), 'o mestre só ganha código de quem encosta nele');
+  for (const e of instrucoes) ok(await b.nucleo.aprovar(e.id));
+
+  await b.nucleo.varrerMestres();
+  assert.deepEqual(b.nucleo.pendentes().map((e) => [e.tipo, e.origem, e.destino]), [
+    ['pedido', C1, M1],
+    ['pedido', G1, C2],
+  ]);
+  for (const e of b.nucleo.pendentes()) ok(await b.nucleo.aprovar(e.id));
+  await b.nucleo.ocioso();
+  assert.deepEqual(b.nucleo.pendentes().map((e) => [e.tipo, e.origem, e.destino]).sort(), [
+    ['resultado', C2, G1],
+    ['resultado', M1, C1],
+  ]);
+});
+
+test('código de outro grupo, ou pra quem não encosta no mestre, não vira pedido', async () => {
+  const b = await montar([C1, M1, G1, C2], [
+    [C1, M1],
+    [M1, G1],
+    [C2, G1],
+  ]);
+  // Um grupo só, em corrente: claude-1 — gemini-1 — chatgpt-1 — claude-2. Mestre: claude-1.
+  ok(await b.nucleo.passarCracha(C1));
+  const instrucao = soUm(b.nucleo, 'instrucao');
+  assert.equal(codigoOpcional(instrucao.texto, 'ChatGPT 1'), undefined, 'quem não encosta no mestre não ganha código');
+  ok(await b.nucleo.aprovar(instrucao.id));
+
+  // Desliga no meio: vira dois grupos; o de baixo ganha o próprio mestre.
+  ok(await b.nucleo.desligar(M1, G1));
+  ok(await b.nucleo.passarCracha(G1));
+  const kDoOutroGrupo = codigo(soUm(b.nucleo, 'instrucao').texto, 'Claude 2');
+  // O claude-1 escreve um bloco com o código do outro grupo: não é dele, não vale.
+  mostrar(ia(b, C1), blocoDePedido(kDoOutroGrupo, 'pedido atravessado'));
+  await b.nucleo.varrerMestres();
+  assert.deepEqual(tiposNaFila(b), ['instrucao']);
+});
+
+test('desligar descarta o que era entre os dois e mais nada', async () => {
+  const b = await montar();
+  ok(await b.nucleo.passarCracha(C1));
+  const instrucao = soUm(b.nucleo, 'instrucao');
+  responder(ia(b, C1), () => `${blocoDePedido(codigo(instrucao.texto, 'Gemini 1'), 'a')}\n\n${blocoDePedido(codigo(instrucao.texto, 'ChatGPT 1'), 'b')}`);
+  ok(await b.nucleo.aprovar(instrucao.id));
+  await b.nucleo.varrerMestres();
+  assert.deepEqual(b.nucleo.pendentes().map((e) => e.destino), [M1, G1]);
+  ok(await b.nucleo.desligar(M1, C1));
+  assert.deepEqual(b.nucleo.pendentes().map((e) => [e.tipo, e.destino]), [['pedido', G1]]);
+});
+
+test('dois chats da mesma IA são dois chats: o mestre pede a "Claude 2" pelo nome', async () => {
+  const b = await montar([C1, C2], [[C1, C2]]);
+  ok(await b.nucleo.passarCracha(C1));
+  const k = codigo(soUm(b.nucleo, 'instrucao').texto, 'Claude 2');
+  mostrar(ia(b, C1), blocoDePedido(k, 'Revise isto.'));
+  await b.nucleo.varrerMestres();
+  const pedido = soUm(b.nucleo, 'pedido');
+  assert.equal(pedido.destino, C2);
+  assert.match(pedido.texto, /Pedido de Claude 1:/);
+});
+
+test('rejeitar pedido ou resultado devolve ao mestre um código novo; recusar esse também encerra', async () => {
   const b = await montar();
   const pedido = await ateOPedido(b);
   ok(b.nucleo.rejeitar(pedido.id));
   const recusa = soUm(b.nucleo, 'instrucao');
-  assert.equal(recusa.destino, 'claude');
-  const k2 = codigo(recusa.texto, 'Gemini');
-  assert.equal(recusa.texto, textos.recusado({ tipo: 'pedido', alvo: 'gemini', codigoNovo: k2 }));
+  assert.equal(recusa.destino, C1);
+  assert.equal(recusa.sobre, M1);
+  const k2 = codigo(recusa.texto, 'Gemini 1');
+  assert.equal(recusa.texto, textos.recusado({ tipo: 'pedido', alvo: 'Gemini 1', codigoNovo: k2 }));
 
   // O Claude repete o bloco velho (código gasto): nada. Com o código novo, vira pedido.
   ok(await b.nucleo.aprovar(recusa.id));
-  await b.nucleo.varrerPrincipal();
+  await b.nucleo.varrerMestres();
   assert.deepEqual(b.nucleo.pendentes(), []);
-  mostrar(b.ias.claude, blocoDePedido(k2, 'De novo.'));
-  await b.nucleo.varrerPrincipal();
+  mostrar(ia(b, C1), blocoDePedido(k2, 'De novo.'));
+  await b.nucleo.varrerMestres();
   const pedido2 = soUm(b.nucleo, 'pedido');
 
-  responder(b.ias.gemini, (recebido) => `feito\n${pronto(codigoDoPronto(recebido))}`);
+  responder(ia(b, M1), (recebido) => `feito\n${pronto(codigoDoPronto(recebido))}`);
   ok(await b.nucleo.aprovar(pedido2.id));
   await b.nucleo.ocioso();
   ok(b.nucleo.rejeitar(soUm(b.nucleo, 'resultado').id));
   const recusa2 = soUm(b.nucleo, 'instrucao');
-  const k3 = codigo(recusa2.texto, 'Gemini');
-  assert.equal(recusa2.texto, textos.recusado({ tipo: 'resultado', alvo: 'gemini', codigoNovo: k3 }));
+  const k3 = codigo(recusa2.texto, 'Gemini 1');
+  assert.equal(recusa2.texto, textos.recusado({ tipo: 'resultado', alvo: 'Gemini 1', codigoNovo: k3 }));
 
   ok(b.nucleo.rejeitar(recusa2.id));
   assert.deepEqual(b.nucleo.pendentes(), []);
@@ -464,8 +559,8 @@ test('rejeitar pedido ou resultado devolve ao principal um código novo; recusar
 });
 
 test('aprovar: id desconhecido é erro; o mesmo envio não vai duas vezes, nem com cliques seguidos', async () => {
-  const b = await montar(['claude']);
-  ok(await b.nucleo.passarCracha('claude'));
+  const b = await montar([C1, G1], [[C1, G1]]);
+  ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
   falhou(await b.nucleo.aprovar('nao-existe'));
 
@@ -475,97 +570,97 @@ test('aprovar: id desconhecido é erro; o mesmo envio não vai duas vezes, nem c
   ok(await primeiro);
   falhou(await segundo);
   falhou(await b.nucleo.aprovar(instrucao.id));
-  assert.deepEqual(b.ias.claude.enviados, [instrucao.texto]);
+  assert.deepEqual(ia(b, C1).enviados, [instrucao.texto]);
 });
 
 test('se o adaptador falha ao mandar, aprovar dá erro e o envio continua na fila', async () => {
   const b = await montar();
   const pedido = await ateOPedido(b);
-  b.ias.gemini.falharProximasLeituras(1);
+  ia(b, M1).falharProximasLeituras(1);
   assert.match(falhou(await b.nucleo.aprovar(pedido.id)), /continua na fila/);
   soUm(b.nucleo, 'pedido');
-  assert.deepEqual(b.ias.gemini.escritos, []);
+  assert.deepEqual(ia(b, M1).escritos, []);
   ok(await b.nucleo.aprovar(pedido.id));
-  assert.deepEqual(b.ias.gemini.escritos, [pedido.texto]);
+  assert.deepEqual(ia(b, M1).escritos, [pedido.texto]);
   await b.nucleo.ocioso();
 });
 
 test('marca nunca se repete na sessão, mesmo com sorteio que repete', async () => {
   // Cada sorteio de 4 letras sai duas vezes seguidas: toda marca nova cai antes numa já emitida.
   let i = 0;
-  const b = await montar(IAS, { sortear: () => Math.floor(i++ / (2 * TAMANHO_MARCA)) % ALFABETO_MARCA.length });
-  ok(await b.nucleo.passarCracha('claude'));
+  const b = await montar(TRES, TRIANGULO, { sortear: () => Math.floor(i++ / (2 * TAMANHO_MARCA)) % ALFABETO_MARCA.length });
+  ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
-  ok(await b.nucleo.desconectar('gemini'));
-  ok(await b.nucleo.plugar('gemini'));
+  ok(await b.nucleo.desligar(C1, M1));
+  ok(await b.nucleo.ligar(C1, M1));
   const pedir = soUm(b.nucleo, 'pedir-contexto');
   const codigos = [
-    codigo(instrucao.texto, 'ChatGPT'),
-    codigo(instrucao.texto, 'Gemini'),
+    codigo(instrucao.texto, 'ChatGPT 1'),
+    codigo(instrucao.texto, 'Gemini 1'),
     codigo(pedir.texto, 'contexto'),
-    codigo(pedir.texto, 'Gemini'),
+    codigo(pedir.texto, 'Gemini 1'),
   ];
   assert.equal(new Set(codigos).size, codigos.length, codigos.join(' '));
 });
 
-test('varrer não lê o principal enquanto ele gera', async () => {
+test('varrer não lê o mestre enquanto ele gera', async () => {
   const b = await montar();
-  ok(await b.nucleo.passarCracha('claude'));
+  ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
-  const bloco = blocoDePedido(codigo(instrucao.texto, 'Gemini'), 'Faça X.');
-  b.ias.claude.aoEnviar = () => [
+  const bloco = blocoDePedido(codigo(instrucao.texto, 'Gemini 1'), 'Faça X.');
+  ia(b, C1).aoEnviar = () => [
     { emMs: 0, texto: bloco, gerando: true },
     { emMs: 5000, texto: `${bloco}\nPronto.`, gerando: false },
   ];
   ok(await b.nucleo.aprovar(instrucao.id));
-  await b.nucleo.varrerPrincipal();
+  await b.nucleo.varrerMestres();
   assert.deepEqual(b.nucleo.pendentes(), []);
   b.relogio.avancar(5000);
-  await b.nucleo.varrerPrincipal();
+  await b.nucleo.varrerMestres();
   soUm(b.nucleo, 'pedido');
 });
 
 test('se o crachá muda enquanto a conversa nova abre, o pedido de contexto velho não entra', async () => {
-  const b = await montar(['claude', 'chatgpt']);
-  ok(await b.nucleo.passarCracha('claude'));
-  ok(await b.nucleo.abrirPainel(b.ias.gemini));
+  const b = await montar([C1, G1], [[C1, G1]]);
+  ok(await b.nucleo.passarCracha(C1));
+  ok(await b.nucleo.abrirChat(M1, 'Gemini 1', ia(b, M1)));
   let liberar = (): void => undefined;
   const portao = new Promise<void>((resolve) => {
     liberar = resolve;
   });
-  const original = b.ias.gemini.abrirConversaNova.bind(b.ias.gemini);
-  b.ias.gemini.abrirConversaNova = async () => {
+  const original = ia(b, M1).abrirConversaNova.bind(ia(b, M1));
+  ia(b, M1).abrirConversaNova = async () => {
     await portao;
     await original();
   };
 
-  const plug = b.nucleo.plugar('gemini');
-  ok(await b.nucleo.passarCracha('chatgpt'));
+  const ligacao = b.nucleo.ligar(C1, M1);
+  ok(await b.nucleo.passarCracha(G1));
   liberar();
-  ok(await plug);
+  ok(await ligacao);
   assert.deepEqual(tiposNaFila(b), ['instrucao']);
-  assert.equal(soUm(b.nucleo, 'instrucao').destino, 'chatgpt');
+  assert.equal(soUm(b.nucleo, 'instrucao').destino, G1);
 });
 
-test('plugar sem conseguir abrir conversa nova dá erro e volta a desplugado', async () => {
-  const b = await montar(['claude']);
-  ok(await b.nucleo.passarCracha('claude'));
-  ok(await b.nucleo.abrirPainel(b.ias.gemini));
-  b.ias.gemini.abrirConversaNova = async () => {
+test('ligar ao mestre sem conseguir abrir conversa nova dá erro e desfaz a linha', async () => {
+  const b = await montar([C1, G1], [[C1, G1]]);
+  ok(await b.nucleo.passarCracha(C1));
+  ok(await b.nucleo.abrirChat(M1, 'Gemini 1', ia(b, M1)));
+  ia(b, M1).abrirConversaNova = async () => {
     throw new Error('botão de conversa nova sumiu');
   };
-  assert.match(falhou(await b.nucleo.plugar('gemini')), /botão de conversa nova sumiu/);
-  assert.equal(b.nucleo.foto().paineis.gemini.plug, 'desplugado');
+  assert.match(falhou(await b.nucleo.ligar(C1, M1)), /botão de conversa nova sumiu/);
+  assert.deepEqual(b.nucleo.foto().linhas.map((l) => [l.a, l.b]), [[C1, G1]]);
   assert.deepEqual(tiposNaFila(b), ['instrucao']);
 });
 
-test('painel: abrir de novo com outro adaptador é erro; fechado, aceita um adaptador novo', async () => {
-  const b = await montar(['gemini']);
-  falhou(await b.nucleo.abrirPainel(new AdaptadorFalso('gemini', b.relogio)));
-  ok(await b.nucleo.abrirPainel(b.ias.gemini));
-  ok(await b.nucleo.fecharPainel('gemini'));
-  assert.deepEqual(b.nucleo.foto().paineis.gemini, { aberto: false, plug: 'desplugado' });
-  ok(await b.nucleo.abrirPainel(new AdaptadorFalso('gemini', b.relogio)));
+test('chat: abrir de novo com outro adaptador é erro; fechado, aceita um adaptador novo', async () => {
+  const b = await montar([M1], []);
+  falhou(await b.nucleo.abrirChat(M1, 'Gemini 1', new AdaptadorFalso('gemini', b.relogio)));
+  ok(await b.nucleo.abrirChat(M1, 'Gemini 1', ia(b, M1)));
+  ok(await b.nucleo.fecharChat(M1));
+  assert.deepEqual(b.nucleo.foto().chats, []);
+  ok(await b.nucleo.abrirChat(M1, 'Gemini 1', new AdaptadorFalso('gemini', b.relogio)));
 });
 
 test('inscrever avisa quando estado ou fila mudam; ouvinte com defeito não quebra; cancelar para os avisos', async () => {
@@ -579,7 +674,7 @@ test('inscrever avisa quando estado ou fila mudam; ouvinte com defeito não queb
   const pedido = await ateOPedido(b);
   const ateAqui = avisos;
   assert.ok(ateAqui >= 3, `passar crachá, aprovar e varrer avisam (${ateAqui})`);
-  responder(b.ias.gemini, (recebido) => `feito\n${pronto(codigoDoPronto(recebido))}`);
+  responder(ia(b, M1), (recebido) => `feito\n${pronto(codigoDoPronto(recebido))}`);
   ok(await b.nucleo.aprovar(pedido.id));
   await b.nucleo.ocioso();
   assert.ok(avisos >= ateAqui + 2, 'aprovar e a chegada do resultado avisam');
@@ -587,25 +682,25 @@ test('inscrever avisa quando estado ou fila mudam; ouvinte com defeito não queb
 
   cancelar();
   const antes = avisos;
-  ok(await b.nucleo.pausar('gemini'));
+  ok(await b.nucleo.pausarLinha(C1, M1));
   assert.equal(avisos, antes);
 });
 
-test('origem pausada não repassa: o resultado de uma IA pausada espera ela voltar', async () => {
+test('linha pausada também segura a volta: o resultado espera a linha ser retomada', async () => {
   const b = await montar();
   const pedido = await ateOPedido(b);
   const p = codigoDoPronto(pedido.texto);
-  responder(b.ias.gemini, () => `Feito.\n${pronto(p)}`);
+  responder(ia(b, M1), () => `Feito.\n${pronto(p)}`);
   ok(await b.nucleo.aprovar(pedido.id));
   await b.nucleo.ocioso();
   const resultado = soUm(b.nucleo, 'resultado');
 
-  ok(await b.nucleo.pausar('gemini'));
+  ok(await b.nucleo.pausarLinha(C1, M1));
   falhou(await b.nucleo.aprovar(resultado.id));
   assert.deepEqual(b.nucleo.pendentes().map((e) => e.id), [resultado.id]);
-  assert.equal(b.ias.claude.escritos.length, 1, 'só a instrução chegou no principal');
+  assert.equal(ia(b, C1).escritos.length, 1, 'só a instrução chegou no mestre');
 
-  ok(await b.nucleo.plugar('gemini'));
+  ok(await b.nucleo.retomarLinha(C1, M1));
   ok(await b.nucleo.aprovar(resultado.id));
-  assert.equal(b.ias.claude.escritos.length, 2);
+  assert.equal(ia(b, C1).escritos.length, 2);
 });

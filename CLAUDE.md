@@ -9,10 +9,11 @@ Máquina: Pop!_OS (Linux), 5,5 GB de RAM.
 - Chat pode ser escondido (continua gastando RAM) ou fechado (libera RAM e sai da conexão).
 - Modos da v1: **delegar** (o principal) e **comparar**. Mesa redonda (IAs se vendo ao vivo) fica fora.
 - Tudo que a janela manda por conta própria (bloco de delegação, resultado, contexto de entrada) mostra prévia e espera meu OK. O que eu digito e envio já é o meu OK.
-- **Crachá**: "principal" é um papel, não uma IA fixa. Eu passo o crachá com um clique. Quem está com ele escreve os pedidos pras outras.
+- **Crachá**: "principal" (o mestre) é um papel, não uma IA fixa. Eu passo o crachá com um clique. Quem está com ele escreve os pedidos pras outras.
+- **Grupos**: chats ligados entre si (direto ou por outros) formam um grupo. Cada grupo trabalha sozinho e tem o próprio mestre: um crachá por grupo.
 - **Plug**: é uma linha que eu ligo entre dois chats na mesa. Só troca mensagem quem está ligado por uma linha; chat sem linha é chat normal. Eu ligo e desligo as linhas na mão.
-- Em aberto (decidir no bloco das linhas): o que o crachá faz com chats ligados entre si mas não a quem está com ele, e se pausar e desconectar valem pra linha ou pro chat. As regras abaixo vieram de antes da linha e continuam valendo até lá.
-- Painel desplugado é chat normal. Plugar abre conversa nova na IA plugada, e quem tem o crachá manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar mantém a conversa e para de repassar. Desconectar faz a próxima conexão abrir conversa nova.
+- Ligar alguém ao mestre abre conversa nova nesse alguém, e o mestre manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar a linha mantém as conversas e para de repassar. Desligar faz a próxima ligação ao mestre abrir conversa nova.
+- Feito na construção, falta eu confirmar: o mestre delega só pra quem encosta nele; pausar e desligar valem pra linha; ligar dois grupos que têm mestre deixa o mestre do grupo de onde a linha saiu; chat que fica sem linha perde o crachá.
 - **Comparar**: escrevo uma vez na caixa da janela e vai pros plugados. Comparo olhando os painéis. O que escrevo na caixa de cada IA fica só nela.
 - Arquivos (imagem, vídeo) entre chats: na mão na v1. Automático depois, como operação nova nos adaptadores.
 
