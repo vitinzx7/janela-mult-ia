@@ -64,10 +64,12 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
 - Na barra de cima: uma ficha por chat, com a bolinha do semáforo (verde: o adaptador acha o que precisa;
   vermelha: com o que falta, ex.: `caixa`, `login`; cinza: carregando), o `+`, que abre ali mesmo as 3 IAs
   pra abrir mais um chat (claude-2, claude-3...), o aviso e o `⚙ Config`.
-- `⚙ Config` abre, na direita e por cima dos chats, seções que abrem e fecham: Aprovação (abre sozinha
-  quando chega envio), Grupos e linhas (o modo de cada grupo; pausar, retomar, desligar) e Testes. Menu
-  que abrisse a partir da barra ficaria atrás dos chats (cada chat é uma camada nativa por cima da mesa);
-  por isso o `+` e o `⋯` abrem na própria barra, e o resto mora no Config.
+- `⚙ Config` abre, na direita e por cima dos chats, **todas as opções** em seções que abrem e fecham:
+  Aprovação (abre sozinha quando chega envio); Chats (abrir mais um e, por chat, tudo o que se faz nele: as
+  mesmas ações da barra de título e do `⋯`, mais ligar um no outro); Grupos e linhas (o modo de cada grupo, a
+  memória, pausar, retomar, desligar); Comparar; e Avançado (testes, esquecer a arrumação, atalhos). Menu que
+  abrisse a partir da barra ficaria atrás dos chats (cada chat é uma camada nativa por cima da mesa); por isso
+  o `+` e o `⋯` abrem na própria barra, e o resto mora no Config.
 - Partida: um chat de cada IA, lado a lado. Chat a mais nasce menor, em diagonal, sem cair exatamente em
   cima de outro. Encolher a janela empurra os chats pra dentro; crescer devolve cada um pro lugar escolhido.
 - **Lembra a arrumação**: a janela reabre os mesmos chats, no mesmo lugar, escondidos ou maximizados como
@@ -76,7 +78,7 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
   dados; arquivo estragado vale como "sem arrumação" e abre um chat de cada IA. A janela nunca abre maior que a tela.
 - **Maximizar**: `▢` na barra de título (ou dois toques nela) faz o chat ocupar a janela toda; `❐` (ou dois
   toques, ou arrastar) restaura.
-- Em `⚙ Config › Testes`: "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta
+- Em `⚙ Config › Avançado › Testes`: "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta
   1 mensagem por chat; "Testar anexo" não envia nada (ver "Teste do anexo" abaixo). O resultado de cada
   chat aparece ali.
 
@@ -122,7 +124,7 @@ Pra consertar medindo em vez de chutar, o teste agora registra a estrutura da p�
 - Do texto da página só sai o rótulo dos botões perto da caixa, curto e nunca com @. Título de conversa,
   id de mensagem e texto de resposta não saem (`test/scripts.test.ts` e `npm run test:electron` conferem).
 
-Pra rodar: `npm start 2>&1 | tee .smoke/app.log`, esperar as 3 bolinhas verdes, abrir `⚙ Config › Testes`,
+Pra rodar: `npm start 2>&1 | tee .smoke/app.log`, esperar as 3 bolinhas verdes, abrir `⚙ Config › Avançado › Testes`,
 clicar em "Testar adaptadores" e esperar o resultado das 3 ali (até uns 3 min se uma falhar). O teste vai uma IA por vez
 (o foco e o teclado são do chat testado), então uma que falha segura as seguintes até o tempo esgotar.
 
@@ -143,7 +145,7 @@ clicar em "Testar adaptadores" e esperar o resultado das 3 ali (até uns 3 min s
 
 Medição pra "memória única": dá pra anexar um arquivo na caixa de cada site pelo programa, sem enviar?
 
-- "Testar anexo" (`⚙ Config › Testes`) **não envia nada**. Em cada chat aberto: abre conversa nova, cria um
+- "Testar anexo" (`⚙ Config › Avançado › Testes`) **não envia nada**. Em cada chat aberto: abre conversa nova, cria um
   `anexo-xxxxxx.txt` com uma frase de teste e tenta três jeitos, nesta ordem, parando no primeiro que
   faz o nome do arquivo aparecer na página: `colar` (finge um Ctrl+V com o arquivo), `soltar` (finge
   arrastar o arquivo pra caixa) e `input` (põe o arquivo no `<input type="file">` da página).
