@@ -437,15 +437,15 @@ async function testarAnexos(): Promise<void> {
   }
 }
 
-// ---------- levar uma conversa antiga pra memória única ----------
+// ---------- guardar uma conversa antiga na memória única ----------
 
-/** Lê a conversa aberta no chat (a página rola sozinha) e põe na memória do grupo. No log, só contagens. */
-async function levarConversa(v: ChatVivo): Promise<void> {
+/** Guarda na memória do grupo a conversa aberta no chat (a página rola sozinha). No log, só contagens. */
+async function guardarConversa(v: ChatVivo): Promise<void> {
   if (lendoConversa.has(v.id)) return;
   lendoConversa.add(v.id);
-  avisar(`Lendo a conversa de ${v.rotulo}: a página vai rolar até o começo e voltar. Não mexa nela até terminar.`);
+  avisar(`Guardando a conversa de ${v.rotulo}: a página vai rolar até o começo e voltar. Não mexa nela até terminar.`);
   try {
-    const r = await nucleo.levarConversa(v.id);
+    const r = await nucleo.guardarConversa(v.id);
     log(`CONVERSA ${v.id} ${JSON.stringify(v.doSite?.ultimaColheita() ?? null)}`);
     if (!r.ok) {
       avisar(r.erro);
@@ -677,11 +677,11 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
     case 'cracha':
       void nucleo.passarCracha(v.id).then(avisarSeErro);
       return;
-    case 'historico-inteiro':
-      void nucleo.levarHistoricoInteiro(v.id).then((r) => avisarDoAnexo(v.id, r, true));
+    case 'receber-memoria':
+      void nucleo.receberMemoriaInteira(v.id).then((r) => avisarDoAnexo(v.id, r, true));
       return;
-    case 'levar-conversa':
-      void levarConversa(v);
+    case 'guardar-conversa':
+      void guardarConversa(v);
       return;
     default:
       return c satisfies never;

@@ -70,10 +70,10 @@ export type ComandoDaMoldura =
   | { readonly tipo: 'cancelar-ligar' }
   /** Dá a este chat o crachá do grupo dele. */
   | { readonly tipo: 'cracha' }
-  /** Memória única: anexa neste chat a conversa inteira do grupo (sem enviar). */
-  | { readonly tipo: 'historico-inteiro' }
-  /** Memória única: lê a conversa aberta neste chat e põe na memória do grupo. */
-  | { readonly tipo: 'levar-conversa' };
+  /** Memória única, da memória pro chat: anexa neste chat tudo o que o grupo guardou (sem enviar). */
+  | { readonly tipo: 'receber-memoria' }
+  /** Memória única, do chat pra memória: lê a conversa aberta neste chat e guarda na memória do grupo. */
+  | { readonly tipo: 'guardar-conversa' };
 
 /**
  * Como a moldura aparece durante uma ligação: nenhuma em andamento; este é de onde a linha sai; este
@@ -201,8 +201,8 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
     case 'ligar-aqui':
     case 'cancelar-ligar':
     case 'cracha':
-    case 'historico-inteiro':
-    case 'levar-conversa':
+    case 'receber-memoria':
+    case 'guardar-conversa':
       return { tipo: o['tipo'] };
     case 'gesto': {
       const l = lados(o['lados']);
