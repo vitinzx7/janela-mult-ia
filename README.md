@@ -14,9 +14,9 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 | 3b | Mesa: chats soltos, mais de um por IA | `main` (`npm start`) | feito; usado no teste logado do delegar (09/11) |
 | 4 | Plug como linha entre chats, crachá e aprovação | `main` (`npm start`) | feito; usado no teste logado do delegar (09/11) |
 | 5 | Delegar de ponta a ponta | `main` | Claude 1 → Gemini 1 passou logado (09/11); falta cada IA segurar o crachá e delegar pras outras duas, e aprovar as marcas |
-| 6 | Comparar | — | núcleo pronto (testado com falsos); falta a caixa da janela e o jeito de ligar o modo |
+| 6 | Comparar | `main` (`npm start`) | feito: caixa embaixo da janela (Config › Comparar); falta o teu teste com os sites |
 | — | Memória única (modo por grupo) | `main` (`npm start`) | feito; falta o teu teste com os sites |
-| — | Modo agente: contexto de entrada por botão | — | pedido em 09/11; falta construir |
+| — | Modo agente: contexto de entrada por botão | `main` (`npm start`) | feito (`⋯ › passar contexto`); falta o teu teste com os sites |
 
 O spike fica fora da `main` de propósito: é pra aprender (o login funciona? quanto pesa?) e depois
 jogar fora.
@@ -210,6 +210,18 @@ Regras (as com * foram decididas na construção e estão no CLAUDE.md pra confi
   entre os dois.*
 - Ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu.*
 - Chat que fica sem linha perde o crachá.*
+
+## Comparar (etapa 6)
+
+Escrever uma vez e mandar pra todos os chats ligados, pra comparar as respostas lado a lado.
+
+- Ligar: `⚙ Config › Comparar › Comparar`. Aparece uma caixa embaixo da janela, e os chats sobem pra caber.
+- Vai pra quem tem pelo menos uma linha ativa, fora os grupos em memória única (lá não tem caixa única). A
+  caixa mostra pra quem vai. `Ctrl+Enter` ou "Enviar" mandam; digitar e enviar já é o seu OK, então não passa
+  pela Aprovação.
+- O texto só sai da caixa quando o envio dá certo; se algum chat falhar, o aviso diz qual e o texto fica.
+- "sair do comparar" (na caixa) ou `Config › Comparar › Delegar` voltam: a caixa some e os chats voltam pro lugar.
+- O que você escreve na caixa de cada IA continua só nela.
 
 ## Memória única (testada logada em 09/11)
 

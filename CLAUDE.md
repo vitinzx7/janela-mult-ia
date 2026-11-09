@@ -14,7 +14,7 @@ Máquina: Pop!_OS (Linux), 5,5 GB de RAM.
 - **Plug**: é uma linha que eu ligo entre dois chats na mesa. Só troca mensagem quem está ligado por uma linha; chat sem linha é chat normal. Eu ligo e desligo as linhas na mão.
 - Ligar alguém ao mestre abre conversa nova nesse alguém, e o mestre manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar a linha mantém as conversas e para de repassar. Desligar faz a próxima ligação ao mestre abrir conversa nova. (No modo agente, o contexto de entrada passou a ser por botão: ver "Modos por grupo".)
 - Feito na construção, falta eu confirmar: o mestre delega só pra quem encosta nele; pausar e desligar valem pra linha; ligar dois grupos que têm mestre deixa o mestre do grupo de onde a linha saiu; chat que fica sem linha perde o crachá.
-- **Comparar**: escrevo uma vez na caixa da janela e vai pros plugados. Comparo olhando os painéis. O que escrevo na caixa de cada IA fica só nela.
+- **Comparar**: escrevo uma vez na caixa da janela e vai pros plugados. Comparo olhando os painéis. O que escrevo na caixa de cada IA fica só nela. (Feito em 09/11: a caixa fica embaixo da janela, ligada em Config › Comparar; não vai pra grupo em memória única.)
 - Arquivos (imagem, vídeo) entre chats: na mão na v1. Automático depois, como operação nova nos adaptadores.
 
 ## Modos por grupo (pedido em 09/11/2026)
