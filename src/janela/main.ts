@@ -25,6 +25,7 @@ import {
   validarComandoDoPainel,
 } from './ipc';
 import type {
+  AbaDoPainel,
   AcaoDoChat,
   ChatNoPainel,
   ComandoDaMesa,
@@ -94,6 +95,7 @@ let janela: BaseWindow | null = null;
 let fundo: WebContentsView | null = null;
 let painel: WebContentsView | null = null;
 let painelAberto = false;
+let abaDoPainel: AbaDoPainel = 'config';
 let mesa: Mesa;
 let nucleo: Nucleo;
 /** O chat de onde sai a linha que o Vitin está ligando (null = nenhuma ligação em andamento). */
@@ -319,9 +321,10 @@ function reencaixarTudo(): void {
   for (const id of vivos.keys()) aplicarQuadro(id);
 }
 
-function mostrarPainel(abrir: boolean): void {
+function mostrarPainel(abrir: boolean, aba?: AbaDoPainel): void {
   if (janela === null || painel === null) return;
   painelAberto = abrir;
+  if (aba !== undefined) abaDoPainel = aba;
   painel.setVisible(abrir);
   if (abrir) janela.contentView.addChildView(painel);
   enviarEstado();
@@ -655,6 +658,7 @@ function estadoDaMesa(): EstadoDaMesa {
     linhas: nucleo.foto().linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado })),
     pendentes: nucleo.pendentes().length,
     painelAberto,
+    aba: abaDoPainel,
     aviso,
     comparar: {
       ligado: comparando(),
@@ -727,6 +731,7 @@ function estadoDoPainel(): EstadoDoPainel {
   const foto = nucleo.foto();
   const nome = (id: string | null): string | null => (id === null ? null : nucleo.nome(id));
   return {
+    aba: abaDoPainel,
     ias: SITES.map((s) => ({ ia: s.ia, nome: s.nome })),
     chats: [...vivos.values()].map(chatNoPainel),
     pendentes: nucleo.pendentes().map((e) => ({
@@ -811,8 +816,10 @@ function executarDaMesa(c: ComandoDaMesa): void {
     case 'adicionar-chat':
       abrirChat(c.ia);
       return;
-    case 'alternar-painel':
-      mostrarPainel(!painelAberto);
+    case 'abrir-painel':
+      // Clicar no botão da aba que já está aberta fecha o painel; senão abre (ou troca) pra ela.
+      if (painelAberto && abaDoPainel === c.aba) mostrarPainel(false);
+      else mostrarPainel(true, c.aba);
       return;
     case 'modo-da-janela':
       void mudarModoDaJanela(c.modo);
@@ -1012,6 +1019,10 @@ function executarDoPainel(c: ComandoDoPainel): void {
     case 'ligar':
       if (vivos.has(c.de) && vivos.has(c.para)) ligarChats(c.de, c.para);
       return;
+    case 'aba':
+      abaDoPainel = c.aba;
+      enviarEstado();
+      return;
     case 'modo-da-janela':
       void mudarModoDaJanela(c.modo);
       return;
@@ -1185,7 +1196,7 @@ void app.whenReady().then(() => {
   nucleo.inscrever(() => {
     // Chegou coisa nova pra aprovar: o painel abre sozinho, porque o envio espera o OK do Vitin.
     const n = nucleo.pendentes().length;
-    if (n > pendentesVistos && !painelAberto) mostrarPainel(true);
+    if (n > pendentesVistos && (!painelAberto || abaDoPainel !== 'aprovacao')) mostrarPainel(true, 'aprovacao');
     pendentesVistos = n;
     enviarEstado();
   });

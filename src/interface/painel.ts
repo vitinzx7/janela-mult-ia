@@ -34,6 +34,7 @@
   }
   interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null }
   interface EstadoUi {
+    aba: 'aprovacao' | 'config';
     ias: { ia: string; nome: string }[];
     chats: ChatUi[];
     pendentes: EnvioUi[];
@@ -48,7 +49,7 @@
   }
   interface ApiDoPainel {
     pedirEstado(): Promise<EstadoUi>;
-    comando(c: { tipo: string; id?: string; a?: string; b?: string; chat?: string; modo?: string; ia?: string; acao?: string; de?: string; para?: string }): Promise<boolean>;
+    comando(c: { tipo: string; id?: string; a?: string; b?: string; chat?: string; modo?: string; ia?: string; acao?: string; de?: string; para?: string; aba?: string }): Promise<boolean>;
     aoMudar(cb: (e: EstadoUi) => void): void;
   }
   const api = (window as unknown as { painel: ApiDoPainel }).painel;
@@ -87,8 +88,6 @@
     }
   }
 
-  /** Quantos envios havia no último desenho: chegou envio novo, a seção de aprovação abre sozinha. */
-  let pendentesVistos = 0;
   /** As listas de linhas e as memórias que o Vitin deixou abertas (por grupo), pra o redesenho não fechar. */
   const linhasAbertas = new Set<string>();
   const memoriasAbertas = new Set<string>();
@@ -139,12 +138,10 @@
     return bloco;
   }
 
-  function desenharFila(estado: EstadoUi, secao: HTMLDetailsElement, fila: HTMLElement): void {
+  function desenharFila(estado: EstadoUi, fila: HTMLElement): void {
     const n = estado.pendentes.length;
     const contagem = document.getElementById('n-fila');
     if (contagem) contagem.textContent = n > 0 ? String(n) : '';
-    if (n > pendentesVistos) secao.open = true;
-    pendentesVistos = n;
     fila.replaceChildren(
       ...(n === 0
         ? [el('p', 'Nada esperando o seu OK.', 'vazio')]
@@ -412,15 +409,20 @@
   function desenhar(estado: EstadoUi): void {
     ultimoEstado = estado;
     const aviso = document.getElementById('aviso');
-    const secaoFila = document.getElementById('sec-fila') as HTMLDetailsElement | null;
     const fila = document.getElementById('fila');
     const chats = document.getElementById('chats');
     const linhas = document.getElementById('linhas');
     const avancado = document.getElementById('avancado');
     const comparar = document.getElementById('comparar');
-    if (!aviso || !secaoFila || !fila || !chats || !linhas || !avancado || !comparar) return;
+    if (!aviso || !fila || !chats || !linhas || !avancado || !comparar) return;
     aviso.textContent = estado.aviso ?? '';
-    desenharFila(estado, secaoFila, fila);
+    // Duas abas: a Aprovação (só a fila) e a Config (o resto).
+    for (const aba of ['aprovacao', 'config'] as const) {
+      document.getElementById(`aba-${aba}`)?.classList.toggle('ativa', estado.aba === aba);
+      const pagina = document.getElementById(`pagina-${aba}`);
+      if (pagina) pagina.hidden = estado.aba !== aba;
+    }
+    desenharFila(estado, fila);
     desenharChats(estado, chats);
     desenharGrupos(estado, linhas);
     desenharComparar(estado, comparar);
@@ -428,6 +430,8 @@
   }
 
   document.getElementById('fechar')?.addEventListener('click', () => void api.comando({ tipo: 'fechar-painel' }));
+  document.getElementById('aba-aprovacao')?.addEventListener('click', () => void api.comando({ tipo: 'aba', aba: 'aprovacao' }));
+  document.getElementById('aba-config')?.addEventListener('click', () => void api.comando({ tipo: 'aba', aba: 'config' }));
   api.aoMudar(desenhar);
   void api.pedirEstado().then(desenhar);
 })();

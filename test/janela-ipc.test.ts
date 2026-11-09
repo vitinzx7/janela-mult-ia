@@ -39,7 +39,11 @@ test('id de chat: IA conhecida e número de 1 a 999', () => {
 test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
   assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), { tipo: 'adicionar-chat', ia: 'claude' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), { tipo: 'mostrar-chat', id: 'gemini-2' });
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'alternar-painel', x: 1 }), { tipo: 'alternar-painel' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'aprovacao', x: 1 }), { tipo: 'abrir-painel', aba: 'aprovacao' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'config' }), { tipo: 'abrir-painel', aba: 'config' });
+  assert.equal(validarComandoDaMesa({ tipo: 'abrir-painel' }), null);
+  assert.equal(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'segredos' }), null);
+  assert.equal(validarComandoDaMesa({ tipo: 'alternar-painel' }), null, 'o comando antigo não vale mais');
   assert.deepEqual(validarComandoDaMesa({ tipo: 'modo-da-janela', modo: 'comparar' }), { tipo: 'modo-da-janela', modo: 'comparar' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'comparar-enviar', texto: 'oi\ntudo bem?', para: 'x' }), { tipo: 'comparar-enviar', texto: 'oi\ntudo bem?' });
   for (const x of [
@@ -98,6 +102,8 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   }
   assert.deepEqual(validarComandoDoPainel({ tipo: 'ligar', de: 'claude-1', para: 'gemini-2' }), { tipo: 'ligar', de: 'claude-1', para: 'gemini-2' });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'delegar' }), { tipo: 'modo-da-janela', modo: 'delegar' });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'aba', aba: 'config' }), { tipo: 'aba', aba: 'config' });
+  assert.equal(validarComandoDoPainel({ tipo: 'aba', aba: 'x' }), null);
   assert.equal(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'agente' }), null);
   for (const x of [
     { tipo: 'adicionar-chat', ia: 'grok' },

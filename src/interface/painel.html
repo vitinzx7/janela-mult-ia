@@ -8,13 +8,24 @@
 <link rel="stylesheet" href="painel.css">
 </head>
 <body>
-<header><strong>Config</strong><button id="fechar" type="button" title="Fechar (a fila continua; reabre pelo ⚙ na barra de cima)">×</button></header>
+<header>
+<nav class="abas">
+<button id="aba-aprovacao" type="button" title="O que a janela quer mandar por conta própria e espera o seu OK">Aprovação <span id="n-fila" class="contagem"></span></button>
+<button id="aba-config" type="button" title="Chats, grupos e linhas, comparar e avançado">⚙ Config</button>
+</nav>
+<button id="fechar" type="button" title="Fechar (a fila continua; reabre pela barra de cima)">×</button>
+</header>
 <p id="aviso"></p>
-<details id="sec-fila"><summary>Aprovação <span id="n-fila" class="contagem"></span></summary><section id="fila"></section></details>
+<main id="pagina-aprovacao">
+<p class="dica">O que a janela manda por conta própria (instrução, pedido, contexto, resposta) espera o seu OK aqui, com o texto exato que vai ser colado. O que você digita e envia não passa por aqui.</p>
+<section id="fila"></section>
+</main>
+<main id="pagina-config" hidden>
 <details id="sec-chats" open><summary>Chats <span id="n-chats" class="numero"></span></summary><section id="chats"></section></details>
 <details id="sec-grupos" open><summary>Grupos e linhas <span id="n-grupos" class="numero"></span></summary><section id="linhas"></section></details>
 <details id="sec-comparar"><summary>Comparar <span id="modo-janela" class="numero"></span></summary><section id="comparar"></section></details>
 <details id="sec-avancado"><summary>Avançado</summary><section id="avancado"></section></details>
+</main>
 <script src="painel.js"></script>
 </body>
 </html>
