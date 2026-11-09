@@ -7,9 +7,9 @@ function tipoDoScript(s: string): TipoScript {
   // As medições trazem uma marca no começo; vêm antes porque o corpo delas parece com os outros.
   if (s.includes('/*raio-x*/')) return 'raio-x';
   if (s.includes('/*botoes*/')) return 'botoes';
+  if (s.includes('/*ler*/')) return 'ler';
   if (s.includes('selectAll')) return 'limpar';
   if (s.includes('el.focus(); return s;')) return 'focar';
-  if (s.includes('todos.length')) return 'ler';
   if (s.includes('return true;')) return 'gerando';
   if (s.includes('.length;')) return 'contar';
   return 'achar';

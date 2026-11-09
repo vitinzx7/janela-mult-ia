@@ -2,6 +2,8 @@
 // os argumentos entram por JSON.stringify, nunca por concatenação de texto cru.
 // Cuidado: dentro da crase, barra invertida some ("\s" vira "s"). Regex do script leva barra dobrada: \\s, \\w.
 
+import type { LeituraDeResposta } from './seletores';
+
 const j = (v: unknown): string => JSON.stringify(v);
 
 const VISIVEL = `const visivel = (el) => el.getClientRects().length > 0;`;
@@ -44,13 +46,28 @@ export function scriptLimparCaixa(seletor: string): string {
   })()`;
 }
 
-/** innerText (sem espaços nas pontas) da última resposta, ou null se não há nenhuma. */
-export function scriptLerUltimaResposta(candidatos: readonly string[]): string {
-  return `(() => {
-    for (const s of ${j(candidatos)}) {
-      const todos = document.querySelectorAll(s);
-      if (todos.length === 0) continue;
-      const texto = (todos[todos.length - 1].innerText || '').trim();
+/**
+ * Texto da última resposta (sem espaços nas pontas), ou null se não há nenhuma. Vale o primeiro
+ * candidato que acha alguma mensagem. Dentro da última, junta só os blocos de conteúdo (bloco dentro
+ * de bloco conta uma vez); mensagem ainda sem bloco, com a IA só raciocinando, é null.
+ */
+export function scriptLerUltimaResposta(leituras: readonly LeituraDeResposta[]): string {
+  return `(() => { /*ler*/
+    for (const l of ${j(leituras)}) {
+      const mensagens = document.querySelectorAll(l.mensagem);
+      if (mensagens.length === 0) continue;
+      const ultima = mensagens[mensagens.length - 1];
+      let texto = '';
+      if (l.conteudo === undefined) texto = ultima.innerText || '';
+      else {
+        const blocos = [...ultima.querySelectorAll(l.conteudo)];
+        texto = blocos
+          .filter((b) => !blocos.some((outro) => outro !== b && outro.contains(b)))
+          .map((b) => (b.innerText || '').trim())
+          .filter((t) => t !== '')
+          .join('\\n\\n');
+      }
+      texto = texto.trim();
       return texto === '' ? null : texto;
     }
     return null;
@@ -95,11 +112,16 @@ export const DESCREVER_ELEMENTO = `const IDENT = /^[\\w:.-]{1,40}$/;
       const classes = [...el.classList].slice(0, 6).map((c) => c.slice(0, 40));
       return classes.length > 0 ? d + '.' + classes.join('.') : d;
     };
+    // Diz de onde veio cada rótulo (aria-label, title ou, sem os dois, o texto), pra o seletor sair certo.
     const rotulo = (el) => {
       // Espaço em branco vira um espaço só: rótulo com quebra de linha não forja linha no log.
-      const r = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.innerText || '').slice(0, 24)).replace(/\\s+/g, ' ').trim();
-      if (r === '') return '';
-      return r.includes('@') ? ' "(rótulo com arroba omitido)"' : ' "' + r.slice(0, 40) + '"';
+      const limpo = (v) => (v || '').replace(/\\s+/g, ' ').trim();
+      const fontes = [['aria-label', limpo(el.getAttribute('aria-label'))], ['title', limpo(el.getAttribute('title'))]].filter(([, v]) => v !== '');
+      if (fontes.length === 0) fontes.push(['texto', limpo((el.innerText || '').slice(0, 24))]);
+      return fontes
+        .filter(([, v]) => v !== '')
+        .map(([de, v]) => ' ' + de + '="' + (v.includes('@') ? '(omitido: tinha arroba)' : v.slice(0, 40)) + '"')
+        .join('');
     };`;
 
 // Tamanho do texto do elemento e se ele está escondido (sem caixa na tela, ou por CSS).

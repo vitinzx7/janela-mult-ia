@@ -1,6 +1,6 @@
 import type { Adaptador, IaId, Relogio, Saude } from '../nucleo/tipos';
 import type { Pagina } from './pagina';
-import { SITES_WEB, type SiteWeb } from './seletores';
+import { SITES_WEB, seletoresDeResposta, type SiteWeb } from './seletores';
 import {
   scriptAcharCaixa,
   scriptBotoesPertoDaCaixa,
@@ -144,15 +144,15 @@ export class AdaptadorWeb implements AdaptadorDoSite {
       contagens: {
         caixa: await contar(this.site.caixa),
         parar: await contar(this.site.parar),
-        resposta: await contar(this.site.resposta),
+        resposta: await contar(seletoresDeResposta(this.site.resposta)),
       },
     };
   }
 
   // As duas medições ficam fora do registrar: diagnóstico que falha não acende o semáforo.
   raioX(procurar: string): Promise<unknown> {
-    const { caixa, parar, resposta } = this.site;
-    return this.pagina.executar(scriptRaioX({ procurar, caixa, parar, resposta }));
+    const { caixa, parar } = this.site;
+    return this.pagina.executar(scriptRaioX({ procurar, caixa, parar, resposta: seletoresDeResposta(this.site.resposta) }));
   }
 
   async botoesPertoDaCaixa(): Promise<readonly string[] | null> {
