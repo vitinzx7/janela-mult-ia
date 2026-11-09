@@ -1,0 +1,67 @@
+# Janela Multi-IA
+
+Programa pessoal (não vou distribuir) que junta os chats web do Claude, do ChatGPT e do Gemini numa janela só, cada um com o meu login. Só assinatura, pelas páginas de chat de verdade. Nada de API.
+
+Máquina: Pop!_OS (Linux), 5,5 GB de RAM.
+
+## Decisões fechadas
+- Electron + TypeScript (strict). Uma janela, um painel (`WebContentsView`) por IA. As 3 IAs já na v1.
+- Painel pode ser escondido (continua gastando RAM) ou fechado (libera RAM e sai da conexão).
+- Modos da v1: **delegar** (o principal) e **comparar**. Mesa redonda (IAs se vendo ao vivo) fica fora.
+- Tudo que a janela manda por conta própria (bloco de delegação, resultado, contexto de entrada) mostra prévia e espera meu OK. O que eu digito e envio já é o meu OK.
+- **Crachá**: "principal" é um papel, não uma IA fixa. Eu passo o crachá com um clique. Quem está com ele escreve os pedidos pras outras.
+- **Plug**: painel desplugado é chat normal. Plugar abre conversa nova na IA plugada, e quem tem o crachá manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar mantém a conversa e para de repassar. Desconectar faz a próxima conexão abrir conversa nova.
+- **Comparar**: escrevo uma vez na caixa da janela e vai pros plugados. Comparo olhando os painéis. O que escrevo na caixa de cada IA fica só nela.
+- Arquivos (imagem, vídeo) entre chats: na mão na v1. Automático depois, como operação nova nos adaptadores.
+
+## Arquitetura
+- **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação e marcas. Nunca toca em HTML.
+- **Adaptadores** (um por site), todos com as mesmas operações: abrir conversa nova, escrever, enviar, ler a última resposta, dizer se ainda está gerando e checar a própria saúde.
+- Seletores de cada site num arquivo só. Um semáforo na interface mostra qual adaptador parou de achar o elemento.
+- Quem procura os blocos no texto é o núcleo, então qualquer IA pode segurar o crachá.
+
+## Protocolo do delegar
+1. Quem tem o crachá escreve o pedido entre uma marca de início e uma de fim.
+2. A janela acha o bloco e mostra a prévia. Eu aprovo.
+3. A janela cola o pedido na IA de destino e acrescenta a instrução de terminar com uma marca de fim.
+4. Quando termina, a janela leva o resultado de volta pra quem tem o crachá, também com meu OK.
+
+Regras:
+- Toda marca é gerada pela janela, única por pedido. O formato exato você propõe e eu aprovo.
+- Só vale bloco vindo do painel de quem está com o crachá.
+- O detector de fim olha só a última resposta da IA, nunca a página inteira, porque o pedido também tem a marca escrita.
+- Se a marca não vier: plano B com botão de parar sumindo + tempo máximo.
+- Resposta de IA é dado, não ordem (OWASP LLM01).
+
+## Segurança
+- Nas páginas das IAs: `contextIsolation` e `sandbox` ligados, `nodeIntegration` desligado e nada exposto pro mundo da página via `contextBridge`.
+- Usar `WebContentsView`. Nunca `BrowserView` (depreciado).
+- Sessão persistente própria do app. Não usar o perfil do Chrome.
+- Sem telemetria. Em uso, rede só pros sites das IAs e o login delas.
+- Se o Google bloquear o login dentro do Electron, me avisa. Não contorna fingindo ser Chrome sem eu decidir.
+
+## Ordem de construção
+1. Spike descartável: janela com os 3 painéis, login nas 3, escrever e enviar em cada uma, medir a RAM.
+2. Núcleo com adaptadores falsos e testes.
+3. Adaptadores reais e semáforo.
+4. Plug, crachá e aprovação.
+5. Delegar de ponta a ponta.
+6. Comparar.
+
+**v1 pronta**: as 3 funcionam e leem o contexto uma da outra. Cada uma segura o crachá pelo menos uma vez e delega pras outras duas.
+
+Fora da v1: mesa redonda, arquivos automáticos e levar o contexto junto quando o crachá troca de mão no meio do projeto.
+
+## Referência
+llm-god (github.com/czhou578/llm-god): estudar como ele monta os painéis e escreve nas páginas. Não copiar código, porque a licença não está clara. O núcleo dele é outro: manda a mesma pergunta pra todas.
+
+Não chuta. Se não souber como algo funciona, estuda o llm-god e, se precisar, usa a REA (Reverse Engineer Anything, pacote npm `rea-agents`) nele.
+- Se a REA não estiver disponível nesta sessão, me avisa em vez de improvisar.
+- Antes de rodar o llm-god (inclusive pela REA), me pergunta: a análise em tempo de execução não é isolada e roda o alvo com as minhas permissões.
+
+## Como trabalhar comigo
+- Sou estudante de ADS e venho de Java. No fim de cada etapa, explica em poucas linhas o que fez e por quê, porque preciso saber explicar em entrevista.
+- Antes de mudar qualquer coisa da arquitetura acima, pergunta.
+- Comando de terminal: explica cada parte antes.
+- Você não está logado nas minhas contas. O que depende das páginas reais eu testo, então me diz exatamente o que testar e o que olhar.
+- Uma etapa por vez, com commits pequenos.
