@@ -123,7 +123,7 @@ adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar). O
 - O Claude e o Gemini estavam em português; o ChatGPT, em inglês.
 - Não visto ainda: resposta longa, resposta com raciocínio aberto, e o ChatGPT com modelo que raciocina.
 
-### Teste do anexo (falta rodar logado)
+### Teste do anexo (logado em 09/11: o colar funciona nos 3)
 
 Medição pra "memória única": dá pra anexar um arquivo na caixa de cada site pelo programa, sem enviar?
 
@@ -138,6 +138,19 @@ Medição pra "memória única": dá pra anexar um arquivo na caixa de cada site
   e os inputs de arquivo da página, com o que cada um aceita.
 - No Chromium com páginas falsas (`npm run test:electron`) os três jeitos funcionam: o arquivo nasce no
   mundo isolado e o JavaScript da página lê o conteúdo inteiro. Se cada site aceita, só o teste logado diz.
+
+O que o teste logado mostrou (2 rodadas, mesmo resultado):
+
+- O `colar` anexou nos 3 sites, com o nome aparecendo entre 0,3 e 0,6 s. A caixa não ganhou texto: o
+  arquivo virou anexo, não texto colado. O Vitin viu o arquivo em cada caixa, e nada foi enviado.
+- Os 3 trataram o evento (chamaram `preventDefault`). Nenhum barrou o evento sintético (`isTrusted` falso).
+- Onde o anexo aparece: Claude `[data-testid="file-thumbnail"]`, com o botão de tirar
+  `[data-cds-attachment-remove]`; ChatGPT dentro de `[data-composer-attachments]`, com uma barra de
+  progresso enquanto sobe; Gemini `uploader-file-preview` › `gem-attachment`, com a classe `loading`
+  enquanto sobe (ali o nome só aparece no tooltip e no botão de fechar).
+- Quando o nome apareceu, o ChatGPT e o Gemini ainda estavam subindo o arquivo.
+- Reserva, se o colar parar: o Claude e o ChatGPT têm input de arquivo que aceita .txt (`accept=""`). O
+  Gemini não tem input na página antes de clicar em anexar; a reserva dele seria o soltar (não medido no site).
 
 ### Ler a sua mensagem (falta rodar logado)
 

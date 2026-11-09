@@ -22,7 +22,7 @@ Cada grupo escolhe o seu modo.
 - **Agente** (o delegar de hoje): o contexto de entrada só vai quando eu apertar "passar contexto". Não sai sozinho quando o grupo ganha o primeiro mestre.
 - **Memória única**: os chats do grupo "viram um só", como no Hermes (troca de IA sem perder contexto). A janela grava num arquivo do grupo tudo o que eu converso com qualquer chat dele: minhas mensagens e as respostas (não é diário de decisões). Quando eu clico em outro chat do grupo, a janela anexa esse arquivo na caixa dele, sem enviar; eu digito, envio, e o anexo vai junto. Dá pra tirar o anexo antes de enviar. Só anexa se tiver coisa nova que aquele chat ainda não viu. Plano B, se anexar não der num site: o histórico escrito na caixa, sem enviar.
 - Rejeitado: copiar cada troca automaticamente pros outros chats (gasta assinatura) e, neste modo, a caixa única da janela.
-- Antes de construir: medir se dá pra anexar pelo programa em cada site ("Testar anexo") e ler as minhas mensagens (passo `ler-pergunta` do "Testar adaptadores").
+- Medido em 09/11: anexar pelo programa funciona nos 3 sites (o jeito "colar", sem enviar). Falta medir a leitura das minhas mensagens (passo `ler-pergunta` do "Testar adaptadores").
 
 ## Arquitetura
 - **Núcleo** (processo principal): modos, crachá, plug, fila de aprovação e marcas. Nunca toca em HTML.
