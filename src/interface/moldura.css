@@ -4,12 +4,29 @@
 html, body { height: 100%; }
 body { margin: 0; background: var(--superficie-2); border: 1px solid var(--borda-forte); border-radius: var(--raio); color: var(--texto); font: var(--fonte); overflow: hidden; user-select: none; }
 body.frente { border-color: var(--cor-ia); box-shadow: inset 0 0 0 1px var(--cor-ia); }
+/* Chat em grupo: contorno na cor do grupo (a mesma do plug e do cartão na Config). */
+body.em-grupo { border: 2px solid var(--cor-grupo); }
+body.em-grupo.frente { box-shadow: inset 0 0 0 1px var(--cor-grupo); }
 #titulo { height: var(--altura-titulo); display: flex; gap: 7px; align-items: center; padding: 0 6px 0 10px; cursor: move; }
 body.frente #titulo { background: color-mix(in srgb, var(--cor-ia) 18%, transparent); }
 #rotulo { color: var(--cor-ia); font-weight: 650; }
 #falta { color: var(--erro-texto); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mestre { color: var(--mestre); font-size: 12px; font-weight: 650; }
-#memoria { color: var(--memoria); font-size: 12px; font-weight: 650; }
+/* A chave agente | memória do grupo, à vista na barra de título. */
+.modo-grupo { display: inline-flex; height: 19px; border: 1px solid var(--cor-grupo); border-radius: 10px; overflow: hidden; flex: none; }
+.modo-grupo button { width: auto; height: 100%; padding: 0 7px; border: 0; border-radius: 0; font: 600 11px system-ui, sans-serif; color: var(--apagado); }
+.modo-grupo button:hover:not(:disabled) { border: 0; color: var(--texto); }
+.modo-grupo button.ativo { background: var(--cor-grupo); color: #121216; }
+/* Os plugues: uma aba na borda, do lado virado pro outro chat. */
+#plugues { position: fixed; inset: 0; pointer-events: none; }
+.plugue { position: absolute; background: var(--cor); box-shadow: 0 0 6px var(--cor); }
+.plugue.esquerda, .plugue.direita { top: calc(var(--pos) - 12px); width: 7px; height: 24px; }
+.plugue.esquerda { left: 0; border-radius: 0 4px 4px 0; }
+.plugue.direita { right: 0; border-radius: 4px 0 0 4px; }
+.plugue.cima, .plugue.baixo { left: calc(var(--pos) - 12px); width: 24px; height: 7px; }
+.plugue.cima { top: 0; border-radius: 0 0 4px 4px; }
+.plugue.baixo { bottom: 0; border-radius: 4px 4px 0 0; }
+.plugue.pausada { opacity: .45; box-shadow: none; }
 .espaco { flex: 1; }
 
 /* Os botões da barra de título são discretos: aparecem no passar do mouse. */
@@ -23,7 +40,7 @@ button.destaque:hover:not(:disabled) { background: var(--acento-forte); border-c
 #cracha { color: var(--mestre); }
 #acoes { display: flex; gap: 6px; align-items: center; }
 /* Com o menu aberto, os selos e o que falta saem pra dar lugar às ações. */
-body.menu #falta, body.menu #mestre, body.menu #memoria { display: none; }
+body.menu #falta, body.menu #mestre, body.menu #modo { display: none; }
 
 /* Durante uma ligação: quem pode receber a linha fica com a borda tracejada na cor das linhas. */
 body.recebendo { border: 2px dashed var(--acento); }

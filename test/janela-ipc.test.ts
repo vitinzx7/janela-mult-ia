@@ -66,6 +66,8 @@ test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem
   for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'maximizar', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha', 'passar-contexto', 'receber-memoria', 'chat-completo', 'copiar-de-novo']) {
     assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
   }
+  assert.deepEqual(validarComandoDaMoldura({ tipo: 'modo-do-grupo', modo: 'memoria-unica', chat: 'gemini-2' }), { tipo: 'modo-do-grupo', modo: 'memoria-unica' });
+  assert.equal(validarComandoDaMoldura({ tipo: 'modo-do-grupo', modo: 'comparar' }), null);
   const ruins = [
     { tipo: 'gesto', lados: MOVER, dx: Number.NaN, dy: 0 },
     { tipo: 'gesto', lados: MOVER, dx: Number.POSITIVE_INFINITY, dy: 0 },

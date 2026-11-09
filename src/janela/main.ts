@@ -37,6 +37,8 @@ import type {
   PapelNaLigacao,
 } from './ipc';
 import { escreverArrumacao, lerArrumacao, VERSAO_DA_ARRUMACAO, type Arrumacao } from './arrumacao';
+import { CORES_DOS_GRUPOS, coresDosGrupos } from './cores';
+import { pontasDaLinha } from './plugues';
 import { ALTURA_TITULO, BORDA, Mesa, areaDaPagina, type ChatArrumado, type ChatId, type Retangulo } from './mesa';
 import { opcoesDaBarra, opcoesDoPainel, PARTICAO_BARRA, PARTICAO_IAS } from './opcoes';
 import { descreverLuz, INTERVALO_SEMAFORO_MS, Semaforo } from './semaforo';
@@ -96,6 +98,8 @@ let fundo: WebContentsView | null = null;
 let painel: WebContentsView | null = null;
 let painelAberto = false;
 let abaDoPainel: AbaDoPainel = 'config';
+/** A cor de cada chat que está em grupo (índice em CORES_DOS_GRUPOS); estável enquanto o grupo cresce. */
+let coresAtuais = new Map<ChatId, number>();
 let mesa: Mesa;
 let nucleo: Nucleo;
 /** O chat de onde sai a linha que o Vitin está ligando (null = nenhuma ligação em andamento). */
@@ -637,6 +641,25 @@ function maximizarChat(id: ChatId): void {
 
 const ehMestre = (id: ChatId): boolean => nucleo.foto().grupos.some((g) => g.mestre === id);
 
+/** A cor do grupo do chat, ou null se ele não está em grupo. */
+const corDoGrupo = (id: ChatId): { readonly nome: string; readonly hex: string } | null => {
+  const k = coresAtuais.get(id);
+  return k === undefined ? null : (CORES_DOS_GRUPOS[k] ?? null);
+};
+
+function atualizarCores(): void {
+  coresAtuais = coresDosGrupos(
+    nucleo.foto().grupos.map((g) => g.chats),
+    coresAtuais,
+  );
+}
+
+/** O quadro do chat, se ele está aberto e visível (escondido não tem onde encostar o cabo). */
+function quadroVisivel(id: ChatId): Retangulo | null {
+  const c = mesa.pegar(id);
+  return c !== undefined && c.visivel ? c.quadro : null;
+}
+
 function estadoDaMesa(): EstadoDaMesa {
   const frente = mesa.daFrente();
   return {
@@ -653,9 +676,21 @@ function estadoDaMesa(): EstadoDaMesa {
         mestre: ehMestre(v.id),
         quadro: c?.quadro ?? { x: 0, y: 0, width: 0, height: 0 },
         luz: semaforo.luz(v.id),
+        cor: corDoGrupo(v.id)?.hex ?? null,
       };
     }),
-    linhas: nucleo.foto().linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado })),
+    linhas: nucleo.foto().linhas.map((l) => {
+      const qa = quadroVisivel(l.a);
+      const qb = quadroVisivel(l.b);
+      const p = qa !== null && qb !== null ? pontasDaLinha(qa, qb) : null;
+      return {
+        a: l.a,
+        b: l.b,
+        estado: l.estado,
+        cor: corDoGrupo(l.a)?.hex ?? '#f08a3c',
+        pontas: p === null ? null : { a: { lado: p.a.lado, x: p.a.x, y: p.a.y }, b: { lado: p.b.lado, x: p.b.x, y: p.b.y } },
+      };
+    }),
     pendentes: nucleo.pendentes().length,
     painelAberto,
     aba: abaDoPainel,
@@ -689,11 +724,32 @@ function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
     maximizado: mesa.pegar(v.id)?.maximizado ?? false,
     podePassarContexto: nucleo.podePassarContexto(v.id),
     temChatCompleto: nucleo.ultimoChatCompleto(v.id) !== null,
+    grupo: grupoDaMoldura(v.id),
+    plugues: pluguesDe(v.id),
     ligacao: papelNaLigacao(v.id),
     luz: semaforo.luz(v.id),
     alturaTitulo: ALTURA_TITULO,
     borda: BORDA,
   };
+}
+
+function grupoDaMoldura(id: ChatId): EstadoDaMoldura['grupo'] {
+  const g = nucleo.foto().grupos.find((x) => x.chats.includes(id));
+  const cor = corDoGrupo(id);
+  return g === undefined || cor === null ? null : { cor: cor.hex, nome: cor.nome, modo: g.modo };
+}
+
+/** Os plugues do chat: a ponta de cada linha dele, na borda virada pro outro chat. */
+function pluguesDe(id: ChatId): EstadoDaMoldura['plugues'] {
+  const eu = quadroVisivel(id);
+  if (eu === null) return [];
+  return nucleo.foto().linhas.flatMap((l) => {
+    if (l.a !== id && l.b !== id) return [];
+    const outro = quadroVisivel(l.a === id ? l.b : l.a);
+    if (outro === null) return [];
+    const p = pontasDaLinha(eu, outro).a;
+    return [{ lado: p.lado, pos: p.pos, cor: corDoGrupo(id)?.hex ?? '#f08a3c', pausada: l.estado === 'pausada' }];
+  });
 }
 
 function memoriaNoPainel(chat: ChatId): { trocas: number; texto: string } | null {
@@ -713,6 +769,7 @@ function chatNoPainel(v: ChatVivo): ChatNoPainel {
     id: v.id,
     ia: v.ia,
     rotulo: v.rotulo,
+    cor: corDoGrupo(v.id)?.hex ?? null,
     luz: semaforo.luz(v.id),
     visivel: c?.visivel ?? false,
     maximizado: c?.maximizado ?? false,
@@ -743,11 +800,21 @@ function estadoDoPainel(): EstadoDoPainel {
       texto: e.texto,
       tokens: e.tokensEstimados,
     })),
-    linhas: foto.linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado, nomeA: nucleo.nome(l.a), nomeB: nucleo.nome(l.b) })),
+    linhas: foto.linhas.map((l) => ({
+      a: l.a,
+      b: l.b,
+      estado: l.estado,
+      nomeA: nucleo.nome(l.a),
+      nomeB: nucleo.nome(l.b),
+      cor: corDoGrupo(l.a)?.hex ?? '#f08a3c',
+      pontas: null,
+    })),
     grupos: foto.grupos.map((g) => ({
       chats: g.chats.map((c) => nucleo.nome(c)),
       mestre: nome(g.mestre),
       modo: g.modo,
+      cor: corDoGrupo(g.chats[0] ?? '')?.hex ?? '#f08a3c',
+      nomeDaCor: corDoGrupo(g.chats[0] ?? '')?.nome ?? '',
       chat: g.chats[0] ?? '',
       memoria: memoriaNoPainel(g.chats[0] ?? ''),
     })),
@@ -771,6 +838,7 @@ function enviarEstadoDaMesa(): void {
 }
 
 function enviarEstado(): void {
+  atualizarCores();
   agendarSalvar();
   enviarEstadoDaMesa();
   for (const v of vivos.values()) {
@@ -850,6 +918,11 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
       if (mesa.gesto(v.id, c.lados, c.dx, c.dy) !== null) {
         aplicarQuadro(v.id);
         enviarEstadoDaMesa();
+        // Os plugues na borda acompanham o arrasto: o deste chat e os dos chats ligados a ele.
+        for (const id of [v.id, ...nucleo.foto().linhas.flatMap((l) => (l.a === v.id ? [l.b] : l.b === v.id ? [l.a] : []))]) {
+          const outro = vivos.get(id);
+          if (outro !== undefined && pronta(outro.moldura.webContents)) outro.moldura.webContents.send(CANAL_MOLDURA_ESTADO, estadoDaMoldura(outro));
+        }
       }
       return;
     case 'gesto-fim':
@@ -885,6 +958,9 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
     case 'chat-completo':
     case 'copiar-de-novo':
       executarAcaoDoChat(v, c.tipo);
+      return;
+    case 'modo-do-grupo':
+      void nucleo.mudarModoDoGrupo(v.id, c.modo).then(avisarSeErro);
       return;
     default:
       return c satisfies never;

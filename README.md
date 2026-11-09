@@ -80,6 +80,15 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
   dados; arquivo estragado vale como "sem arrumação" e abre um chat de cada IA. A janela nunca abre maior que a tela.
 - **Maximizar**: `▢` na barra de título (ou dois toques nela) faz o chat ocupar a janela toda; `❐` (ou dois
   toques, ou arrastar) restaura.
+- **Cor por grupo**: cada grupo ganha uma cor com nome (violeta, amarelo, rosa...). Ela aparece no contorno de
+  cada chat do grupo, no traço embaixo da ficha na barra, no cartão do grupo na Config ("Grupo violeta") e no
+  plug. A cor fica estável enquanto o grupo cresce: quem entra herda; ao juntar dois grupos, fica a da maioria;
+  ao partir, o pedaço maior fica com a cor.
+- **O plug**: um cabo pendurado na cor do grupo, com um plugue em cada ponta, encaixado na borda dos dois
+  chats (do lado virado pro outro). O cabo aparece no vão entre os chats; o plugue na borda aparece sempre.
+  Linha pausada: tracejada e apagada.
+- **Agente | memória à vista**: todo chat em grupo mostra a chave `agente | memória` na barra de título; um
+  clique troca o modo do grupo inteiro.
 - Em `⚙ Config › Avançado › Testes`: "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta
   1 mensagem por chat; "Testar anexo" não envia nada (ver "Teste do anexo" abaixo). O resultado de cada
   chat aparece ali.

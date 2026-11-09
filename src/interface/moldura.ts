@@ -13,6 +13,8 @@
     maximizado: boolean;
     podePassarContexto: boolean;
     temChatCompleto: boolean;
+    grupo: { cor: string; nome: string; modo: 'agente' | 'memoria-unica' } | null;
+    plugues: { lado: 'esquerda' | 'direita' | 'cima' | 'baixo'; pos: number; cor: string; pausada: boolean }[];
     ligacao: 'nenhum' | 'origem' | 'pode-receber' | 'ja-ligado';
     luz: { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] };
     alturaTitulo: number;
@@ -20,7 +22,7 @@
   }
   interface ApiDaMoldura {
     pedirEstado(): Promise<EstadoUi>;
-    comando(c: { tipo: string; lados?: LadosUi; dx?: number; dy?: number }): Promise<boolean>;
+    comando(c: { tipo: string; lados?: LadosUi; dx?: number; dy?: number; modo?: string }): Promise<boolean>;
     aoMudar(cb: (e: EstadoUi) => void): void;
   }
   const api = (window as unknown as { moldura: ApiDaMoldura }).moldura;
@@ -146,6 +148,12 @@
   doMenu('receber', 'receber-memoria');
   doMenu('completo', 'chat-completo');
   doMenu('copiar', 'copiar-de-novo');
+  // A chave agente | memória: troca o modo do grupo inteiro deste chat.
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#modo button')) {
+    b.addEventListener('click', () => {
+      if (!b.classList.contains('ativo')) void api.comando({ tipo: 'modo-do-grupo', modo: b.dataset['modo'] ?? '' });
+    });
+  }
 
   const ao = (id: string, tipo: string): void => {
     document.getElementById(id)?.addEventListener('click', () => void api.comando({ tipo }));
@@ -173,9 +181,27 @@
     const papel = e.ligacao === 'origem' ? ' origem' : e.ligacao === 'pode-receber' ? ' recebendo' : '';
     // Durante uma ligação o menu fecha: só os botões da ligação importam.
     if (e.ligacao !== 'nenhum') menuAberto = false;
-    document.body.className = `${e.ia}${e.frente ? ' frente' : ''}${papel}${menuAberto ? ' menu' : ''}`;
+    document.body.className = `${e.ia}${e.frente ? ' frente' : ''}${papel}${menuAberto ? ' menu' : ''}${e.grupo === null ? '' : ' em-grupo'}`;
+    if (e.grupo !== null) {
+      raiz.setProperty('--cor-grupo', e.grupo.cor);
+      document.body.title = `Grupo ${e.grupo.nome}`;
+    } else document.body.title = '';
     mostrarSe('mestre', e.mestre);
-    mostrarSe('memoria', e.memoria);
+    mostrarSe('modo', e.grupo !== null);
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#modo button')) b.classList.toggle('ativo', b.dataset['modo'] === e.grupo?.modo);
+    // Os plugues das linhas, na borda virada pro outro chat (o cabo sai dali, pela mesa).
+    const plugues = document.getElementById('plugues');
+    if (plugues) {
+      plugues.replaceChildren(
+        ...e.plugues.map((p) => {
+          const d = document.createElement('div');
+          d.className = `plugue ${p.lado}${p.pausada ? ' pausada' : ''}`;
+          d.style.setProperty('--cor', p.cor);
+          d.style.setProperty('--pos', `${p.pos}px`);
+          return d;
+        }),
+      );
+    }
     const max = document.getElementById('maximizar');
     if (max) {
       max.textContent = e.maximizado ? '❐' : '▢';
