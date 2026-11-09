@@ -53,7 +53,9 @@ function instrumentar(wc: WebContents, rotulo: string): void {
   wc.on('did-create-window', (filha, detalhes) => {
     log(rotulo, 'popup criado', hostDe(detalhes.url));
     instrumentar(filha.webContents, `${rotulo}/popup`);
-    filha.on('closed', () => rotuloPorWcId.delete(filha.webContents.id));
+    // Depois do 'closed' o webContents já foi destruído: guarda o id antes.
+    const idFilha = filha.webContents.id;
+    filha.on('closed', () => rotuloPorWcId.delete(idFilha));
   });
 }
 
