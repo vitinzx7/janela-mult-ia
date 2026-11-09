@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "npm run clean && tsc -p tsconfig.json && tsc -p tsconfig.dom.json",
+    "build": "npm run clean && tsc -p tsconfig.json && tsc -p tsconfig.dom.json && node scripts/copiar-interface.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test --test-concurrency=2 \"dist/test/**/*.test.js\"",
     "start": "npm run build && electron .",
