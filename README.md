@@ -8,7 +8,7 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 
 | Etapa | O que é | Onde | Estado |
 |---|---|---|---|
-| 1 | Spike descartável: 3 painéis, login, escrever/enviar, medir RAM | branch `spike/paineis`, tag `v0.1.0-spike` | feito; falta o teste logado |
+| 1 | Spike descartável: 3 painéis, login, escrever/enviar, medir RAM | branch `spike/paineis`, tag `v0.1.0-spike` | feito e testado logado |
 | 2 | Núcleo com adaptadores falsos e testes | `main`, tag `v0.2.0` | feito |
 | 3 | Adaptadores reais e semáforo | — | próxima |
 | 4 | Plug, crachá e aprovação na interface | — | |
@@ -17,6 +17,20 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 
 O spike fica fora da `main` de propósito: é pra aprender (o login funciona? quanto pesa?) e depois
 jogar fora.
+
+### O que o spike mostrou (2026-11-08)
+
+- Login nas 3 dentro do Electron, inclusive com Google, sem mexer no user agent.
+- A janela escreve e envia nas 3: foco na caixa por seletor (num mundo isolado) e
+  `webContents.insertText()` + Enter. As 3 responderam ao texto de teste.
+- RAM com as 3 logadas: ~1,35 GB somando o RSS dos processos (cada painel 270 a 330 MB). Fechar
+  um painel libera o processo dele.
+- Sandbox do sistema ativo em todo processo de página (`Seccomp: 2` em `/proc/<pid>/status`).
+- O ChatGPT deu uma vez a página de erro 500 da Cloudflare ("Cloudflare: Error", host
+  funcionando); sumiu sem mudar nada no app. Deslogado, o fluxo de login respondeu 200 em
+  todos os passos.
+- O Gemini contacta google-analytics, googletagmanager e doubleclick; o Claude carrega hCaptcha.
+  É rastreamento dos próprios sites; bloquear ou não fica pra decidir.
 
 ## Rodar
 
