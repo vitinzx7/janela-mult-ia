@@ -40,6 +40,12 @@ export interface AnexoDaMemoria {
 
 const NADA_A_ANEXAR: Resultado<AnexoDaMemoria> = { ok: true, valor: { trocas: 0, tokens: 0 } };
 
+/** O que a varredura anexou sozinha no chat em foco (ou por que não conseguiu), pra janela avisar. */
+export interface AnexoDaVarredura {
+  readonly chat: ChatId;
+  readonly resultado: Resultado<AnexoDaMemoria>;
+}
+
 type EfeitoSemEspera = Exclude<Efeito, { readonly tipo: 'abrir-conversa-nova' }>;
 type Efeitos = readonly Efeito[];
 
@@ -67,6 +73,8 @@ export class Nucleo {
   private readonly observados = new Set<ChatId>();
   /** Um anexo por vez em cada chat: clique repetido enquanto anexa não anexa de novo. */
   private readonly anexando = new Set<ChatId>();
+  /** O último chat que o Vitin clicou: troca que termina em outro chat do grupo vai anexada nele. */
+  private focado: ChatId | null = null;
   private readonly sufixoDeArquivo: () => string;
 
   constructor(opcoes: OpcoesNucleo) {
@@ -116,6 +124,7 @@ export class Nucleo {
     this.memoria.esquecer(id);
     this.observador.esquecer(id);
     this.observados.delete(id);
+    if (this.focado === id) this.focado = null;
     return r;
   }
 
@@ -157,9 +166,11 @@ export class Nucleo {
 
   /**
    * Olha cada chat em memória única e guarda a troca que terminou (a mensagem do Vitin e a resposta).
-   * A janela chama de tempos em tempos, como a varredura dos mestres.
+   * A janela chama de tempos em tempos, como a varredura dos mestres. Se guardou alguma, anexa o que
+   * falta no chat em foco: o Vitin pode ter clicado nele antes de a troca terminar.
    */
-  async varrerMemoria(): Promise<void> {
+  async varrerMemoria(): Promise<readonly AnexoDaVarredura[]> {
+    let guardou = false;
     const emMemoria = new Set(this.estado.chatsEmMemoriaUnica());
     for (const id of [...this.observados]) {
       if (emMemoria.has(id)) continue;
@@ -186,15 +197,25 @@ export class Nucleo {
       const nova = this.observador.observar(id, leitura, this.relogio.agora());
       if (nova === null) continue;
       this.memoria.registrar(id, nova.pergunta, nova.resposta);
+      guardou = true;
       this.avisar();
     }
+    if (!guardou || this.focado === null) return [];
+    const chat = this.focado;
+    const resultado = await this.anexarOQueFalta(chat);
+    return !resultado.ok || resultado.valor.trocas > 0 ? [{ chat, resultado }] : [];
   }
 
   /**
    * O Vitin clicou no chat. Se ele está em memória única e falta alguma troca dos chats que ele alcança
    * por linha ativa, a janela anexa o arquivo da memória na caixa dele, sem enviar. Quem envia é o Vitin.
    */
-  async chatFocado(id: ChatId): Promise<Resultado<AnexoDaMemoria>> {
+  chatFocado(id: ChatId): Promise<Resultado<AnexoDaMemoria>> {
+    this.focado = id;
+    return this.anexarOQueFalta(id);
+  }
+
+  private async anexarOQueFalta(id: ChatId): Promise<Resultado<AnexoDaMemoria>> {
     if (!this.estado.emMemoriaUnica(id) || this.anexando.has(id)) return NADA_A_ANEXAR;
     const adaptador = this.adaptadores.get(id);
     if (adaptador === undefined) return NADA_A_ANEXAR;

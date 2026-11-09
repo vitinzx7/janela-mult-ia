@@ -747,7 +747,8 @@ test('memória única ponta a ponta: a troca no Claude vai anexada no Gemini cli
   assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'clicar de novo não anexa outra vez');
   assert.equal(ok(await b.nucleo.chatFocado(C1)).trocas, 0, 'a troca do Claude não volta pra ele');
 
-  // O Vitin pergunta no Gemini (o anexo vai junto) e a troca de lá chega no Claude, só ela.
+  // O Vitin clica no Gemini e pergunta lá (o anexo vai junto); a troca de lá chega no Claude, só ela.
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0);
   conversar(ia(b, M1), 'E a do Peru?', 'Lima.');
   await varrerMemoria(b, 2);
   assert.equal(ok(await b.nucleo.chatFocado(C1)).trocas, 1);
@@ -855,4 +856,26 @@ test('memória única com três: o arquivo leva o que falta de cada um, em ordem
   await varrerMemoria(b, 2);
   ok(await b.nucleo.fecharChat(G1));
   assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'a troca do chat fechado foi esquecida');
+});
+
+test('memória única: troca que termina com o Vitin já no outro chat vai anexada nele, sem outro clique', async () => {
+  const b = await memoriaUnica();
+  conversar(ia(b, C1), 'a?', 'A.');
+  // Clicou no Gemini antes de a troca do Claude contar: ainda não tem o que anexar.
+  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0);
+  assert.deepEqual(await b.nucleo.varrerMemoria(), []);
+  b.relogio.avancar(2000);
+  const [anexo, ...resto] = await b.nucleo.varrerMemoria();
+  assert.equal(resto.length, 0);
+  assert.equal(anexo?.chat, M1);
+  assert.equal(anexo !== undefined && anexo.resultado.ok && anexo.resultado.valor.trocas, 1);
+  assert.match(ia(b, M1).anexos[0]?.conteudo ?? '', /\na\?\n/);
+  assert.deepEqual(escritoEm(b), []);
+
+  // Em foco no próprio Claude, a troca dele não vai pra lugar nenhum.
+  ok(await b.nucleo.chatFocado(C1));
+  conversar(ia(b, C1), 'b?', 'B.');
+  await varrerMemoria(b, 2);
+  assert.equal(ia(b, M1).anexos.length, 1);
+  assert.equal(ia(b, C1).anexos.length, 0);
 });
