@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AdaptadorWeb } from '../../src/adaptadores/adaptador-web';
 import { PaginaElectron } from '../../src/adaptadores/pagina-electron';
-import { SITES_WEB } from '../../src/adaptadores/seletores';
+import { SITES_WEB, seletoresDeResposta } from '../../src/adaptadores/seletores';
 import { IAS, type IaId } from '../../src/nucleo/tipos';
 
 const PASTA = join(__dirname, '..', '..', '..', 'test', 'electron', 'fixtures');
@@ -14,9 +14,9 @@ const TEXTO = 'primeira linha\nsegunda linha\n\nquarta linha depois de uma vazia
 
 // O que o raio-x deve achar em cada fixture (quem define é o fixture, não o site de verdade).
 const ESPERADO: Readonly<Record<IaId, { readonly parar: string; readonly resposta: string }>> = {
-  claude: { parar: '"Stop response"', resposta: 'div.font-claude-response{' },
-  chatgpt: { parar: '[data-testid=stop-button]', resposta: 'div[data-message-author-role=assistant]{' },
-  gemini: { parar: 'button.stop{', resposta: 'message-content{' },
+  claude: { parar: '[data-testid=chat-input-stop]', resposta: 'div.standard-markdown{' },
+  chatgpt: { parar: 'aria-label="Stop"', resposta: 'div[data-markdown-text-style]{' },
+  gemini: { parar: 'aria-label="Parar resposta"', resposta: 'message-content{' },
 };
 
 interface RaioXVisto {
@@ -107,7 +107,8 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     confere((await caixaTexto()).trim() === '', 'caixa esvaziou depois de enviar');
     confere((await ad.checarSaude()).ok, 'saúde ok no fim');
 
-    const primeiro = SITES_WEB[ia].resposta[0] ?? '';
+    // A mensagem do primeiro candidato de resposta: a antiga e a nova.
+    const primeiro = seletoresDeResposta(SITES_WEB[ia].resposta)[0] ?? '';
     const raio = (await ad.raioX('RESPOSTA')) as RaioXVisto;
     confere(!/secreta|segredo|@|primeira linha/.test(JSON.stringify(raio)), 'o raio-x não traz texto da página (título de conversa, @, a conversa)');
     confere((raio.contagens?.resposta?.[primeiro] ?? '').startsWith('2 '), `o raio-x conta as 2 respostas (${JSON.stringify(raio.contagens?.resposta)})`);

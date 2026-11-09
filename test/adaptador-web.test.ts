@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AdaptadorWeb, ESPERA_CAIXA_MS, PAUSA_TECLA_MS } from '../src/adaptadores/adaptador-web';
 import { criarAdaptador } from '../src/adaptadores/index';
-import { SITES_WEB } from '../src/adaptadores/seletores';
+import { SITES_WEB, seletoresDeResposta } from '../src/adaptadores/seletores';
 import { IAS } from '../src/nucleo/tipos';
 import { RelogioFalso } from './falsos/relogio-falso';
 import { PaginaFalsa } from './falsos/pagina-falsa';
@@ -165,7 +165,7 @@ test('raioX leva pra página os candidatos do site e o texto procurado, e devolv
   assert.equal(await ad.raioX('OK'), medido);
   const script = pagina.scripts.at(-1) ?? '';
   const site = SITES_WEB.chatgpt;
-  for (const s of [...site.caixa, ...site.parar, ...site.resposta, 'OK']) {
+  for (const s of [...site.caixa, ...site.parar, ...seletoresDeResposta(site.resposta), 'OK']) {
     assert.ok(script.includes(JSON.stringify(s)), `faltou ${s} no script`);
   }
 });
@@ -187,4 +187,16 @@ test('medição que falha não acende o semáforo', async () => {
   await assert.rejects(ad.raioX('OK'), /página fechou/);
   await assert.rejects(ad.botoesPertoDaCaixa(), /página fechou/);
   assert.deepEqual(await ad.checarSaude(), { ok: true });
+});
+
+test('lerUltimaResposta leva pra página a mensagem e o conteúdo de cada candidato do site', async () => {
+  const { pagina, ad } = montar('claude');
+  pagina.responder = (t) => (t === 'ler' ? 'OK' : '#caixa');
+  assert.equal(await ad.lerUltimaResposta(), 'OK');
+  const script = pagina.scripts.at(-1) ?? '';
+  assert.ok(script.includes(JSON.stringify(SITES_WEB.claude.resposta)), script);
+});
+
+test('seletoresDeResposta: a mensagem e, quando há, o conteúdo dentro dela', () => {
+  assert.deepEqual(seletoresDeResposta([{ mensagem: '.m', conteudo: '.c' }, { mensagem: '.n' }]), ['.m', '.m .c', '.n']);
 });

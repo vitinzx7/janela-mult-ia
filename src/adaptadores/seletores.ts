@@ -2,13 +2,27 @@
 // o conserto é aqui (a ordem da lista importa: o primeiro candidato que acha, vence).
 //
 // Origem de cada candidato:
-//  - "achou no spike logado": o spike (8/11, logado nos 3 sites) usou esta lista de caixa e pelo
-//    menos UM dos candidatos achou a caixa em cada site. Não sabemos qual (coletivo).
-//  - "NÃO VERIFICADO": palpite sobre o DOM atual, nunca visto numa página real.
-// Preferimos atributo estrutural (data-testid, nome de tag, classe) a aria-label/texto, porque o
-// Claude está em inglês e o Gemini em português. Onde só há aria-label, vão as duas línguas.
+//  - "visto no raio-x de 09/11": o teste logado de 2026-11-09 mediu a página de verdade e esse
+//    seletor achou o elemento certo (o de parar, aparecendo gerando e sumindo no fim).
+//  - "achou no spike logado": o spike (8/11, logado) usou a lista de caixa e pelo menos UM dos
+//    candidatos achou a caixa em cada site. Não sabemos qual (coletivo).
+// Candidato que o raio-x mostrou que não existe mais foi apagado. Pra achar um novo: "Testar
+// adaptadores" logado e ler as linhas `viu` e `RAIO-X` do log (ver README).
+// Preferimos atributo estrutural (data-testid, nome de tag, classe) a aria-label, que muda com a
+// língua: no raio-x de 09/11 o Claude e o Gemini estavam em português e o ChatGPT em inglês.
 
 import type { IaId } from '../nucleo/tipos';
+
+/** Como achar a resposta: a mensagem inteira da IA e, dentro dela, só o texto da resposta. */
+export interface LeituraDeResposta {
+  /** Cada mensagem da IA; a última do documento é a mais nova. */
+  readonly mensagem: string;
+  /**
+   * Os blocos de texto da resposta dentro da mensagem, sem rótulo de acessibilidade, raciocínio
+   * ou botões. Sem isto, vale o texto da mensagem inteira.
+   */
+  readonly conteudo?: string;
+}
 
 export interface SiteWeb {
   readonly ia: IaId;
@@ -20,8 +34,7 @@ export interface SiteWeb {
   readonly caixa: readonly string[];
   /** Botão de parar: visível = a IA está gerando. */
   readonly parar: readonly string[];
-  /** O conteúdo de cada resposta da IA (a última do documento é a mais nova). */
-  readonly resposta: readonly string[];
+  readonly resposta: readonly LeituraDeResposta[];
 }
 
 export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
@@ -31,19 +44,17 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
     caminhosDeLogin: ['/login', '/logout'],
     urlConversaNova: 'https://claude.ai/new',
     caixa: [
-      'div.ProseMirror[contenteditable="true"]', // achou no spike logado (um dos 3 da lista)
-      '[data-testid="chat-input"]', // achou no spike logado (um dos 3 da lista)
-      'div[contenteditable="true"][role="textbox"]', // achou no spike logado (um dos 3 da lista)
+      'div.ProseMirror[contenteditable="true"]', // visto no raio-x de 09/11 (os 3 acham a mesma caixa)
+      '[data-testid="chat-input"]',
+      'div[contenteditable="true"][role="textbox"]',
     ],
     parar: [
-      'button[aria-label="Stop response"]', // NÃO VERIFICADO (inglês)
-      'button[aria-label="Parar resposta"]', // NÃO VERIFICADO (português, por garantia)
-      '[data-testid="stop-button"]', // NÃO VERIFICADO
+      'button[data-testid="chat-input-stop"]', // visto no raio-x de 09/11 ("Interromper resposta")
     ],
     resposta: [
-      '.font-claude-response', // NÃO VERIFICADO
-      '[data-testid="assistant-message"]', // NÃO VERIFICADO
-      'div[data-is-streaming]', // NÃO VERIFICADO
+      // visto no raio-x de 09/11: a mensagem traz um h3.sr-only ("Claude respondeu: ..."), o resumo do
+      // raciocínio e a barra de botões; o texto da resposta fica só nos .standard-markdown.
+      { mensagem: '[data-testid="assistant-message"]', conteudo: '.standard-markdown' },
     ],
   },
   chatgpt: {
@@ -52,19 +63,20 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
     caminhosDeLogin: ['/auth/login', '/auth/'],
     urlConversaNova: 'https://chatgpt.com/',
     caixa: [
-      '#prompt-textarea', // achou no spike logado (um dos 4 da lista)
-      'div.ProseMirror[contenteditable="true"]', // achou no spike logado (um dos 4 da lista)
-      'textarea[name="prompt-textarea"]', // achou no spike logado (um dos 4 da lista)
-      'textarea[data-id="root"]', // achou no spike logado (um dos 4 da lista)
+      'div.ProseMirror[contenteditable="true"]', // visto no raio-x de 09/11
+      '#prompt-textarea', // achou no spike logado; no raio-x de 09/11 não existia mais
+      'textarea[name="prompt-textarea"]',
+      'textarea[data-id="root"]',
     ],
     parar: [
-      'button[data-testid="stop-button"]', // NÃO VERIFICADO
-      'button[aria-label="Stop streaming"]', // NÃO VERIFICADO (inglês)
-      'button[aria-label="Interromper streaming"]', // NÃO VERIFICADO (português)
+      // Visto no raio-x de 09/11: botão com rótulo "Stop", sem data-testid. O raio-x não dizia se o
+      // rótulo vinha do aria-label ou do title; fica um de cada até o próximo teste logado mostrar.
+      'button[aria-label="Stop"]',
+      'button[title="Stop"]',
     ],
     resposta: [
-      '[data-message-author-role="assistant"]', // NÃO VERIFICADO
-      'article [data-message-author-role="assistant"] .markdown', // NÃO VERIFICADO
+      // visto no raio-x de 09/11 (o [data-message-author-role] de antes sumiu)
+      { mensagem: '[data-chatgpt-selection-message-id]', conteudo: '[data-markdown-text-style]' },
     ],
   },
   gemini: {
@@ -73,19 +85,21 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
     caminhosDeLogin: [],
     urlConversaNova: 'https://gemini.google.com/app',
     caixa: [
-      'rich-textarea div.ql-editor[contenteditable="true"]', // achou no spike logado (um dos 3 da lista)
-      'div.ql-editor[role="textbox"]', // achou no spike logado (um dos 3 da lista)
-      'div[contenteditable="true"][role="textbox"]', // achou no spike logado (um dos 3 da lista)
+      'rich-textarea div.ql-editor[contenteditable="true"]', // visto no raio-x de 09/11 (os 3 acham a mesma caixa)
+      'div.ql-editor[role="textbox"]',
+      'div[contenteditable="true"][role="textbox"]',
     ],
     parar: [
-      'button.stop', // NÃO VERIFICADO
-      'button[aria-label="Stop response"]', // NÃO VERIFICADO (inglês)
-      'button[aria-label="Parar resposta"]', // NÃO VERIFICADO (português)
+      'button[aria-label="Parar resposta"]', // visto no raio-x de 09/11 (acendeu gerando, apagou no fim)
     ],
     resposta: [
-      'model-response message-content', // NÃO VERIFICADO
-      'message-content.model-response-text', // NÃO VERIFICADO
-      '.model-response-text', // NÃO VERIFICADO
+      // visto no raio-x de 09/11: o message-content tem só o texto (o rótulo do raciocínio fica fora)
+      { mensagem: 'model-response', conteudo: 'message-content' },
     ],
   },
 };
+
+/** Os seletores de resposta como texto, pro raio-x e o diagnóstico contarem: a mensagem e o conteúdo dentro dela. */
+export function seletoresDeResposta(leituras: readonly LeituraDeResposta[]): string[] {
+  return leituras.flatMap((l) => (l.conteudo === undefined ? [l.mensagem] : [l.mensagem, `${l.mensagem} ${l.conteudo}`]));
+}

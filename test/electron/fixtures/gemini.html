@@ -1,8 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>fixture gemini</title>
-<!-- Imita só o pedaço do DOM de gemini que src/adaptadores/seletores.ts usa. Não é o site. -->
-<style>.user{color:#06c;white-space:pre-wrap}</style>
+<!-- Imita só o pedaço do DOM (como o raio-x de 09/11 mediu) de gemini que src/adaptadores/seletores.ts usa. Não é o site. -->
+<style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
   <div class="user">pergunta antiga</div>
@@ -40,7 +40,7 @@
     u.textContent = texto;
     chat.appendChild(u);
     caixa.textContent = '';
-    barra.innerHTML = '<button type="button" class="stop">parar</button>';
+    barra.innerHTML = '<button type="button" aria-label="Parar resposta"></button>';
     const lugar = criarResposta();
     const partes = ('RESPOSTA: ' + texto).split(/(?<= )/);
     let n = 0;

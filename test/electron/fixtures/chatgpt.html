@@ -1,12 +1,12 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>fixture chatgpt</title>
-<!-- Imita só o pedaço do DOM de chatgpt que src/adaptadores/seletores.ts usa. Não é o site. -->
-<style>.user{color:#06c;white-space:pre-wrap}</style>
+<!-- Imita só o pedaço do DOM (como o raio-x de 09/11 mediu) de chatgpt que src/adaptadores/seletores.ts usa. Não é o site. -->
+<style>.user{color:#06c;white-space:pre-wrap}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>
 <nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
   <div class="user">pergunta antiga</div>
-  <div data-message-author-role="assistant">resposta antiga</div>
+  <div data-chatgpt-selection-message-id="m1"><div data-markdown-text-style="regular">resposta antiga</div></div>
 </div>
 <form>
 <div id="prompt-textarea" class="ProseMirror" contenteditable="true"><p><br></p></div>
@@ -30,7 +30,7 @@
 
   // devolve o elemento onde o texto da resposta vai crescendo
   function criarResposta() {
-    const el = document.createElement("div"); el.dataset.messageAuthorRole = "assistant"; chat.appendChild(el); return el;
+    const m = document.createElement("div"); m.dataset.chatgptSelectionMessageId = "m2"; const el = document.createElement("div"); el.dataset.markdownTextStyle = "regular"; m.appendChild(el); chat.appendChild(m); return el;
   }
 
   function enviar(texto) {
@@ -40,7 +40,7 @@
     u.textContent = texto;
     chat.appendChild(u);
     caixa.textContent = '';
-    barra.innerHTML = '<button type="button" data-testid="stop-button">parar</button>';
+    barra.innerHTML = '<button type="button" aria-label="Stop"></button>';
     const lugar = criarResposta();
     const partes = ('RESPOSTA: ' + texto).split(/(?<= )/);
     let n = 0;

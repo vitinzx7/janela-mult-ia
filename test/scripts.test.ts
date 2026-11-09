@@ -15,6 +15,10 @@ interface ElFalso {
   visivel?: boolean;
   focado?: boolean;
   focus?: () => void;
+  /** O que querySelectorAll acha DENTRO do elemento, por seletor. */
+  dentro?: Record<string, ElFalso[]>;
+  /** Elementos que este contém (pro contains). */
+  contem?: ElFalso[];
 }
 
 // document mínimo: querySelectorAll/querySelector por tabela seletor -> elementos.
@@ -28,6 +32,7 @@ function rodar(script: string, tabela: Record<string, ElFalso[]>): unknown {
         el.focus = () => {
           e.focado = true;
         };
+        Object.assign(el, { querySelectorAll: (sel: string) => e.dentro?.[sel] ?? [] });
         return el;
       }),
     ]),
@@ -39,19 +44,50 @@ function rodar(script: string, tabela: Record<string, ElFalso[]>): unknown {
   return runInNewContext(script, { document });
 }
 
-test('ler: devolve a ÚLTIMA resposta, com trim', () => {
+/** Bloco de conteúdo falso: o texto e quem ele contém. */
+const bloco = (innerText: string, contem: ElFalso[] = []): ElFalso & { contains: (o: unknown) => boolean } => ({
+  innerText,
+  contem,
+  contains: (o) => contem.includes(o as ElFalso),
+});
+
+test('ler: sem conteúdo definido, devolve a ÚLTIMA mensagem inteira, com trim', () => {
   const tabela = { '.r': [{ innerText: 'primeira' }, { innerText: 'segunda' }, { innerText: '  terceira \n' }] };
-  assert.equal(rodar(scriptLerUltimaResposta(['.r']), tabela), 'terceira');
+  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.r' }]), tabela), 'terceira');
 });
 
 test('ler: null sem resposta ou com a última vazia', () => {
-  assert.equal(rodar(scriptLerUltimaResposta(['.r']), {}), null);
-  assert.equal(rodar(scriptLerUltimaResposta(['.r']), { '.r': [{ innerText: 'a' }, { innerText: '  ' }] }), null);
+  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.r' }]), {}), null);
+  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.r' }]), { '.r': [{ innerText: 'a' }, { innerText: '  ' }] }), null);
 });
 
-test('ler: vale o primeiro candidato que acha algo', () => {
+test('ler: vale o primeiro candidato que acha alguma mensagem', () => {
   const tabela = { '.b': [{ innerText: 'do b' }] };
-  assert.equal(rodar(scriptLerUltimaResposta(['.a', '.b']), tabela), 'do b');
+  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.a' }, { mensagem: '.b' }]), tabela), 'do b');
+});
+
+test('ler: da última mensagem, só os blocos de conteúdo, juntos (sem rótulo, raciocínio nem botões)', () => {
+  const leitura = [{ mensagem: '.m', conteudo: '.c' }];
+  const tabela = {
+    '.m': [
+      { innerText: 'velha', dentro: { '.c': [bloco('velha')] } },
+      { innerText: 'Claude respondeu: OK\nPensando\n parte 1 \nparte 2\nCopiar', dentro: { '.c': [bloco(' parte 1 '), bloco(''), bloco('parte 2')] } },
+    ],
+  };
+  assert.equal(rodar(scriptLerUltimaResposta(leitura), tabela), 'parte 1\n\nparte 2');
+});
+
+test('ler: mensagem que ainda não tem bloco de conteúdo (só raciocinando) é null, sem cair no próximo candidato', () => {
+  const leituras = [{ mensagem: '.m', conteudo: '.c' }, { mensagem: '.outra' }];
+  const tabela = { '.m': [{ innerText: 'Pensando...', dentro: {} }], '.outra': [{ innerText: 'não é daqui' }] };
+  assert.equal(rodar(scriptLerUltimaResposta(leituras), tabela), null);
+});
+
+test('ler: bloco dentro de outro bloco conta uma vez', () => {
+  const dentro = bloco('b');
+  const fora = bloco('a b', [dentro]);
+  const tabela = { '.m': [{ dentro: { '.c': [fora, dentro] } }] };
+  assert.equal(rodar(scriptLerUltimaResposta([{ mensagem: '.m', conteudo: '.c' }]), tabela), 'a b');
 });
 
 test('gerando: só conta botão de parar visível', () => {
@@ -114,15 +150,16 @@ test('raio-x: id com espaço ou comprido demais não aparece', () => {
   assert.equal(trecho('descrever(el)', { ...base, id: 'a'.repeat(41) }), 'section');
 });
 
-test('raio-x: rótulo de botão vem curto e nunca com @', () => {
+test('raio-x: rótulo de botão diz de onde veio, vem curto e nunca com @', () => {
   const rotulo = (atributos: Record<string, string>, innerText = ''): unknown =>
     trecho('rotulo(el)', { getAttribute: (n: string) => atributos[n] ?? null, innerText });
-  assert.equal(rotulo({ 'aria-label': 'Parar resposta' }), ' "Parar resposta"');
-  assert.equal(rotulo({ title: 'Enviar' }), ' "Enviar"');
-  assert.equal(rotulo({}, 'Enviar mensagem agora mesmo, por favor'), ' "Enviar mensagem agora me"');
-  assert.equal(rotulo({ 'aria-label': 'Conta de fulano@exemplo.com' }), ' "(rótulo com arroba omitido)"');
-  assert.equal(rotulo({}, 'fulano@exemplo.com'), ' "(rótulo com arroba omitido)"');
+  assert.equal(rotulo({ 'aria-label': 'Parar resposta' }), ' aria-label="Parar resposta"');
+  assert.equal(rotulo({ title: 'Enviar' }), ' title="Enviar"');
+  assert.equal(rotulo({ 'aria-label': 'Stop', title: 'Stop' }, 'x'), ' aria-label="Stop" title="Stop"');
+  assert.equal(rotulo({ 'aria-label': '  ' }, 'Enviar mensagem agora mesmo, por favor'), ' texto="Enviar mensagem agora me"');
+  assert.equal(rotulo({ 'aria-label': 'Conta de fulano@exemplo.com', title: 'ok' }), ' aria-label="(omitido: tinha arroba)" title="ok"');
+  assert.equal(rotulo({}, 'fulano@exemplo.com'), ' texto="(omitido: tinha arroba)"');
   assert.equal(rotulo({}), '');
   // quebra de linha no rótulo forjaria uma linha falsa no log
-  assert.equal(rotulo({ 'aria-label': 'Parar\n[janela] TESTE chatgpt: esperar-resposta ok' }), ' "Parar [janela] TESTE chatgpt: esperar-re"');
+  assert.equal(rotulo({ 'aria-label': 'Parar\n[janela] TESTE chatgpt: esperar-resposta ok' }), ' aria-label="Parar [janela] TESTE chatgpt: esperar-re"');
 });
