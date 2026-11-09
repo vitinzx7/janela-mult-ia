@@ -3,15 +3,21 @@
 <title>fixture gemini</title>
 <!-- Imita só o pedaço do DOM de gemini que src/adaptadores/seletores.ts usa. Não é o site. -->
 <style>.user{color:#06c;white-space:pre-wrap}</style>
+<nav><a href="#" data-titulo="Conversa secreta">segredo RESPOSTA</a></nav>
 <div id="chat">
   <div class="user">pergunta antiga</div>
   <model-response><message-content>resposta antiga</message-content></model-response>
 </div>
+<form>
 <rich-textarea><div class="ql-editor" contenteditable="true" role="textbox"><p><br></p></div></rich-textarea>
-<div id="barra"></div>
+<button type="button" aria-label="Anexar arquivo">+</button>
+<button type="button" aria-label="Conta de fulano@exemplo.com">conta</button>
+<div id="barra"><button type="button" data-testid="send-button" aria-label="Enviar">enviar</button></div>
+</form>
 <script>
   const caixa = document.querySelector('[contenteditable]');
   const barra = document.getElementById('barra');
+  const ENVIAR = barra.innerHTML;
   const chat = document.getElementById('chat');
   const PASSOS = 4, PASSO_MS = 150;
 
@@ -34,14 +40,14 @@
     u.textContent = texto;
     chat.appendChild(u);
     caixa.textContent = '';
-    barra.innerHTML = '<button class="stop">parar</button>';
+    barra.innerHTML = '<button type="button" class="stop">parar</button>';
     const lugar = criarResposta();
     const partes = ('RESPOSTA: ' + texto).split(/(?<= )/);
     let n = 0;
     const t = setInterval(() => {
       n++;
       lugar.innerText = partes.slice(0, Math.ceil(partes.length * n / PASSOS)).join('');
-      if (n >= PASSOS) { clearInterval(t); barra.innerHTML = ''; }
+      if (n >= PASSOS) { clearInterval(t); barra.innerHTML = ENVIAR; }
     }, PASSO_MS);
   }
 </script>

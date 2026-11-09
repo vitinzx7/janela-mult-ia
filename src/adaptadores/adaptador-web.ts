@@ -3,11 +3,13 @@ import type { Pagina } from './pagina';
 import { SITES_WEB, type SiteWeb } from './seletores';
 import {
   scriptAcharCaixa,
+  scriptBotoesPertoDaCaixa,
   scriptContarElementos,
   scriptEstaGerando,
   scriptFocarCaixa,
   scriptLerUltimaResposta,
   scriptLimparCaixa,
+  scriptRaioX,
 } from './scripts';
 
 export const ESPERA_CAIXA_MS = 20_000;
@@ -42,7 +44,15 @@ export interface Diagnostico {
   readonly contagens: Readonly<Record<'caixa' | 'parar' | 'resposta', Readonly<Record<string, number>>>>;
 }
 
-export class AdaptadorWeb implements Adaptador {
+/** O adaptador de um site: as seis operações do núcleo e as medições do teste logado. */
+export interface AdaptadorDoSite extends Adaptador {
+  /** Estrutura da página (nunca o texto), pra achar seletor medindo em vez de chutar. */
+  raioX(procurar: string): Promise<unknown>;
+  /** Os botões visíveis perto da caixa, descritos; null se não achou a caixa. */
+  botoesPertoDaCaixa(): Promise<readonly string[] | null>;
+}
+
+export class AdaptadorWeb implements AdaptadorDoSite {
   readonly ia: IaId;
   private readonly site: SiteWeb;
   // Operação -> elemento que falhou. Só sai quando a MESMA operação dá certo de novo.
@@ -137,6 +147,17 @@ export class AdaptadorWeb implements Adaptador {
         resposta: await contar(this.site.resposta),
       },
     };
+  }
+
+  // As duas medições ficam fora do registrar: diagnóstico que falha não acende o semáforo.
+  raioX(procurar: string): Promise<unknown> {
+    const { caixa, parar, resposta } = this.site;
+    return this.pagina.executar(scriptRaioX({ procurar, caixa, parar, resposta }));
+  }
+
+  async botoesPertoDaCaixa(): Promise<readonly string[] | null> {
+    const r = await this.pagina.executar(scriptBotoesPertoDaCaixa(this.site.caixa));
+    return Array.isArray(r) ? r.map(String) : null;
   }
 
   private caiuNoLogin(): boolean {

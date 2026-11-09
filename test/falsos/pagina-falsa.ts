@@ -1,9 +1,12 @@
 import type { Modificador, Pagina, Tecla } from '../../src/adaptadores/pagina';
 
-export type TipoScript = 'achar' | 'focar' | 'limpar' | 'ler' | 'gerando' | 'contar';
+export type TipoScript = 'achar' | 'focar' | 'limpar' | 'ler' | 'gerando' | 'contar' | 'raio-x' | 'botoes';
 export type Chamada = string; // 'executar:focar', 'inserir:linha', 'tecla:Enter+shift', 'navegar:url'
 
 function tipoDoScript(s: string): TipoScript {
+  // As medições trazem uma marca no começo; vêm antes porque o corpo delas parece com os outros.
+  if (s.includes('/*raio-x*/')) return 'raio-x';
+  if (s.includes('/*botoes*/')) return 'botoes';
   if (s.includes('selectAll')) return 'limpar';
   if (s.includes('el.focus(); return s;')) return 'focar';
   if (s.includes('todos.length')) return 'ler';
@@ -15,6 +18,8 @@ function tipoDoScript(s: string): TipoScript {
 /** Página que só grava o que o adaptador pediu. */
 export class PaginaFalsa implements Pagina {
   readonly chamadas: Chamada[] = [];
+  /** Os scripts recebidos, na ordem (pra conferir o que foi pra dentro da página). */
+  readonly scripts: string[] = [];
   urlAtual = 'about:blank';
   /** Resposta por tipo de script; padrão: caixa achada, limpa, sem resposta, sem geração. */
   responder: (tipo: TipoScript) => unknown = (tipo) => {
@@ -29,7 +34,10 @@ export class PaginaFalsa implements Pagina {
       case 'gerando':
         return false;
       case 'contar':
+      case 'raio-x':
         return {};
+      case 'botoes':
+        return [];
     }
   };
   aoNavegar?: (url: string) => void;
@@ -37,6 +45,7 @@ export class PaginaFalsa implements Pagina {
   async executar(script: string): Promise<unknown> {
     const tipo = tipoDoScript(script);
     this.chamadas.push(`executar:${tipo}`);
+    this.scripts.push(script);
     return this.responder(tipo);
   }
 
