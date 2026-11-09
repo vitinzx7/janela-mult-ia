@@ -97,6 +97,10 @@ class Espiao implements Adaptador {
     return this.alvo.lerConversa();
   }
 
+  conversaAtual(): string | null {
+    return this.alvo.conversaAtual();
+  }
+
   async lerUltimaResposta(): Promise<string | null> {
     try {
       const r = await this.alvo.lerUltimaResposta();

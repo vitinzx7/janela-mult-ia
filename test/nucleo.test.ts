@@ -1008,3 +1008,28 @@ test('chat completo fora da memória única: lê e guarda pra copiar, sem memór
   assert.equal(b.nucleo.ultimoChatCompleto(C1), null, 'fechar o chat esquece o que foi lido');
 });
 
+
+test('memória única: abrir outra conversa antiga num chat do grupo não leva a última troca dela pra memória', async () => {
+  const b = await memoriaUnica();
+  const claude = ia(b, C1);
+  claude.conversaAtualId = 'conversa-a';
+  conversar(claude, 'a?', 'A.');
+  await varrerMemoria(b, 2);
+  assert.equal(b.nucleo.trocasGuardadas(), 1);
+  // O Vitin abre a conversa B (antiga) pela barra lateral: a tela muda sem a IA gerar.
+  claude.conversaAtualId = 'conversa-b';
+  conversar(claude, 'b velha?', 'B velha.');
+  await varrerMemoria(b, 3);
+  assert.equal(b.nucleo.trocasGuardadas(), 1, 'navegação não vira troca');
+  // Ele pergunta na B: a IA gera, e a troca entra.
+  claude.vitinMandou('b nova?', [
+    { emMs: 0, texto: null, gerando: true },
+    { emMs: 3000, texto: 'B nova.', gerando: false },
+  ]);
+  await varrerMemoria(b, 4);
+  assert.equal(b.nucleo.trocasGuardadas(), 2);
+  ok(await b.nucleo.chatFocado(M1));
+  const levada = ia(b, M1).anexos[0]?.conteudo ?? '';
+  assert.match(levada, /b nova\?/);
+  assert.doesNotMatch(levada, /b velha/);
+});

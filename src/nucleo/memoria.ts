@@ -137,6 +137,8 @@ export interface Leitura {
   readonly gerando: boolean;
   readonly pergunta: string | null;
   readonly resposta: string | null;
+  /** O id da conversa aberta (do endereço); null numa conversa nova, sem endereço próprio ainda. */
+  readonly conversa: string | null;
 }
 
 export interface TrocaNova {
@@ -148,14 +150,26 @@ export interface TrocaNova {
  * Olha cada chat de tempos em tempos e diz quando uma troca nova terminou: a última mensagem do Vitin e a
  * última resposta mudaram e ficaram paradas, sem gerar, por ESTABILIDADE_DA_TROCA_MS. A primeira olhada
  * num chat só marca o que já estava lá (conversa de antes não entra). Conversa vazia não conta.
+ *
+ * Abrir outra conversa que já existia (o endereço troca de um id pra outro) muda a última troca na tela sem
+ * a IA gerar nada: isso é navegação, e só marca o que está lá. Se a IA gerar depois, é troca de verdade.
  */
 export class ObservadorDeTrocas {
   /** O par (pergunta, resposta) da última troca que já contou, por chat. '' = conversa sem resposta. */
   private readonly base = new Map<ChatId, string>();
   private readonly candidato = new Map<ChatId, { readonly par: string; readonly desde: number }>();
+  /** A conversa que cada chat mostrava na última olhada. */
+  private readonly conversa = new Map<ChatId, string | null>();
+  /** Chats que trocaram de uma conversa pra outra que já existia e ainda não geraram nada desde então. */
+  private readonly navegou = new Set<ChatId>();
 
   observar(chat: ChatId, leitura: Leitura, agora: number): TrocaNova | null {
+    const antes = this.conversa.get(chat);
+    this.conversa.set(chat, leitura.conversa);
+    if (antes !== undefined && antes !== null && leitura.conversa !== null && antes !== leitura.conversa) this.navegou.add(chat);
     if (leitura.gerando) {
+      // A IA está gerando: o que vier é troca de verdade, mesmo depois de trocar de conversa.
+      this.navegou.delete(chat);
       this.candidato.delete(chat);
       return null;
     }
@@ -177,6 +191,7 @@ export class ObservadorDeTrocas {
     if (agora - c.desde < ESTABILIDADE_DA_TROCA_MS) return null;
     this.base.set(chat, par);
     this.candidato.delete(chat);
+    if (this.navegou.delete(chat)) return null; // abriu outra conversa: só marca o que está na tela
     return { pergunta: leitura.pergunta, resposta: leitura.resposta };
   }
 
@@ -184,6 +199,8 @@ export class ObservadorDeTrocas {
   esquecer(chat: ChatId): void {
     this.base.delete(chat);
     this.candidato.delete(chat);
+    this.conversa.delete(chat);
+    this.navegou.delete(chat);
   }
 }
 

@@ -19,6 +19,8 @@ export class AdaptadorFalso implements Adaptador {
   falhaAoAnexar: string | null = null;
   /** A conversa que lerConversa devolve (o teste monta). */
   conversa: MensagemDaConversa[] = [];
+  /** O id da conversa aberta (o que o endereço diria); null = conversa nova. */
+  conversaAtualId: string | null = null;
   conversasNovas = 0;
   saude: Saude = { ok: true };
   /** Responde conforme o que foi enviado; null = a IA fica quieta (até um responderCom). */
@@ -109,6 +111,10 @@ export class AdaptadorFalso implements Adaptador {
   async lerUltimaPergunta(): Promise<string | null> {
     this.talvezFalhar();
     return this.pergunta;
+  }
+
+  conversaAtual(): string | null {
+    return this.conversaAtualId;
   }
 
   async lerConversa(): Promise<readonly MensagemDaConversa[]> {

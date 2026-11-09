@@ -47,6 +47,11 @@ export interface SiteWeb {
    * os itens de rádio (role=menuitemradio), que é como o ChatGPT mostra os modelos; sem rádio, os itens comuns.
    */
   readonly seletorDeModelo: readonly string[];
+  /**
+   * O id da conversa no endereço: expressão aplicada no caminho da URL, com o id no grupo 1. Padrão conhecido
+   * do endereço de cada site, NÃO VERIFICADO no log (o log só guarda o host).
+   */
+  readonly conversaNoEndereco: string;
 }
 
 export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
@@ -75,6 +80,7 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
     anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
     // visto na medição dos modelos de 09/11 ("Modelo: Opus 5.5 Alto")
     seletorDeModelo: ['button[data-testid="model-selector-dropdown"]'],
+    conversaNoEndereco: '^/chat/([\\w-]+)',
   },
   chatgpt: {
     ia: 'chatgpt',
@@ -103,6 +109,7 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
     anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
     // visto na medição dos modelos de 09/11: abriu e mostrou os modelos como itens de rádio
     seletorDeModelo: ['button[aria-label="Select ChatGPT model"]', 'button[data-selected-reasoning-effort][aria-haspopup]'],
+    conversaNoEndereco: '/c/([\\w-]+)',
   },
   gemini: {
     ia: 'gemini',
@@ -130,6 +137,7 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
     // visto na medição dos modelos de 09/11 ("Abrir seletor de modo. No momento: Flash-Lite Médio"; sem
     // aria-haspopup). O rótulo é em português; o inglês fica de reserva, NÃO VERIFICADO.
     seletorDeModelo: ['button[aria-label^="Abrir seletor de modo"]', 'button[aria-label*="mode picker" i]'],
+    conversaNoEndereco: '^/app/([\\w-]+)',
   },
 };
 
