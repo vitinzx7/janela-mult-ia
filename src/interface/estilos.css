@@ -25,3 +25,11 @@ button:disabled { opacity: .5; cursor: default; }
 #resumo-teste { font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .passo-ok { color: #7fdc92; }
 .passo-falhou { color: #f2a0a3; }
+/* As linhas ficam por baixo dos chats: aparecem no vão entre um quadro e outro, como no desenho. */
+#linhas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+#linhas line { stroke: #f08a3c; stroke-width: 3; stroke-linecap: round; }
+#linhas line.pausada { stroke: #7a7a86; stroke-dasharray: 7 7; }
+#barra { position: relative; }
+#aviso { color: #f2c38a; font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
+#botao-painel.tem { background: #6a4a1e; border-color: #f08a3c; }
+.ficha .estrela { color: #e8c547; }

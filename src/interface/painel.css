@@ -1,0 +1,23 @@
+:root { color-scheme: dark; --texto: #e6e6ea; --borda: #3a3a44; --linha: #f08a3c; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 12px 16px; background: #1d1d23; border-left: 1px solid var(--borda); color: var(--texto); font: 13px system-ui, sans-serif; overflow-y: auto; height: 100vh; }
+header { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 10px 0; background: #1d1d23; }
+header strong { flex: 1; font-size: 14px; }
+h2 { font-size: 13px; margin: 18px 0 8px; color: #b8b8c4; }
+#aviso { margin: 0 0 10px; color: #f2c38a; white-space: pre-wrap; }
+#aviso:empty { display: none; }
+.vazio { color: #8a8a96; font-style: italic; }
+.envio { border: 1px solid var(--borda); border-radius: 8px; padding: 8px; margin-bottom: 10px; background: #24242b; }
+.envio .rota { font-weight: 600; }
+.envio .custo { color: #8a8a96; font-size: 12px; }
+pre { margin: 6px 0; padding: 8px; max-height: 260px; overflow: auto; background: #15151a; border: 1px solid #2c2c34; border-radius: 6px; white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, monospace; }
+.botoes { display: flex; gap: 6px; }
+button { background: #2a2a31; color: var(--texto); border: 1px solid var(--borda); border-radius: 4px; padding: 3px 10px; font: inherit; cursor: pointer; }
+button:hover { background: #3a3a44; }
+button.aprovar { background: #1f5133; border-color: #2c7a4b; }
+button.aprovar:hover { background: #2a6a43; }
+button.recusar:hover, button.desligar:hover { background: #6a2a2d; }
+.grupo { border-left: 3px solid var(--linha); padding: 2px 0 2px 8px; margin-bottom: 10px; }
+.linha { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.linha span { flex: 1; }
+.linha.pausada span { color: #8a8a96; text-decoration: line-through dotted; }

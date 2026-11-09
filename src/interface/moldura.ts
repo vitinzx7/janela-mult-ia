@@ -7,6 +7,9 @@
     rotulo: string;
     ia: string;
     frente: boolean;
+    mestre: boolean;
+    ligado: boolean;
+    ligacao: 'nenhum' | 'origem' | 'pode-receber' | 'ja-ligado';
     luz: { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] };
     alturaTitulo: number;
     borda: number;
@@ -93,8 +96,21 @@
 
   for (const fim of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) document.body.addEventListener(fim, terminar);
 
-  document.getElementById('esconder')?.addEventListener('click', () => void api.comando({ tipo: 'esconder' }));
-  document.getElementById('fechar')?.addEventListener('click', () => void api.comando({ tipo: 'fechar' }));
+  const ao = (id: string, tipo: string): void => {
+    document.getElementById(id)?.addEventListener('click', () => void api.comando({ tipo }));
+  };
+  ao('esconder', 'esconder');
+  ao('fechar', 'fechar');
+  ao('ligar', 'ligar');
+  ao('ligar-aqui', 'ligar-aqui');
+  ao('cancelar', 'cancelar-ligar');
+  ao('cracha', 'cracha');
+
+  function mostrarSe(id: string, visivel: boolean): HTMLElement | null {
+    const e = document.getElementById(id);
+    if (e) e.hidden = !visivel;
+    return e;
+  }
 
   // ---------- desenho ----------
   function desenhar(e: EstadoUi): void {
@@ -102,7 +118,18 @@
     const raiz = document.documentElement.style;
     raiz.setProperty('--altura-titulo', `${e.alturaTitulo}px`);
     raiz.setProperty('--borda', `${e.borda}px`);
-    document.body.className = `${e.ia}${e.frente ? ' frente' : ''}`;
+    const papel = e.ligacao === 'origem' ? ' origem' : e.ligacao === 'pode-receber' ? ' recebendo' : '';
+    document.body.className = `${e.ia}${e.frente ? ' frente' : ''}${papel}`;
+    mostrarSe('mestre', e.mestre);
+    mostrarSe('ligar', e.ligacao === 'nenhum');
+    mostrarSe('cancelar', e.ligacao === 'origem');
+    const aqui = mostrarSe('ligar-aqui', e.ligacao === 'pode-receber' || e.ligacao === 'ja-ligado') as HTMLButtonElement | null;
+    if (aqui) {
+      aqui.disabled = e.ligacao === 'ja-ligado';
+      aqui.textContent = e.ligacao === 'ja-ligado' ? 'já ligado' : 'ligar aqui';
+    }
+    // Só quem tem linha pode ser mestre; quem já é não precisa do botão.
+    mostrarSe('cracha', e.ligado && !e.mestre && e.ligacao === 'nenhum');
     const rotulo = document.getElementById('rotulo');
     const luz = document.getElementById('luz');
     const falta = document.getElementById('falta');
