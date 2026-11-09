@@ -10,7 +10,7 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 |---|---|---|---|
 | 1 | Spike descartável: 3 painéis, login, escrever/enviar, medir RAM | branch `spike/paineis`, tag `v0.1.0-spike` | feito e testado logado |
 | 2 | Núcleo com adaptadores falsos e testes | `main`, tag `v0.2.0` | feito |
-| 3 | Adaptadores reais e semáforo | `main` (`npm start`) | feito; falta o teste logado |
+| 3 | Adaptadores reais e semáforo | `main` (`npm start`) | teste logado feito: falta consertar ChatGPT e a leitura do Claude |
 | 4 | Plug, crachá e aprovação na interface | — | |
 | 5 | Delegar de ponta a ponta | — | |
 | 6 | Comparar | — | |
@@ -61,6 +61,29 @@ cada painel e gasta 1 mensagem por IA.
 - `npm run test:electron`: roda as 6 operações no Chromium de verdade contra páginas falsas locais
   (sem rede).
 - Conhecido: deslogado, o ChatGPT mostra uma caixa diferente e o semáforo diz `caixa` em vez de `login`.
+
+### Teste logado (2026-11-08)
+
+O que o "Testar adaptadores" mostrou, logado nas 3:
+
+- Claude: passou, mas a leitura veio com texto a mais. Começa com "Claude respondeu: OK" e segue com
+  linhas como "Investigando". Parece rótulo de acessibilidade e resumo do raciocínio; falta confirmar.
+- ChatGPT: escreveu e enviou, mas a espera esgotou os 120 s sem ler um "OK".
+- Gemini: passou.
+- O seletor de parar não foi provado em nenhuma: com resposta curta, o teste passa mesmo se o
+  "gerando" nunca acender.
+
+Pra consertar medindo em vez de chutar, o teste agora registra a estrutura da página enquanto roda:
+
+- `TESTE <ia> viu +N ms: ...`: uma linha cada vez que muda o gerando, o tipo da resposta lida (nenhuma,
+  sem OK, com OK, erro) ou os botões perto da caixa. É aí que o botão de parar aparece.
+- `RAIO-X <ia> {...}`: no fim, quantos elementos cada seletor acha, o esboço da última resposta e onde
+  o "OK" aparece na página (a cadeia de pais, de dentro pra fora).
+- Do texto da página só sai o rótulo dos botões perto da caixa, curto e nunca com @. Título de conversa,
+  id de mensagem e texto de resposta não saem (`test/scripts.test.ts` e `npm run test:electron` conferem).
+
+Pra rodar: `npm start 2>&1 | tee .smoke/app.log`, esperar as 3 bolinhas verdes, clicar em "Testar
+adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar).
 
 ## Mapa do código (src/nucleo)
 
