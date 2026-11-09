@@ -78,6 +78,10 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   assert.deepEqual(validarComandoDoPainel({ tipo: 'aprovar', id, extra: 1 }), { tipo: 'aprovar', id });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'recusar', id }), { tipo: 'recusar', id });
   for (const tipo of ['testar-adaptadores', 'testar-anexo']) assert.deepEqual(validarComandoDoPainel({ tipo, arquivo: '/etc/passwd' }), { tipo });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'limpar-memoria', chat: 'claude-2', tudo: true }), { tipo: 'limpar-memoria', chat: 'claude-2' });
+  for (const x of [{ tipo: 'limpar-memoria' }, { tipo: 'limpar-memoria', chat: 'grok-1' }, { tipo: 'limpar-memoria', chat: 7 }]) {
+    assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x));
+  }
   for (const tipo of ['pausar-linha', 'retomar-linha', 'desligar']) {
     assert.deepEqual(validarComandoDoPainel({ tipo, a: 'claude-1', b: 'gemini-2' }), { tipo, a: 'claude-1', b: 'gemini-2' });
   }

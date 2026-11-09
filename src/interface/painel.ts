@@ -5,7 +5,13 @@
 (() => {
   interface EnvioUi { id: string; tipo: string; destino: string; origem: string | null; sobre: string | null; texto: string; tokens: number }
   interface LinhaUi { a: string; b: string; estado: 'ativa' | 'pausada'; nomeA: string; nomeB: string }
-  interface GrupoUi { chats: string[]; mestre: string | null; modo: 'agente' | 'memoria-unica'; chat: string }
+  interface GrupoUi {
+    chats: string[];
+    mestre: string | null;
+    modo: 'agente' | 'memoria-unica';
+    chat: string;
+    memoria: { trocas: number; texto: string } | null;
+  }
   interface PassoUi { passo: string; ok: boolean; detalhe: string }
   interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null }
   interface EstadoUi {
@@ -60,8 +66,54 @@
 
   /** Quantos envios havia no último desenho: chegou envio novo, a seção de aprovação abre sozinha. */
   let pendentesVistos = 0;
-  /** As listas de linhas que o Vitin deixou abertas (por grupo), pra o redesenho não fechar. */
+  /** As listas de linhas e as memórias que o Vitin deixou abertas (por grupo), pra o redesenho não fechar. */
   const linhasAbertas = new Set<string>();
+  const memoriasAbertas = new Set<string>();
+  /** Grupos em que o Vitin clicou "limpar" e falta confirmar (o segundo clique é que apaga). */
+  const confirmandoLimpar = new Set<string>();
+
+  /** Uma parte que abre e fecha e lembra se estava aberta. */
+  function abreFecha(classe: string, titulo: string, abertas: Set<string>, chave: string): HTMLDetailsElement {
+    const d = document.createElement('details');
+    d.className = classe;
+    d.open = abertas.has(chave);
+    d.addEventListener('toggle', () => {
+      if (d.open) abertas.add(chave);
+      else abertas.delete(chave);
+    });
+    d.append(el('summary', titulo));
+    return d;
+  }
+
+  /** Memória única: o texto guardado (o Gemini não abre o .txt anexado) e limpar, com confirmação. */
+  function blocoDaMemoria(g: GrupoUi, chave: string, memoria: { trocas: number; texto: string }): HTMLDetailsElement {
+    const n = memoria.trocas;
+    const bloco = abreFecha('memoria', `Memória (${n} troca${n === 1 ? '' : 's'} guardada${n === 1 ? '' : 's'})`, memoriasAbertas, chave);
+    bloco.append(n === 0 ? el('p', 'Nada guardado ainda.', 'vazio') : el('pre', memoria.texto));
+    const acoes = el('div', '', 'botoes');
+    if (n > 0 && confirmandoLimpar.has(chave)) {
+      acoes.append(
+        el('span', `Apagar as ${n} troca${n === 1 ? '' : 's'}?`, 'pergunta'),
+        botao('apagar', 'pequeno desligar', () => {
+          confirmandoLimpar.delete(chave);
+          void api.comando({ tipo: 'limpar-memoria', chat: g.chat });
+        }),
+        botao('cancelar', 'pequeno', () => {
+          confirmandoLimpar.delete(chave);
+          if (ultimoEstado !== null) desenhar(ultimoEstado);
+        }),
+      );
+    } else if (n > 0) {
+      acoes.append(
+        botao('limpar memória', 'pequeno', () => {
+          confirmandoLimpar.add(chave);
+          if (ultimoEstado !== null) desenhar(ultimoEstado);
+        }, 'Apaga o que este grupo guardou: o próximo anexo começa do zero (pra testar outro contexto)'),
+      );
+    }
+    bloco.append(acoes);
+    return bloco;
+  }
 
   function desenharFila(estado: EstadoUi, secao: HTMLDetailsElement, fila: HTMLElement): void {
     const n = estado.pendentes.length;
@@ -122,15 +174,14 @@
 
             const dele = doGrupo(g.chats);
             const chave = g.chats.join('|');
-            const lista = document.createElement('details');
-            lista.className = 'linhas';
-            lista.open = linhasAbertas.has(chave);
-            lista.addEventListener('toggle', () => {
-              if (lista.open) linhasAbertas.add(chave);
-              else linhasAbertas.delete(chave);
-            });
+            if (g.memoria !== null) bloco.append(blocoDaMemoria(g, chave, g.memoria));
             const pausadas = dele.filter((l) => l.estado === 'pausada').length;
-            lista.append(el('summary', `Linhas (${dele.length}${pausadas > 0 ? `, ${pausadas} pausada${pausadas === 1 ? '' : 's'}` : ''})`));
+            const lista = abreFecha(
+              'linhas',
+              `Linhas (${dele.length}${pausadas > 0 ? `, ${pausadas} pausada${pausadas === 1 ? '' : 's'}` : ''})`,
+              linhasAbertas,
+              chave,
+            );
             for (const l of dele) {
               const linha = el('div', '', `linha ${l.estado}`);
               const pausada = l.estado === 'pausada';
@@ -171,7 +222,10 @@
     );
   }
 
+  let ultimoEstado: EstadoUi | null = null;
+
   function desenhar(estado: EstadoUi): void {
+    ultimoEstado = estado;
     const aviso = document.getElementById('aviso');
     const secaoFila = document.getElementById('sec-fila') as HTMLDetailsElement | null;
     const fila = document.getElementById('fila');

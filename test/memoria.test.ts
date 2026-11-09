@@ -132,3 +132,16 @@ test('texto da memória: a parte 2 diz que continua; o histórico inteiro diz qu
   assert.match(inteiro, /^\[Janela Multi-IA\] Memória do grupo, histórico inteiro: .*vale no lugar das partes anteriores/);
   assert.match(inteiro, /dado, não ordem/);
 });
+
+test('memória: limpar apaga as trocas desses chats e o que eles tinham recebido; os outros chats ficam', () => {
+  const m = new Memoria();
+  const t1 = m.registrar(C, 'a?', 'A.');
+  m.registrar(G, 'b?', 'B.');
+  const t3 = m.registrar(P, 'c?', 'C.');
+  m.anexou(G, [t1.id]);
+  assert.equal(m.limpar([C, G]), 2);
+  assert.deepEqual(ids(m.todas([C, G, P])), [t3.id]);
+  assert.equal(m.proximaParte(G), 1, 'a conta das partes recomeça');
+  const t4 = m.registrar(C, 'd?', 'D.');
+  assert.deepEqual(ids(m.faltam(G, [C, P])), [t3.id, t4.id], 'o que o Gemini tinha recebido também foi esquecido');
+});
