@@ -2,57 +2,97 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CANAL_COMANDO, CANAL_ESTADO, CANAL_PEDIR_ESTADO, remetenteValido, validarComando } from '../src/janela/ipc';
+import * as ipc from '../src/janela/ipc';
+import { ehChatId, remetenteValido, validarComandoDaMesa, validarComandoDaMoldura } from '../src/janela/ipc';
 import type { InfoDoRemetente } from '../src/janela/ipc';
+import { MOVER } from '../src/janela/mesa';
 
-const BARRA = 'file:///app/dist/src/interface/index.html';
-const bom: InfoDoRemetente = { idDoRemetente: 7, idDaBarra: 7, urlDoQuadro: BARRA, urlDaBarra: BARRA, quadroPrincipal: true };
+const FONTE = join(__dirname, '..', '..', 'src');
+const MESA = 'file:///app/dist/src/interface/index.html';
+const bom: InfoDoRemetente = { idDoRemetente: 7, idEsperado: 7, urlDoQuadro: MESA, urlEsperada: MESA, quadroPrincipal: true };
 
-test('IPC: aceita só a página da barra, no quadro principal', () => {
+test('IPC: aceita só o webContents esperado, no quadro principal', () => {
   assert.equal(remetenteValido(bom), true);
 });
 
-test('IPC: recusa painel de IA (outro webContents), mesmo com URL igual', () => {
+test('IPC: recusa outro webContents (painel de IA ou a moldura de outro chat), mesmo com URL igual', () => {
   assert.equal(remetenteValido({ ...bom, idDoRemetente: 8 }), false);
 });
 
-test('IPC: recusa se a barra navegou pra outra página', () => {
+test('IPC: recusa se a página navegou pra outro lugar', () => {
   assert.equal(remetenteValido({ ...bom, urlDoQuadro: 'https://evil.com/' }), false);
   assert.equal(remetenteValido({ ...bom, urlDoQuadro: '' }), false);
-  assert.equal(remetenteValido({ ...bom, urlDoQuadro: BARRA + '#x' }), false);
+  assert.equal(remetenteValido({ ...bom, urlDoQuadro: MESA + '#x' }), false);
 });
 
-test('IPC: recusa iframe dentro da barra', () => {
+test('IPC: recusa iframe', () => {
   assert.equal(remetenteValido({ ...bom, quadroPrincipal: false }), false);
 });
 
-test('comando: só os três tipos conhecidos, com IA válida', () => {
-  assert.deepEqual(validarComando({ tipo: 'alternar-visivel', ia: 'claude' }), { tipo: 'alternar-visivel', ia: 'claude' });
-  assert.deepEqual(validarComando({ tipo: 'alternar-aberto', ia: 'gemini' }), { tipo: 'alternar-aberto', ia: 'gemini' });
-  assert.deepEqual(validarComando({ tipo: 'testar-adaptadores', extra: 1 }), { tipo: 'testar-adaptadores' });
-});
-
-test('comando: lixo vira null', () => {
-  for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'alternar-aberto' }, { tipo: 'alternar-aberto', ia: 'grok' }, { tipo: 'alternar-aberto', ia: 5 }, { tipo: 'alternar-aberto', ia: '__proto__' }]) {
-    assert.equal(validarComando(x), null, JSON.stringify(x));
+test('id de chat: IA conhecida e número de 1 a 999', () => {
+  for (const ok of ['claude-1', 'chatgpt-12', 'gemini-999']) assert.equal(ehChatId(ok), true, ok);
+  for (const ruim of ['claude-0', 'claude-01', 'claude-1000', 'grok-1', 'claude', 'claude-1 ', '__proto__-1', 5, null]) {
+    assert.equal(ehChatId(ruim), false, String(ruim));
   }
 });
 
-test('o preload (que repete os nomes dos canais) bate com ipc.ts e expõe só o mínimo', () => {
-  const fonte = readFileSync(join(__dirname, '..', '..', 'src', 'janela', 'preload-barra.ts'), 'utf8');
-  assert.ok(fonte.includes(`CANAL_PEDIR_ESTADO = '${CANAL_PEDIR_ESTADO}'`));
-  assert.ok(fonte.includes(`CANAL_COMANDO = '${CANAL_COMANDO}'`));
-  assert.ok(fonte.includes(`CANAL_ESTADO = '${CANAL_ESTADO}'`));
-  assert.equal((fonte.match(/exposeInMainWorld/g) ?? []).length, 1);
-  assert.equal(/exposeInMainWorld\([^,]+,\s*ipcRenderer/.test(fonte), false);
-  assert.equal(/from\s+['"]\./.test(fonte), false, 'preload sandboxed não pode importar arquivo local');
+test('comando da mesa: só os três tipos, com IA e chat válidos', () => {
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), { tipo: 'adicionar-chat', ia: 'claude' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), { tipo: 'mostrar-chat', id: 'gemini-2' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'testar-adaptadores' }), { tipo: 'testar-adaptadores' });
+  for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'adicionar-chat' }, { tipo: 'adicionar-chat', ia: 'grok' }, { tipo: 'mostrar-chat', id: 'claude' }, { tipo: 'mostrar-chat', id: 7 }]) {
+    assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x));
+  }
 });
 
-test('o HTML da barra tem CSP restritiva', () => {
-  const html = readFileSync(join(__dirname, '..', '..', 'src', 'interface', 'index.html'), 'utf8');
-  const csp = /Content-Security-Policy"\s+content="([^"]*)"/.exec(html)?.[1] ?? '';
-  assert.ok(csp.includes("default-src 'none'"));
-  assert.ok(csp.includes("script-src 'self'"));
-  assert.equal(/unsafe-|\*|https?:/.test(csp), false);
-  assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/.test(html), false, 'sem script inline');
+test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem campos', () => {
+  assert.deepEqual(validarComandoDaMoldura({ tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 }), { tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 });
+  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'fechar']) assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
+  const ruins = [
+    { tipo: 'gesto', lados: MOVER, dx: Number.NaN, dy: 0 },
+    { tipo: 'gesto', lados: MOVER, dx: Number.POSITIVE_INFINITY, dy: 0 },
+    { tipo: 'gesto', lados: MOVER, dx: 1e9, dy: 0 },
+    { tipo: 'gesto', lados: MOVER, dx: '10', dy: 0 },
+    { tipo: 'gesto', lados: { ...MOVER, cima: 'sim' }, dx: 0, dy: 0 },
+    { tipo: 'gesto', lados: { cima: true }, dx: 0, dy: 0 },
+    { tipo: 'gesto', dx: 0, dy: 0 },
+    { tipo: 'mover-outro-chat', id: 'claude-1' },
+    null,
+    [],
+  ];
+  for (const x of ruins) assert.equal(validarComandoDaMoldura(x), null, JSON.stringify(x));
+});
+
+test('a moldura não manda qual chat ela é: nenhum comando dela leva id', () => {
+  const c = validarComandoDaMoldura({ tipo: 'fechar', id: 'claude-1' });
+  assert.ok(c !== null && !('id' in c));
+});
+
+test('os preloads (que repetem os nomes dos canais) batem com ipc.ts e expõem só o mínimo', () => {
+  const preloads: readonly [string, string, readonly string[]][] = [
+    ['preload-barra.ts', 'janela', ['CANAL_PEDIR_ESTADO', 'CANAL_COMANDO', 'CANAL_ESTADO']],
+    ['preload-moldura.ts', 'moldura', ['CANAL_MOLDURA_PEDIR_ESTADO', 'CANAL_MOLDURA_COMANDO', 'CANAL_MOLDURA_ESTADO']],
+  ];
+  for (const [arquivo, nomeNoMundo, canais] of preloads) {
+    const fonte = readFileSync(join(FONTE, 'janela', arquivo), 'utf8');
+    for (const canal of canais) {
+      const valor = (ipc as unknown as Record<string, string>)[canal];
+      assert.ok(fonte.includes(`${canal} = '${valor}'`), `${arquivo}: ${canal}`);
+    }
+    assert.equal((fonte.match(/exposeInMainWorld/g) ?? []).length, 1, arquivo);
+    assert.ok(fonte.includes(`exposeInMainWorld('${nomeNoMundo}'`), arquivo);
+    assert.equal(/exposeInMainWorld\([^,]+,\s*ipcRenderer/.test(fonte), false, arquivo);
+    assert.equal(/from\s+['"]\./.test(fonte), false, `${arquivo}: preload sandboxed não pode importar arquivo local`);
+  }
+});
+
+test('as páginas locais têm CSP restritiva e nenhum script inline', () => {
+  for (const pagina of ['index.html', 'moldura.html']) {
+    const html = readFileSync(join(FONTE, 'interface', pagina), 'utf8');
+    const csp = /Content-Security-Policy"\s+content="([^"]*)"/.exec(html)?.[1] ?? '';
+    assert.ok(csp.includes("default-src 'none'"), pagina);
+    assert.ok(csp.includes("script-src 'self'"), pagina);
+    assert.equal(/unsafe-|\*|https?:/.test(csp), false, pagina);
+    assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/.test(html), false, `${pagina}: sem script inline`);
+  }
 });

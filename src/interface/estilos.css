@@ -1,16 +1,27 @@
-:root { color-scheme: dark; --fundo: #1c1c20; --texto: #e6e6ea; --borda: #34343c; }
+:root { color-scheme: dark; --fundo: #17171b; --grade: #24242b; --barra: #1f1f25; --texto: #e6e6ea; --borda: #34343c; --altura-barra: 44px; }
 * { box-sizing: border-box; }
-body { margin: 0; padding: 6px 10px; background: var(--fundo); color: var(--texto); font: 13px system-ui, sans-serif; height: 92px; overflow: hidden; user-select: none; }
-#linha-paineis { display: flex; gap: 16px; align-items: center; }
-.painel { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--borda); border-radius: 6px; }
-.luz { width: 12px; height: 12px; border-radius: 50%; background: #6b6b75; flex: none; }
-.luz.verde { background: #3ecf5a; }
-.luz.vermelha { background: #e5484d; }
-.falta { color: #f2a0a3; font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button { background: #2a2a31; color: var(--texto); border: 1px solid var(--borda); border-radius: 4px; padding: 2px 8px; font: inherit; cursor: pointer; }
+html, body { height: 100%; }
+/* A mesa: fundo quadriculado, como uma folha de diagrama. */
+body {
+  margin: 0; color: var(--texto); font: 13px system-ui, sans-serif; overflow: hidden; user-select: none;
+  background-color: var(--fundo);
+  background-image: linear-gradient(var(--grade) 1px, transparent 1px), linear-gradient(90deg, var(--grade) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+#barra { height: var(--altura-barra); display: flex; gap: 10px; align-items: center; padding: 0 10px; background: var(--barra); border-bottom: 1px solid var(--borda); white-space: nowrap; }
+.marca { font-weight: 600; margin-right: 6px; }
+#adicionar, #chats { display: flex; gap: 6px; align-items: center; }
+#chats { overflow: hidden; }
+.espaco { flex: 1; }
+button { background: #2a2a31; color: var(--texto); border: 1px solid var(--borda); border-radius: 4px; padding: 3px 9px; font: inherit; cursor: pointer; }
 button:hover:not(:disabled) { background: #3a3a44; }
 button:disabled { opacity: .5; cursor: default; }
-#linha-teste { margin-top: 6px; display: flex; gap: 10px; align-items: center; }
-#resumo-teste { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ficha { display: inline-flex; gap: 6px; align-items: center; }
+.ficha.frente { border-color: #8a8aa0; }
+.ficha.escondido { opacity: .55; font-style: italic; }
+.luz { width: 10px; height: 10px; border-radius: 50%; background: #6b6b75; flex: none; }
+.luz.verde { background: #3ecf5a; }
+.luz.vermelha { background: #e5484d; }
+#resumo-teste { font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .passo-ok { color: #7fdc92; }
 .passo-falhou { color: #f2a0a3; }

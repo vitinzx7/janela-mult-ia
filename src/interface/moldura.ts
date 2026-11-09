@@ -1,0 +1,121 @@
+// A moldura de um chat: barra de título (arrastar) e bordas (redimensionar). Roda no navegador: sem
+// import/export, e dentro de uma função pra não colidir com os nomes da mesa (ui.ts), que compila
+// junto. Os tipos espelham src/janela/ipc.ts e src/janela/mesa.ts.
+(() => {
+  interface LadosUi { cima: boolean; baixo: boolean; esquerda: boolean; direita: boolean }
+  interface EstadoUi {
+    rotulo: string;
+    ia: string;
+    frente: boolean;
+    luz: { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] };
+    alturaTitulo: number;
+    borda: number;
+  }
+  interface ApiDaMoldura {
+    pedirEstado(): Promise<EstadoUi>;
+    comando(c: { tipo: string; lados?: LadosUi; dx?: number; dy?: number }): Promise<boolean>;
+    aoMudar(cb: (e: EstadoUi) => void): void;
+  }
+  const api = (window as unknown as { moldura: ApiDaMoldura }).moldura;
+
+  /** Os cantos pegam um pouco mais que a borda, pra ser fácil acertar. */
+  const CANTO = 16;
+  let medidas = { alturaTitulo: 30, borda: 6 };
+
+  /** O que um aperto nesse ponto faz: puxar lados, arrastar (nenhum lado) ou nada (null). */
+  function ladosEm(x: number, y: number): LadosUi | null {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const perto = Math.max(medidas.borda, 4);
+    const cantoE = x < CANTO;
+    const cantoD = x >= w - CANTO;
+    const cantoC = y < CANTO;
+    const cantoB = y >= h - CANTO;
+    if ((cantoE || cantoD) && (cantoC || cantoB)) return { esquerda: cantoE, direita: cantoD, cima: cantoC, baixo: cantoB };
+    const l = { esquerda: x < perto, direita: x >= w - perto, cima: y < perto, baixo: y >= h - perto };
+    if (l.esquerda || l.direita || l.cima || l.baixo) return l;
+    if (y < medidas.alturaTitulo) return { esquerda: false, direita: false, cima: false, baixo: false };
+    return null;
+  }
+
+  function cursorDe(l: LadosUi | null): string {
+    if (l === null) return 'default';
+    const v = l.cima ? 'n' : l.baixo ? 's' : '';
+    const hz = l.esquerda ? 'w' : l.direita ? 'e' : '';
+    if (v === '' && hz === '') return 'move';
+    if (v === '' || hz === '') return v === '' ? 'ew-resize' : 'ns-resize';
+    return (v === 'n') === (hz === 'w') ? 'nwse-resize' : 'nesw-resize';
+  }
+
+  // ---------- gesto: arrastar ou redimensionar ----------
+  // O deslocamento vai somado desde o aperto (a mesa calcula a partir do quadro do começo) e no
+  // máximo uma vez por quadro de tela. A página que recebeu o aperto continua recebendo o mouse
+  // até soltar, mesmo com o cursor em cima de outro chat (medido no Electron 45).
+  let gesto: { lados: LadosUi; x0: number; y0: number } | null = null;
+  let pendente: { dx: number; dy: number } | null = null;
+  let agendado = false;
+
+  function mandarPendente(): void {
+    agendado = false;
+    if (gesto === null || pendente === null) return;
+    void api.comando({ tipo: 'gesto', lados: gesto.lados, dx: pendente.dx, dy: pendente.dy });
+    pendente = null;
+  }
+
+  function terminar(): void {
+    if (gesto === null) return;
+    mandarPendente();
+    gesto = null;
+    void api.comando({ tipo: 'gesto-fim' });
+  }
+
+  document.body.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button'))) return;
+    const lados = ladosEm(e.clientX, e.clientY);
+    if (lados === null) return;
+    e.preventDefault();
+    document.body.setPointerCapture(e.pointerId);
+    gesto = { lados, x0: e.screenX, y0: e.screenY };
+    void api.comando({ tipo: 'gesto-inicio' });
+  });
+
+  document.body.addEventListener('pointermove', (e) => {
+    if (gesto === null) {
+      document.body.style.cursor = cursorDe(ladosEm(e.clientX, e.clientY));
+      return;
+    }
+    pendente = { dx: e.screenX - gesto.x0, dy: e.screenY - gesto.y0 };
+    if (!agendado) {
+      agendado = true;
+      requestAnimationFrame(mandarPendente);
+    }
+  });
+
+  for (const fim of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) document.body.addEventListener(fim, terminar);
+
+  document.getElementById('esconder')?.addEventListener('click', () => void api.comando({ tipo: 'esconder' }));
+  document.getElementById('fechar')?.addEventListener('click', () => void api.comando({ tipo: 'fechar' }));
+
+  // ---------- desenho ----------
+  function desenhar(e: EstadoUi): void {
+    medidas = { alturaTitulo: e.alturaTitulo, borda: e.borda };
+    const raiz = document.documentElement.style;
+    raiz.setProperty('--altura-titulo', `${e.alturaTitulo}px`);
+    raiz.setProperty('--borda', `${e.borda}px`);
+    document.body.className = `${e.ia}${e.frente ? ' frente' : ''}`;
+    const rotulo = document.getElementById('rotulo');
+    const luz = document.getElementById('luz');
+    const falta = document.getElementById('falta');
+    // Sempre textContent: nada que vem do estado vira HTML.
+    if (rotulo) rotulo.textContent = e.rotulo;
+    if (luz) {
+      luz.className = `luz ${e.luz.cor}`;
+      luz.title = e.luz.cor === 'vermelha' ? `Falta: ${e.luz.faltando.join(', ')}` : e.luz.cor;
+    }
+    if (falta) falta.textContent = e.luz.cor === 'vermelha' ? e.luz.faltando.join(', ') : '';
+    document.title = e.rotulo;
+  }
+
+  api.aoMudar(desenhar);
+  void api.pedirEstado().then(desenhar);
+})();

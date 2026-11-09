@@ -69,10 +69,9 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
       'textarea[data-id="root"]',
     ],
     parar: [
-      // Visto no raio-x de 09/11: botão com rótulo "Stop", sem data-testid. O raio-x não dizia se o
-      // rótulo vinha do aria-label ou do title; fica um de cada até o próximo teste logado mostrar.
+      // Visto no raio-x de 09/11: botão com rótulo "Stop", sem data-testid; o teste logado das 00:37
+      // mostrou que o rótulo vem do aria-label (acendeu gerando, apagou no fim).
       'button[aria-label="Stop"]',
-      'button[title="Stop"]',
     ],
     resposta: [
       // visto no raio-x de 09/11 (o [data-message-author-role] de antes sumiu)

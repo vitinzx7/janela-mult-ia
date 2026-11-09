@@ -5,12 +5,14 @@ Programa pessoal (não vou distribuir) que junta os chats web do Claude, do Chat
 Máquina: Pop!_OS (Linux), 5,5 GB de RAM.
 
 ## Decisões fechadas
-- Electron + TypeScript (strict). Uma janela, um painel (`WebContentsView`) por IA. As 3 IAs já na v1.
-- Painel pode ser escondido (continua gastando RAM) ou fechado (libera RAM e sai da conexão).
+- Electron + TypeScript (strict). Uma janela que é uma mesa: cada chat é um quadro solto, que eu arrasto, redimensiono, sobreponho e trago pra frente. Não são painéis lado a lado. Pode haver mais de um chat da mesma IA. As 3 IAs já na v1.
+- Chat pode ser escondido (continua gastando RAM) ou fechado (libera RAM e sai da conexão).
 - Modos da v1: **delegar** (o principal) e **comparar**. Mesa redonda (IAs se vendo ao vivo) fica fora.
 - Tudo que a janela manda por conta própria (bloco de delegação, resultado, contexto de entrada) mostra prévia e espera meu OK. O que eu digito e envio já é o meu OK.
 - **Crachá**: "principal" é um papel, não uma IA fixa. Eu passo o crachá com um clique. Quem está com ele escreve os pedidos pras outras.
-- **Plug**: painel desplugado é chat normal. Plugar abre conversa nova na IA plugada, e quem tem o crachá manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar mantém a conversa e para de repassar. Desconectar faz a próxima conexão abrir conversa nova.
+- **Plug**: é uma linha que eu ligo entre dois chats na mesa. Só troca mensagem quem está ligado por uma linha; chat sem linha é chat normal. Eu ligo e desligo as linhas na mão.
+- Em aberto (decidir no bloco das linhas): o que o crachá faz com chats ligados entre si mas não a quem está com ele, e se pausar e desconectar valem pra linha ou pro chat. As regras abaixo vieram de antes da linha e continuam valendo até lá.
+- Painel desplugado é chat normal. Plugar abre conversa nova na IA plugada, e quem tem o crachá manda o contexto de entrada: tudo no comparar, só o necessário no delegar (quem decide quanto é ele). Pausar mantém a conversa e para de repassar. Desconectar faz a próxima conexão abrir conversa nova.
 - **Comparar**: escrevo uma vez na caixa da janela e vai pros plugados. Comparo olhando os painéis. O que escrevo na caixa de cada IA fica só nela.
 - Arquivos (imagem, vídeo) entre chats: na mão na v1. Automático depois, como operação nova nos adaptadores.
 
@@ -44,7 +46,8 @@ Regras:
 1. Spike descartável: janela com os 3 painéis, login nas 3, escrever e enviar em cada uma, medir a RAM.
 2. Núcleo com adaptadores falsos e testes.
 3. Adaptadores reais e semáforo.
-4. Plug, crachá e aprovação.
+3b. Mesa: chats soltos (arrastar, redimensionar, sobrepor, mais de um por IA).
+4. Plug como linha entre chats, crachá e aprovação.
 5. Delegar de ponta a ponta.
 6. Comparar.
 
@@ -53,7 +56,7 @@ Regras:
 Fora da v1: mesa redonda, arquivos automáticos e levar o contexto junto quando o crachá troca de mão no meio do projeto.
 
 ## Referência
-llm-god (github.com/czhou578/llm-god): estudar como ele monta os painéis e escreve nas páginas. Não copiar código, porque a licença não está clara. O núcleo dele é outro: manda a mesma pergunta pra todas.
+llm-god (github.com/czhou578/llm-god): estudar como ele monta os painéis e escreve nas páginas. Não copiar código, porque a licença não está clara. O núcleo dele é outro: manda a mesma pergunta pra todas. O layout lado a lado dele também não é o nosso.
 
 Não chuta. Se não souber como algo funciona, estuda o llm-god e, se precisar, usa a REA (Reverse Engineer Anything, pacote npm `rea-agents`) nele.
 - Se a REA não estiver disponível nesta sessão, me avisa em vez de improvisar.

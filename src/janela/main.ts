@@ -1,20 +1,23 @@
-import { app, BaseWindow, ipcMain, Menu, session, shell, WebContentsView } from 'electron';
+import { app, BaseWindow, ipcMain, Menu, session, shell, View, WebContentsView } from 'electron';
 import type { IpcMainInvokeEvent, Session, WebContents } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
 import type { IaId } from '../nucleo/tipos';
-import { IAS } from '../nucleo/tipos';
 import {
   CANAL_COMANDO,
   CANAL_ESTADO,
+  CANAL_MOLDURA_COMANDO,
+  CANAL_MOLDURA_ESTADO,
+  CANAL_MOLDURA_PEDIR_ESTADO,
   CANAL_PEDIR_ESTADO,
   remetenteValido,
-  validarComando,
+  validarComandoDaMesa,
+  validarComandoDaMoldura,
 } from './ipc';
-import type { Comando, EstadoDaBarra } from './ipc';
-import { calcularLayout } from './layout';
+import type { ComandoDaMesa, ComandoDaMoldura, EstadoDaMesa, EstadoDaMoldura } from './ipc';
+import { ALTURA_TITULO, BORDA, Mesa, areaDaPagina, type ChatId, type Retangulo } from './mesa';
 import { opcoesDaBarra, opcoesDoPainel, PARTICAO_BARRA, PARTICAO_IAS } from './opcoes';
 import { descreverLuz, INTERVALO_SEMAFORO_MS, Semaforo } from './semaforo';
 import type { FonteDoPainel } from './semaforo';
@@ -23,7 +26,8 @@ import { comTempoLimite, relogioReal } from './tempo';
 import { RESPOSTA_ESPERADA, testarAdaptador } from './teste-adaptadores';
 import type { ResultadoDoPasso } from './teste-adaptadores';
 
-const ALTURA_BARRA = 92;
+/** Altura da barra de ferramentas da mesa; os chats ficam sempre abaixo dela. */
+const ALTURA_BARRA = 44;
 const TEMPO_DO_RAIO_X_MS = 10_000;
 const SMOKE = process.env['JANELA_SMOKE'] === '1';
 const BLANK = process.env['JANELA_URLS'] === 'blank';
@@ -31,13 +35,21 @@ const USER_DATA = process.env['JANELA_USER_DATA'];
 
 app.setName('janela-multi-ia');
 app.setPath('userData', USER_DATA ?? join(app.getPath('appData'), 'janela-multi-ia'));
+// Páginas do mesmo site dividem um processo: as molduras (todas locais) ficam num só, e dois chats
+// do mesmo site também. Sites diferentes continuam em processos separados. Medido no Electron 45:
+// 5 molduras custam +5 MB assim, contra +330 MB com um processo cada.
+app.commandLine.appendSwitch('process-per-site');
 
-interface Painel {
+const NOME = Object.fromEntries(SITES.map((s) => [s.ia, s.nome])) as Readonly<Record<IaId, string>>;
+
+/** As views de um chat aberto. A caixa junta a moldura (embaixo) e a página do site (em cima). */
+interface ChatVivo {
+  readonly id: ChatId;
   readonly ia: IaId;
-  readonly nome: string;
-  readonly url: string;
-  view: WebContentsView | null;
-  visivel: boolean;
+  readonly rotulo: string;
+  readonly caixa: View;
+  readonly moldura: WebContentsView;
+  readonly pagina: WebContentsView;
   carregou: boolean;
   fonte: FonteDoPainel;
   /** O mesmo adaptador da fonte, com as medições do teste logado. */
@@ -45,23 +57,15 @@ interface Painel {
   teste: ResultadoDoPasso[];
 }
 
-const paineis: Painel[] = SITES.map((s) => ({
-  ia: s.ia,
-  nome: s.nome,
-  url: BLANK ? 'about:blank' : s.url,
-  view: null,
-  visivel: true,
-  carregou: false,
-  fonte: null,
-  doSite: null,
-  teste: [],
-}));
-
+/** Na ordem em que foram abertos (é a ordem das fichas na barra). */
+const vivos = new Map<ChatId, ChatVivo>();
 let janela: BaseWindow | null = null;
-let barra: WebContentsView | null = null;
+let fundo: WebContentsView | null = null;
+let mesa: Mesa;
 let testando = false;
 let semaforo: Semaforo;
-const URL_DA_BARRA = pathToFileURL(join(__dirname, '..', 'interface', 'index.html')).href;
+const URL_DA_MESA = pathToFileURL(join(__dirname, '..', 'interface', 'index.html')).href;
+const URL_DA_MOLDURA = pathToFileURL(join(__dirname, '..', 'interface', 'moldura.html')).href;
 
 function log(...partes: unknown[]): void {
   console.log('[janela]', ...partes);
@@ -74,6 +78,8 @@ function hostDe(url: string): string {
     return url;
   }
 }
+
+const mensagemDe = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 // ---------- sessões ----------
 
@@ -96,7 +102,7 @@ function configurarSessaoDasIas(ses: Session): void {
 function configurarSessaoDaBarra(ses: Session): void {
   ses.setSpellCheckerEnabled(false);
   negarPermissoes(ses, 'barra');
-  // A barra é local: nenhum pedido de rede sai dela.
+  // Mesa e molduras são locais: nenhum pedido de rede sai delas.
   ses.webRequest.onBeforeRequest((d, cb) => {
     const permitido = d.url.startsWith('file://') || d.url.startsWith('devtools://');
     if (!permitido) log('barra: pedido de rede BLOQUEADO', hostDe(d.url));
@@ -104,7 +110,7 @@ function configurarSessaoDaBarra(ses: Session): void {
   });
 }
 
-// ---------- painéis das IAs ----------
+// ---------- páginas ----------
 
 function instrumentar(wc: WebContents, rotulo: string): void {
   wc.on('will-navigate', (_ev, url) => log(rotulo, 'will-navigate', hostDe(url)));
@@ -123,79 +129,126 @@ function instrumentar(wc: WebContents, rotulo: string): void {
   wc.on('did-create-window', (filha) => instrumentar(filha.webContents, `${rotulo}/popup`));
 }
 
-function reposicionar(): void {
-  if (!janela) return;
-  const { width, height } = janela.getContentBounds();
-  const abertos = paineis.filter((p) => p.view);
-  const visiveis = abertos.filter((p) => p.visivel);
-  const layout = calcularLayout(width, height, ALTURA_BARRA, visiveis.map((p) => p.ia));
-  barra?.setBounds(layout.barra);
-  for (const p of abertos) {
-    const r = layout.paineis[p.ia];
-    p.view?.setVisible(r !== undefined);
-    if (r) p.view?.setBounds(r);
-  }
+/** Mesa e molduras são uma página só cada: não navegam, não abrem janela, não embutem nada. */
+function protegerPaginaLocal(wc: WebContents, rotulo: string): void {
+  wc.on('will-navigate', (ev) => {
+    ev.preventDefault();
+    log(`${rotulo}: navegação BLOQUEADA`, hostDe(ev.url));
+  });
+  wc.setWindowOpenHandler((d) => {
+    log(`${rotulo}: janela nova BLOQUEADA`, hostDe(d.url));
+    return { action: 'deny' };
+  });
+  wc.on('will-attach-webview', (ev) => ev.preventDefault());
+  wc.on('console-message', (ev) => log(`${rotulo} console:`, ev.level, ev.message));
 }
 
-function abrirPainel(p: Painel): void {
-  if (!janela || p.view) return;
-  const view = new WebContentsView({ webPreferences: opcoesDoPainel() });
-  p.view = view;
-  p.carregou = false;
-  const wc = view.webContents;
-  instrumentar(wc, p.ia);
+// ---------- a mesa e os chats ----------
+
+function areaDaMesa(): Retangulo {
+  const { width, height } = janela?.getContentBounds() ?? { width: 0, height: 0 };
+  return { x: 0, y: ALTURA_BARRA, width, height: Math.max(0, height - ALTURA_BARRA) };
+}
+
+/** Põe as views de um chat onde a mesa diz que ele está. */
+function aplicarQuadro(id: ChatId): void {
+  const v = vivos.get(id);
+  const c = mesa.pegar(id);
+  if (v === undefined || c === undefined) return;
+  v.caixa.setBounds(c.quadro);
+  v.moldura.setBounds({ x: 0, y: 0, width: c.quadro.width, height: c.quadro.height });
+  v.pagina.setBounds(areaDaPagina(c.quadro));
+  v.caixa.setVisible(c.visivel);
+}
+
+/** Leva a caixa do chat pro topo da janela (re-adicionar uma view já presente a põe por cima). */
+function empilharNoTopo(id: ChatId): void {
+  const v = vivos.get(id);
+  if (janela === null || v === undefined) return;
+  janela.contentView.addChildView(v.caixa);
+}
+
+function trazerPraFrente(id: ChatId): void {
+  if (!mesa.trazerPraFrente(id)) return;
+  empilharNoTopo(id);
+  enviarEstado();
+}
+
+function urlDoSite(ia: IaId): string {
+  if (BLANK) return 'about:blank';
+  return SITES.find((s) => s.ia === ia)?.url ?? 'about:blank';
+}
+
+function abrirChat(ia: IaId): void {
+  if (janela === null) return;
+  const c = mesa.adicionar(ia);
+  const caixa = new View();
+  const moldura = new WebContentsView({ webPreferences: opcoesDaBarra(join(__dirname, 'preload-moldura.js')) });
+  const pagina = new WebContentsView({ webPreferences: opcoesDoPainel() });
+  caixa.addChildView(moldura);
+  caixa.addChildView(pagina);
+  const v: ChatVivo = {
+    id: c.id,
+    ia,
+    rotulo: `${NOME[ia]} ${c.numero}`,
+    caixa,
+    moldura,
+    pagina,
+    carregou: false,
+    fonte: null,
+    doSite: null,
+    teste: [],
+  };
+  vivos.set(c.id, v);
+
+  protegerPaginaLocal(moldura.webContents, `moldura ${c.id}`);
+  moldura.webContents.on('did-finish-load', enviarEstado);
+  void moldura.webContents.loadFile(join(__dirname, '..', 'interface', 'moldura.html'));
+
+  const wc = pagina.webContents;
+  instrumentar(wc, c.id);
   const carregado = (): void => {
-    p.carregou = true;
+    v.carregou = true;
     void semaforo.ciclo().then(enviarEstado);
   };
   wc.once('did-finish-load', carregado);
   wc.once('did-fail-load', carregado);
+  // Clicar dentro de um chat de trás traz ele pra frente, como numa janela do sistema.
+  wc.on('focus', () => trazerPraFrente(c.id));
   try {
-    const adaptador = criarAdaptador(p.ia, new PaginaElectron(wc));
-    p.fonte = { adaptador };
-    p.doSite = adaptador;
+    const adaptador = criarAdaptador(ia, new PaginaElectron(wc));
+    v.fonte = { adaptador };
+    v.doSite = adaptador;
   } catch (e) {
-    p.fonte = { erro: e instanceof Error ? e.message : String(e) };
-    log(p.ia, 'sem adaptador:', p.fonte.erro);
+    v.fonte = { erro: mensagemDe(e) };
+    log(c.id, 'sem adaptador:', v.fonte.erro);
   }
-  janela.contentView.addChildView(view);
-  reposicionar();
-  void wc.loadURL(p.url).catch((e: unknown) => log(p.ia, 'loadURL falhou:', String(e)));
-  log(p.ia, 'aberto');
+
+  janela.contentView.addChildView(caixa);
+  aplicarQuadro(c.id);
+  void wc.loadURL(urlDoSite(ia)).catch((e: unknown) => log(c.id, 'loadURL falhou:', String(e)));
+  log(c.id, 'aberto em', JSON.stringify(c.quadro));
   enviarEstado();
 }
 
-function fecharPainel(p: Painel): void {
-  if (!janela || !p.view) return;
-  const view = p.view;
-  const wc = view.webContents;
-  p.view = null;
-  p.fonte = null;
-  p.doSite = null;
-  p.carregou = false;
-  p.teste = [];
-  janela.contentView.removeChildView(view);
-  if (!wc.isDestroyed()) wc.close();
-  semaforo.resetar(p.ia);
-  reposicionar();
-  log(p.ia, 'fechado (webContents destruído)');
+function fecharChat(id: ChatId): void {
+  const v = vivos.get(id);
+  if (janela === null || v === undefined) return;
+  vivos.delete(id);
+  mesa.remover(id);
+  janela.contentView.removeChildView(v.caixa);
+  for (const wc of [v.pagina.webContents, v.moldura.webContents]) if (!wc.isDestroyed()) wc.close();
+  semaforo.esquecer(id);
+  log(id, 'fechado (webContents destruídos)');
   enviarEstado();
 }
 
-function alternarVisivel(p: Painel): void {
-  if (!p.view) return;
-  p.visivel = !p.visivel;
-  reposicionar();
-  log(p.ia, p.visivel ? 'mostrado' : 'escondido (continua gastando RAM)');
-  enviarEstado();
-}
-
-function alternarAberto(p: Painel): void {
-  if (p.view) fecharPainel(p);
-  else {
-    p.visivel = true;
-    abrirPainel(p);
-  }
+function reencaixarTudo(): void {
+  if (janela === null) return;
+  const { width, height } = janela.getContentBounds();
+  fundo?.setBounds({ x: 0, y: 0, width, height });
+  mesa.mudarArea(areaDaMesa());
+  for (const id of vivos.keys()) aplicarQuadro(id);
 }
 
 // ---------- teste dos adaptadores ----------
@@ -203,26 +256,26 @@ function alternarAberto(p: Painel): void {
 async function testarAdaptadores(): Promise<void> {
   if (testando) return;
   testando = true;
-  for (const p of paineis) p.teste = [];
+  for (const v of vivos.values()) v.teste = [];
   enviarEstado();
-  log('TESTE dos adaptadores começou (1 mensagem por IA aberta)');
+  log(`TESTE dos adaptadores começou (1 mensagem por chat aberto: ${vivos.size})`);
   try {
-    // Um painel de cada vez: o foco e o teclado são do painel que está sendo testado.
-    for (const p of paineis) {
-      if (!p.view || p.fonte === null) continue;
-      if ('erro' in p.fonte) {
-        const r: ResultadoDoPasso = { passo: 'abrir-conversa-nova', ok: false, detalhe: p.fonte.erro };
-        p.teste = [r];
-        log(`TESTE ${p.ia}: ${r.passo} FALHOU - ${r.detalhe}`);
+    // Um chat de cada vez: o foco e o teclado são do chat que está sendo testado.
+    for (const v of [...vivos.values()]) {
+      if (!vivos.has(v.id) || v.fonte === null) continue;
+      if ('erro' in v.fonte) {
+        const r: ResultadoDoPasso = { passo: 'abrir-conversa-nova', ok: false, detalhe: v.fonte.erro };
+        v.teste = [r];
+        log(`TESTE ${v.id}: ${r.passo} FALHOU - ${r.detalhe}`);
         continue;
       }
-      const doSite = p.doSite;
+      const doSite = v.doSite;
       await testarAdaptador(
-        p.fonte.adaptador,
+        v.fonte.adaptador,
         relogioReal,
         (r) => {
-          p.teste = [...p.teste, r];
-          log(`TESTE ${p.ia}: ${r.passo} ${r.ok ? 'ok' : 'FALHOU'} - ${r.detalhe}`);
+          v.teste = [...v.teste, r];
+          log(`TESTE ${v.id}: ${r.passo} ${r.ok ? 'ok' : 'FALHOU'} - ${r.detalhe}`);
           enviarEstado();
         },
         relogioReal,
@@ -230,10 +283,10 @@ async function testarAdaptadores(): Promise<void> {
           ? undefined
           : {
               sonda: async () => (await doSite.botoesPertoDaCaixa())?.join(' | ') ?? 'caixa não achada',
-              aoObservar: (linha) => log(`TESTE ${p.ia} viu ${linha}`),
+              aoObservar: (linha) => log(`TESTE ${v.id} viu ${linha}`),
             },
       );
-      if (doSite !== null) await registrarRaioX(p.ia, doSite);
+      if (doSite !== null && vivos.has(v.id)) await registrarRaioX(v.id, doSite);
     }
   } finally {
     testando = false;
@@ -243,94 +296,169 @@ async function testarAdaptadores(): Promise<void> {
 }
 
 /** Uma linha de JSON com a estrutura da página (nunca o texto), pra consertar seletor sem chutar. */
-async function registrarRaioX(ia: IaId, doSite: AdaptadorDoSite): Promise<void> {
+async function registrarRaioX(id: ChatId, doSite: AdaptadorDoSite): Promise<void> {
   try {
-    const r = await comTempoLimite(doSite.raioX(RESPOSTA_ESPERADA), relogioReal, TEMPO_DO_RAIO_X_MS, `raioX(${ia})`);
-    log(`RAIO-X ${ia} ${JSON.stringify(r)}`);
+    const r = await comTempoLimite(doSite.raioX(RESPOSTA_ESPERADA), relogioReal, TEMPO_DO_RAIO_X_MS, `raioX(${id})`);
+    log(`RAIO-X ${id} ${JSON.stringify(r)}`);
   } catch (e) {
-    log(`RAIO-X ${ia} falhou: ${e instanceof Error ? e.message : String(e)}`);
+    log(`RAIO-X ${id} falhou: ${mensagemDe(e)}`);
   }
 }
 
-// ---------- barra: estado e IPC ----------
+// ---------- estado e IPC ----------
 
-function montarEstado(): EstadoDaBarra {
+function estadoDaMesa(): EstadoDaMesa {
+  const frente = mesa.daFrente();
   return {
+    alturaBarra: ALTURA_BARRA,
+    ias: SITES.map((s) => ({ ia: s.ia, nome: s.nome })),
     testando,
-    paineis: paineis.map((p) => ({
-      ia: p.ia,
-      nome: p.nome,
-      aberto: p.view !== null,
-      visivel: p.visivel,
-      luz: semaforo.luz(p.ia),
-      teste: p.teste,
+    chats: [...vivos.values()].map((v) => ({
+      id: v.id,
+      ia: v.ia,
+      rotulo: v.rotulo,
+      visivel: mesa.pegar(v.id)?.visivel ?? false,
+      frente: frente === v.id,
+      luz: semaforo.luz(v.id),
+      teste: v.teste,
     })),
   };
 }
 
-function enviarEstado(): void {
-  const wc = barra?.webContents;
-  if (!wc || wc.isDestroyed() || wc.isLoading()) return;
-  wc.send(CANAL_ESTADO, montarEstado());
+function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
+  return {
+    rotulo: v.rotulo,
+    ia: v.ia,
+    frente: mesa.daFrente() === v.id,
+    luz: semaforo.luz(v.id),
+    alturaTitulo: ALTURA_TITULO,
+    borda: BORDA,
+  };
 }
 
-function remetenteDaBarra(ev: IpcMainInvokeEvent): boolean {
-  if (!barra) return false;
-  const ok = remetenteValido({
+const pronta = (wc: WebContents | undefined): wc is WebContents => wc !== undefined && !wc.isDestroyed() && !wc.isLoading();
+
+function enviarEstado(): void {
+  const wc = fundo?.webContents;
+  if (pronta(wc)) wc.send(CANAL_ESTADO, estadoDaMesa());
+  for (const v of vivos.values()) {
+    if (pronta(v.moldura.webContents)) v.moldura.webContents.send(CANAL_MOLDURA_ESTADO, estadoDaMoldura(v));
+  }
+}
+
+function infoDo(ev: IpcMainInvokeEvent, idEsperado: number, urlEsperada: string) {
+  return {
     idDoRemetente: ev.sender.id,
-    idDaBarra: barra.webContents.id,
+    idEsperado,
     urlDoQuadro: ev.senderFrame?.url ?? '',
-    urlDaBarra: URL_DA_BARRA,
+    urlEsperada,
     quadroPrincipal: ev.senderFrame !== null && ev.senderFrame === ev.sender.mainFrame,
-  });
-  if (!ok) log('IPC REJEITADO: remetente que não é a página da barra', ev.senderFrame?.url ?? '(sem quadro)');
+  };
+}
+
+function remetenteDaMesa(ev: IpcMainInvokeEvent): boolean {
+  const ok = fundo !== null && remetenteValido(infoDo(ev, fundo.webContents.id, URL_DA_MESA));
+  if (!ok) log('IPC REJEITADO: remetente que não é a mesa', ev.senderFrame?.url ?? '(sem quadro)');
   return ok;
 }
 
-function executar(c: Comando): void {
-  if (c.tipo === 'testar-adaptadores') {
-    void testarAdaptadores();
-    return;
+/** A moldura não diz quem é: o chat sai do remetente. Uma moldura só mexe no próprio chat. */
+function chatDaMoldura(ev: IpcMainInvokeEvent): ChatVivo | null {
+  for (const v of vivos.values()) {
+    if (remetenteValido(infoDo(ev, v.moldura.webContents.id, URL_DA_MOLDURA))) return v;
   }
-  const p = paineis.find((x) => x.ia === c.ia);
-  if (!p) return;
-  if (c.tipo === 'alternar-visivel') alternarVisivel(p);
-  else alternarAberto(p);
+  log('IPC REJEITADO: remetente que não é a moldura de um chat aberto', ev.senderFrame?.url ?? '(sem quadro)');
+  return null;
+}
+
+function executarDaMesa(c: ComandoDaMesa): void {
+  switch (c.tipo) {
+    case 'testar-adaptadores':
+      void testarAdaptadores();
+      return;
+    case 'adicionar-chat':
+      abrirChat(c.ia);
+      return;
+    case 'mostrar-chat':
+      if (!vivos.has(c.id) || !mesa.mostrar(c.id)) return;
+      aplicarQuadro(c.id);
+      empilharNoTopo(c.id);
+      enviarEstado();
+      return;
+    default:
+      return c satisfies never;
+  }
+}
+
+function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
+  switch (c.tipo) {
+    case 'gesto-inicio':
+      if (mesa.comecarGesto(v.id)) {
+        empilharNoTopo(v.id);
+        enviarEstado();
+      }
+      return;
+    case 'gesto':
+      if (mesa.gesto(v.id, c.lados, c.dx, c.dy) !== null) aplicarQuadro(v.id);
+      return;
+    case 'gesto-fim':
+      mesa.terminarGesto(v.id);
+      log(v.id, 'quadro', JSON.stringify(mesa.pegar(v.id)?.quadro));
+      return;
+    case 'esconder':
+      if (mesa.esconder(v.id)) {
+        aplicarQuadro(v.id);
+        log(v.id, 'escondido (continua gastando RAM)');
+        enviarEstado();
+      }
+      return;
+    case 'fechar':
+      // Responde ao IPC antes de destruir a própria página que pediu.
+      setImmediate(() => fecharChat(v.id));
+      return;
+    default:
+      return c satisfies never;
+  }
 }
 
 function registrarIpc(): void {
   ipcMain.handle(CANAL_PEDIR_ESTADO, (ev) => {
-    if (!remetenteDaBarra(ev)) throw new Error('remetente não autorizado');
-    return montarEstado();
+    if (!remetenteDaMesa(ev)) throw new Error('remetente não autorizado');
+    return estadoDaMesa();
   });
   ipcMain.handle(CANAL_COMANDO, (ev, bruto: unknown) => {
-    if (!remetenteDaBarra(ev)) throw new Error('remetente não autorizado');
-    const c = validarComando(bruto);
+    if (!remetenteDaMesa(ev)) throw new Error('remetente não autorizado');
+    const c = validarComandoDaMesa(bruto);
     if (!c) {
-      log('comando inválido da barra ignorado');
+      log('comando inválido da mesa ignorado');
       return false;
     }
-    executar(c);
+    executarDaMesa(c);
+    return true;
+  });
+  ipcMain.handle(CANAL_MOLDURA_PEDIR_ESTADO, (ev) => {
+    const v = chatDaMoldura(ev);
+    if (v === null) throw new Error('remetente não autorizado');
+    return estadoDaMoldura(v);
+  });
+  ipcMain.handle(CANAL_MOLDURA_COMANDO, (ev, bruto: unknown) => {
+    const v = chatDaMoldura(ev);
+    if (v === null) throw new Error('remetente não autorizado');
+    const c = validarComandoDaMoldura(bruto);
+    if (!c) {
+      log(`comando inválido da moldura de ${v.id} ignorado`);
+      return false;
+    }
+    executarDaMoldura(v, c);
     return true;
   });
 }
 
-function criarBarra(): WebContentsView {
+function criarFundo(): WebContentsView {
   const view = new WebContentsView({ webPreferences: opcoesDaBarra(join(__dirname, 'preload-barra.js')) });
-  const wc = view.webContents;
-  // Barra não navega nem abre janela: é uma página só.
-  wc.on('will-navigate', (ev) => {
-    ev.preventDefault();
-    log('barra: navegação BLOQUEADA', hostDe(ev.url));
-  });
-  wc.setWindowOpenHandler((d) => {
-    log('barra: janela nova BLOQUEADA', hostDe(d.url));
-    return { action: 'deny' };
-  });
-  wc.on('will-attach-webview', (ev) => ev.preventDefault());
-  wc.on('did-finish-load', enviarEstado);
-  wc.on('console-message', (ev) => log('barra console:', ev.level, ev.message));
-  void wc.loadFile(join(__dirname, '..', 'interface', 'index.html'));
+  protegerPaginaLocal(view.webContents, 'mesa');
+  view.webContents.on('did-finish-load', enviarEstado);
+  void view.webContents.loadFile(join(__dirname, '..', 'interface', 'index.html'));
   return view;
 }
 
@@ -342,61 +470,59 @@ function webPrefsEfetivas(wc: WebContents): unknown {
   return typeof f === 'function' ? f.call(wc) : 'indisponível nesta versão';
 }
 
-async function rodarSmoke(): Promise<void> {
-  const esperaMax = Date.now() + 30_000;
-  while (Date.now() < esperaMax && (barra?.webContents.isLoading() || !paineis.every((p) => p.carregou))) {
+async function ate(cond: () => Promise<boolean> | boolean, ms: number): Promise<boolean> {
+  const fim = Date.now() + ms;
+  while (Date.now() < fim) {
+    if (await cond()) return true;
     await new Promise((r) => setTimeout(r, 100));
   }
+  return false;
+}
+
+async function rodarSmoke(): Promise<void> {
+  const chats = [...vivos.values()];
+  await ate(() => !fundo?.webContents.isLoading() && chats.every((v) => v.carregou && !v.moldura.webContents.isLoading()), 30_000);
   await semaforo.ciclo();
   enviarEstado();
-  // Dá tempo da barra desenhar o estado que recebeu (prova que o script dela rodou sob a CSP).
-  const limiteBarra = Date.now() + 5000;
-  while (Date.now() < limiteBarra) {
-    const n: unknown = await barra?.webContents.executeJavaScript('document.querySelectorAll(".luz.vermelha").length');
-    if (n === IAS.length) break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const ses = {
-    ias: session.fromPartition(PARTICAO_IAS),
-    barra: session.fromPartition(PARTICAO_BARRA),
-  };
-  const sonda = '({ janelaChaves: typeof window.janela === "object" ? Object.keys(window.janela) : null, require: typeof require, process: typeof process })';
-  const doPainel: Record<string, unknown> = {};
-  for (const p of paineis) {
-    if (!p.view) continue;
-    const wc = p.view.webContents;
-    doPainel[p.ia] = {
-      webPreferences: webPrefsEfetivas(wc),
-      mesmaSessaoDasIas: wc.session === ses.ias,
-      sessaoDaBarra: wc.session === ses.barra,
-      mundoDaPagina: await wc.executeJavaScript(sonda),
+  // Dá tempo das páginas desenharem o estado que receberam (prova que o script rodou sob a CSP).
+  const js = (wc: WebContents, codigo: string): Promise<unknown> => wc.executeJavaScript(codigo);
+  await ate(async () => (await js(fundo!.webContents, 'document.querySelectorAll(".ficha").length')) === chats.length, 5000);
+  const sonda = '({ janela: typeof window.janela === "object" ? Object.keys(window.janela) : null, moldura: typeof window.moldura === "object" ? Object.keys(window.moldura) : null, require: typeof require, process: typeof process })';
+  const ses = { ias: session.fromPartition(PARTICAO_IAS), barra: session.fromPartition(PARTICAO_BARRA) };
+  const doChat: Record<string, unknown> = {};
+  for (const v of chats) {
+    doChat[v.id] = {
+      quadro: mesa.pegar(v.id)?.quadro,
+      pagina: {
+        webPreferences: webPrefsEfetivas(v.pagina.webContents),
+        sessaoDasIas: v.pagina.webContents.session === ses.ias,
+        mundoDaPagina: await js(v.pagina.webContents, sonda),
+      },
+      moldura: {
+        sessaoDaBarra: v.moldura.webContents.session === ses.barra,
+        mundoDaPagina: await js(v.moldura.webContents, sonda),
+        rotulo: await js(v.moldura.webContents, 'document.getElementById("rotulo")?.textContent ?? null'),
+      },
     };
   }
-  const wcBarra = barra!.webContents;
-  const dadosBarra = {
-    webPreferences: webPrefsEfetivas(wcBarra),
-    mesmaSessaoDasIas: wcBarra.session === ses.ias,
-    sessaoEmMemoria: !wcBarra.session.isPersistent(),
-    sessaoDasIasPersistente: ses.ias.isPersistent(),
-    url: wcBarra.getURL(),
-    mundoDaPagina: await wcBarra.executeJavaScript(sonda),
-    csp: await wcBarra.executeJavaScript(
-      'document.querySelector(\'meta[http-equiv="Content-Security-Policy"]\')?.getAttribute("content") ?? null',
-    ),
-    pontosNaBarra: await wcBarra.executeJavaScript('document.querySelectorAll(".luz").length'),
-    classesDasLuzes: await wcBarra.executeJavaScript(
-      'Array.from(document.querySelectorAll(".luz")).map((e) => e.className)',
-    ),
-  };
-  const estado = montarEstado();
+  const wcMesa = fundo!.webContents;
+  const metricas = app.getAppMetrics();
   console.log(
     'SMOKE ' +
       JSON.stringify({
         userData: app.getPath('userData'),
-        appName: app.getName(),
-        barra: dadosBarra,
-        paineis: doPainel,
-        semaforo: estado.paineis.map((p) => ({ ia: p.ia, aberto: p.aberto, luz: p.luz })),
+        mesa: {
+          mesmaSessaoDasIas: wcMesa.session === ses.ias,
+          sessaoEmMemoria: !wcMesa.session.isPersistent(),
+          sessaoDasIasPersistente: ses.ias.isPersistent(),
+          url: wcMesa.getURL(),
+          mundoDaPagina: await js(wcMesa, sonda),
+          csp: await js(wcMesa, 'document.querySelector(\'meta[http-equiv="Content-Security-Policy"]\')?.getAttribute("content") ?? null'),
+          fichas: await js(wcMesa, 'Array.from(document.querySelectorAll(".ficha")).map((e) => e.textContent)'),
+        },
+        chats: doChat,
+        renderizadores: metricas.filter((m) => m.type === 'Tab').length,
+        semaforo: chats.map((v) => ({ id: v.id, luz: semaforo.luz(v.id) })),
       }),
   );
   app.exit(0);
@@ -413,29 +539,32 @@ void app.whenReady().then(() => {
   configurarSessaoDasIas(session.fromPartition(PARTICAO_IAS));
   configurarSessaoDaBarra(session.fromPartition(PARTICAO_BARRA));
   semaforo = new Semaforo({
-    ias: IAS,
+    ids: () => [...vivos.keys()],
     relogio: relogioReal,
-    fonte: (ia) => {
-      const p = paineis.find((x) => x.ia === ia);
+    fonte: (id) => {
+      const v = vivos.get(id);
       // Página ainda carregando conta como "ainda não checado" (cinza).
-      return p?.view && p.carregou ? p.fonte : null;
+      return v?.carregou ? v.fonte : null;
     },
-    aoMudar: (ia, antes, depois) => {
-      log(`semáforo ${ia}: ${descreverLuz(antes)} -> ${descreverLuz(depois)}`);
+    aoMudar: (id, antes, depois) => {
+      log(`semáforo ${id}: ${descreverLuz(antes)} -> ${descreverLuz(depois)}`);
       enviarEstado();
     },
   });
   registrarIpc();
   janela = new BaseWindow({ width: 1400, height: 900, title: 'Janela Multi-IA' });
-  janela.on('resize', reposicionar);
+  janela.on('resize', reencaixarTudo);
   janela.on('closed', () => {
     janela = null;
     app.quit();
   });
-  barra = criarBarra();
-  janela.contentView.addChildView(barra);
-  for (const p of paineis) abrirPainel(p);
-  reposicionar();
+  mesa = new Mesa(areaDaMesa());
+  fundo = criarFundo();
+  janela.contentView.addChildView(fundo);
+  reencaixarTudo();
+  log('janela aberta, conteúdo em', JSON.stringify(janela.getContentBounds()));
+  // A arrumação de partida: um chat de cada IA, lado a lado. Daí em diante o Vitin arruma.
+  for (const s of SITES) abrirChat(s.ia);
   if (SMOKE) {
     void rodarSmoke();
     return;

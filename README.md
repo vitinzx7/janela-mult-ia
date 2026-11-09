@@ -10,8 +10,9 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 |---|---|---|---|
 | 1 | Spike descartável: 3 painéis, login, escrever/enviar, medir RAM | branch `spike/paineis`, tag `v0.1.0-spike` | feito e testado logado |
 | 2 | Núcleo com adaptadores falsos e testes | `main`, tag `v0.2.0` | feito |
-| 3 | Adaptadores reais e semáforo | `main` (`npm start`) | seletores refeitos pelo raio-x de 09/11; falta o teste logado confirmar |
-| 4 | Plug, crachá e aprovação na interface | — | |
+| 3 | Adaptadores reais e semáforo | `main` | feito: teste logado de 09/11 (00:37) passou nas 3 |
+| 3b | Mesa: chats soltos, mais de um por IA | `main` (`npm start`) | feito; falta o teu teste com os sites |
+| 4 | Plug como linha entre chats, crachá e aprovação | — | |
 | 5 | Delegar de ponta a ponta | — | |
 | 6 | Comparar | — | |
 
@@ -48,17 +49,38 @@ npm run spike          # compila e abre a janela com os 3 painéis
 git switch main        # volta pro núcleo
 ```
 
-## Etapa 3: a janela de verdade
+## A mesa (etapa 3b)
 
-`npm start` compila e abre a janela (dados em `~/.config/janela-multi-ia`, separado do spike). Na barra
-de cima, uma bolinha por IA: verde (o adaptador acha o que precisa), vermelha (com o que falta, ex.:
-`caixa`, `login`) e cinza (fechado ou carregando). O botão "Testar adaptadores" roda as 6 operações em
-cada painel e gasta 1 mensagem por IA.
+`npm start` compila e abre a janela (dados em `~/.config/janela-multi-ia`, separado do spike). A janela é
+uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
+
+- Arrastar pela barra de título; redimensionar pelas bordas e cantos; clicar num chat (na barra ou dentro
+  da página) traz ele pra frente, sem perder o foco do teclado.
+- `–` esconde (continua gastando RAM; volta pela ficha dele na barra de cima); `×` fecha (libera a RAM).
+- Na barra de cima: `+ Claude`, `+ ChatGPT`, `+ Gemini` abrem mais um chat (claude-2, claude-3...), e
+  uma ficha por chat, com a bolinha do semáforo: verde (o adaptador acha o que precisa), vermelha (com o
+  que falta, ex.: `caixa`, `login`) e cinza (carregando).
+- Partida: um chat de cada IA, lado a lado. Chat a mais nasce menor, em diagonal, sem cair exatamente em
+  cima de outro. Encolher a janela empurra os chats pra dentro; crescer devolve cada um pro lugar escolhido.
+- Ainda não guarda a arrumação entre uma abertura e outra.
+- "Testar adaptadores" roda as 6 operações em cada chat aberto e gasta 1 mensagem por chat.
+
+Como foi medido (Electron 45, mouse e teclado de verdade simulados com XTest no Xvfb):
+
+- A página que recebe o aperto do mouse continua recebendo o arrasto até soltar, mesmo com o cursor em
+  cima de outro chat. Por isso cada moldura cuida do próprio arrasto, sem camada por cima.
+- A barra de título fica na camada do chat (uma página local pequena por chat, a moldura), senão um chat
+  de trás cobriria o título do da frente. Com `--process-per-site`, todas as molduras dividem um processo:
+  5 molduras custam +5 MB, contra +330 MB com um processo cada. Efeito colateral: dois chats do mesmo site
+  também dividem um processo (sites diferentes continuam separados).
+- Trazer pra frente reempilha a view do chat; o texto digitado depois do clique chega no chat certo.
 
 - `src/adaptadores/seletores.ts`: todos os seletores dos 3 sites, cada um com a origem anotada. Caixa,
   parar e resposta vieram do raio-x de 09/11 (página real, logado). A resposta é lida em dois níveis:
   a última mensagem da IA e, dentro dela, só os blocos de texto.
-- `src/janela/`: processo principal, segurança dos painéis e da barra, semáforo, teste dos adaptadores.
+- `src/janela/`: processo principal (`main.ts`), a mesa (`mesa.ts`: geometria e ordem, testada sem
+  Electron), IPC validado da mesa e das molduras, segurança das páginas, semáforo, teste dos adaptadores.
+- `src/interface/`: a mesa (`index.html`, `ui.ts`) e a moldura de cada chat (`moldura.html`, `moldura.ts`).
 - `npm run test:electron`: roda as 6 operações no Chromium de verdade contra páginas falsas locais
   (sem rede).
 - Conhecido: deslogado, o ChatGPT mostra uma caixa diferente e o semáforo diz `caixa` em vez de `login`.
@@ -85,7 +107,7 @@ Pra consertar medindo em vez de chutar, o teste agora registra a estrutura da p�
 
 Pra rodar: `npm start 2>&1 | tee .smoke/app.log`, esperar as 3 bolinhas verdes, clicar em "Testar
 adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar). O teste vai uma IA por vez
-(o foco e o teclado são do painel testado), então uma que falha segura as seguintes até o tempo esgotar.
+(o foco e o teclado são do chat testado), então uma que falha segura as seguintes até o tempo esgotar.
 
 ### O que o raio-x mediu (2026-11-09)
 
@@ -94,8 +116,8 @@ adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar). O
   ("Claude respondeu: ..."), o resumo do raciocínio e a barra de botões; a resposta fica em `.standard-markdown`.
 - ChatGPT: os seletores de resposta sumiram do site (por isso "resposta nenhuma" com o OK na tela). A
   resposta está em `[data-chatgpt-selection-message-id]` › `[data-markdown-text-style]`. O parar é um botão
-  com rótulo "Stop", sem `data-testid`; ficaram `aria-label` e `title` até o próximo raio-x dizer qual
-  (o rótulo agora sai com a origem: `aria-label="..."`, `title="..."` ou `texto="..."`).
+  com rótulo "Stop", sem `data-testid`; o teste das 00:37 mostrou que o rótulo vem do `aria-label` (o
+  rótulo agora sai com a origem: `aria-label="..."`, `title="..."` ou `texto="..."`).
 - Gemini: `button[aria-label="Parar resposta"]` e `model-response message-content` provados.
 - O Claude e o Gemini estavam em português; o ChatGPT, em inglês.
 - Não visto ainda: resposta longa, resposta com raciocínio aberto, e o ChatGPT com modelo que raciocina.

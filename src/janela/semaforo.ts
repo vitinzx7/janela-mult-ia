@@ -1,4 +1,4 @@
-import type { Adaptador, IaId, Relogio, Saude } from '../nucleo/tipos';
+import type { Adaptador, Relogio, Saude } from '../nucleo/tipos';
 import { comTempoLimite } from './tempo';
 
 /** cinza = painel fechado ou ainda não checado. */
@@ -25,24 +25,28 @@ export function descreverLuz(l: Luz): string {
 /** Fonte de um painel: adaptador pronto, motivo de não ter adaptador, ou null = painel fechado/ainda carregando. */
 export type FonteDoPainel = { readonly adaptador: Adaptador } | { readonly erro: string } | null;
 
+/** Uma luz por chat (claude-1, claude-2...): os chats nascem e somem, então a lista é lida a cada ciclo. */
 export interface DepsSemaforo {
-  fonte(ia: IaId): FonteDoPainel;
-  readonly ias: readonly IaId[];
+  fonte(id: string): FonteDoPainel;
+  ids(): readonly string[];
   readonly relogio: Relogio;
   readonly tempoLimiteMs?: number;
-  aoMudar(ia: IaId, antes: Luz, depois: Luz): void;
+  aoMudar(id: string, antes: Luz, depois: Luz): void;
 }
 
 export class Semaforo {
-  private readonly luzes = new Map<IaId, Luz>();
+  private readonly luzes = new Map<string, Luz>();
   private emAndamento: Promise<void> | null = null;
 
-  constructor(private readonly deps: DepsSemaforo) {
-    for (const ia of deps.ias) this.luzes.set(ia, LUZ_CINZA);
+  constructor(private readonly deps: DepsSemaforo) {}
+
+  luz(id: string): Luz {
+    return this.luzes.get(id) ?? LUZ_CINZA;
   }
 
-  luz(ia: IaId): Luz {
-    return this.luzes.get(ia) ?? LUZ_CINZA;
+  /** Chat fechado de vez: a luz dele sai da lista, sem aviso. */
+  esquecer(id: string): void {
+    this.luzes.delete(id);
   }
 
   /** Um ciclo: checa todos os painéis ao mesmo tempo. Se já tem ciclo rodando, devolve o mesmo (sem empilhar). */
@@ -54,15 +58,15 @@ export class Semaforo {
   }
 
   /** Painel acabou de fechar: volta a cinza na hora, sem esperar o próximo ciclo. */
-  resetar(ia: IaId): void {
-    this.definir(ia, LUZ_CINZA);
+  resetar(id: string): void {
+    this.definir(id, LUZ_CINZA);
   }
 
   private async rodar(): Promise<void> {
-    await Promise.all(this.deps.ias.map((ia) => this.checar(ia)));
+    await Promise.all(this.deps.ids().map((id) => this.checar(id)));
   }
 
-  private async checar(ia: IaId): Promise<void> {
+  private async checar(ia: string): Promise<void> {
     const fonte = this.deps.fonte(ia);
     if (fonte === null) return this.definir(ia, LUZ_CINZA);
     if ('erro' in fonte) return this.definir(ia, { cor: 'vermelha', faltando: [fonte.erro] });
@@ -83,7 +87,7 @@ export class Semaforo {
     this.definir(ia, luz);
   }
 
-  private definir(ia: IaId, depois: Luz): void {
+  private definir(ia: string, depois: Luz): void {
     const antes = this.luz(ia);
     this.luzes.set(ia, depois);
     if (antes.cor !== depois.cor || antes.faltando.join('\n') !== depois.faltando.join('\n')) {
