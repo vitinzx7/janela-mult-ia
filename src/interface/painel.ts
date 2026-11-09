@@ -11,6 +11,8 @@
     chats: string[];
     mestre: string | null;
     modo: 'agente' | 'memoria-unica';
+    cor: string;
+    nomeDaCor: string;
     chat: string;
     memoria: { trocas: number; texto: string } | null;
   }
@@ -20,6 +22,7 @@
     id: string;
     ia: string;
     rotulo: string;
+    cor: string | null;
     luz: LuzUi;
     visivel: boolean;
     maximizado: boolean;
@@ -168,7 +171,10 @@
         ? [el('p', 'Nenhuma linha. Ligue dois chats em Chats › (um chat) › Ligar a, ou pelo ⋯ › ligar e "ligar aqui" no outro.', 'vazio')]
         : estado.grupos.map((g) => {
             const bloco = el('div', '', 'grupo');
-            bloco.append(el('div', g.chats.join(' · '), 'nomes'));
+            bloco.style.setProperty('--cor-grupo', g.cor);
+            const titulo = el('div', '', 'nomes');
+            titulo.append(el('span', `Grupo ${g.nomeDaCor}`, 'nome-do-grupo'), el('span', g.chats.join(' · ')));
+            bloco.append(titulo);
 
             const memoria = g.modo === 'memoria-unica';
             const modo = (alvo: 'agente' | 'memoria-unica', texto: string, dica: string): HTMLButtonElement =>
@@ -253,7 +259,14 @@
           c.memoria ? 'memória' : '',
           c.luz.cor === 'vermelha' ? `falta: ${c.luz.faltando.join(', ')}` : '',
         ].filter((t) => t !== '');
-        resumo.append(el('span', '', `luz ${c.luz.cor}`), el('span', c.rotulo, `nome ${c.ia}`), el('span', selos.join(' · '), 'selos'));
+        resumo.append(el('span', '', `luz ${c.luz.cor}`), el('span', c.rotulo, `nome ${c.ia}`));
+        if (c.cor !== null) {
+          const bolinha = el('span', '', 'bolinha-grupo');
+          bolinha.style.setProperty('--cor-grupo', c.cor);
+          bolinha.title = 'A cor do grupo dele';
+          resumo.append(bolinha);
+        }
+        resumo.append(el('span', selos.join(' · '), 'selos'));
       }
       const acao = (texto: string, a: string, dica: string, classe = 'pequeno'): HTMLButtonElement =>
         botao(texto, classe, () => void api.comando({ tipo: 'chat', id: c.id, acao: a }), dica);

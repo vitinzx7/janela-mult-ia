@@ -3,6 +3,7 @@
 import type { EstadoLinha, IaId, Modo, ModoDoGrupo, TipoEnvio } from '../nucleo/tipos';
 import { IAS } from '../nucleo/tipos';
 import type { ChatId, Lados, Retangulo } from './mesa';
+import type { Lado } from './plugues';
 import type { Luz } from './semaforo';
 import type { ResultadoDoPasso } from './teste-adaptadores';
 
@@ -58,12 +59,24 @@ export interface ChatNaBarra {
   /** Onde o chat está na janela: as linhas são desenhadas entre os quadros. */
   readonly quadro: Retangulo;
   readonly luz: Luz;
+  /** A cor do grupo dele (null: sem grupo). */
+  readonly cor: string | null;
+}
+
+export interface PontaNaTela {
+  readonly lado: Lado;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface LinhaNaTela {
   readonly a: ChatId;
   readonly b: ChatId;
   readonly estado: EstadoLinha;
+  /** A cor do grupo: o cabo e os plugues usam ela. */
+  readonly cor: string;
+  /** Onde o cabo encosta em cada chat; null se um dos dois está escondido. */
+  readonly pontas: { readonly a: PontaNaTela; readonly b: PontaNaTela } | null;
 }
 
 export interface EstadoDaMesa {
@@ -100,6 +113,8 @@ export type ComandoDaMoldura =
   | { readonly tipo: 'cracha' }
   /** Modo agente: pede ao mestre o contexto de entrada pra este chat. */
   | { readonly tipo: 'passar-contexto' }
+  /** Troca o modo do grupo deste chat (a chave agente | memória na barra de título). */
+  | { readonly tipo: 'modo-do-grupo'; readonly modo: ModoDoGrupo }
   /** Memória única, da memória pro chat: anexa neste chat tudo o que o grupo guardou (sem enviar). */
   | { readonly tipo: 'receber-memoria' }
   /** Chat completo: lê a conversa inteira e copia (em memória única, também guarda na memória do grupo). */
@@ -128,6 +143,10 @@ export interface EstadoDaMoldura {
   readonly podePassarContexto: boolean;
   /** Já leu o chat completo dele (o ⋯ mostra "copiar de novo"). */
   readonly temChatCompleto: boolean;
+  /** O grupo dele: a cor (o contorno), o nome da cor e o modo (a chave agente | memória na barra de título). */
+  readonly grupo: { readonly cor: string; readonly nome: string; readonly modo: ModoDoGrupo } | null;
+  /** Onde desenhar os plugues das linhas dele, na própria borda (pos: ao longo da beira, a partir do canto). */
+  readonly plugues: readonly { readonly lado: Lado; readonly pos: number; readonly cor: string; readonly pausada: boolean }[];
   readonly ligacao: PapelNaLigacao;
   readonly luz: Luz;
   /** A moldura desenha a barra e as bordas com estas medidas (as mesmas da mesa). */
@@ -164,6 +183,8 @@ export interface ChatNoPainel {
   readonly id: ChatId;
   readonly ia: IaId;
   readonly rotulo: string;
+  /** A cor do grupo dele (null: sem grupo). */
+  readonly cor: string | null;
   readonly luz: Luz;
   readonly visivel: boolean;
   readonly maximizado: boolean;
@@ -210,6 +231,9 @@ export interface EstadoDoPainel {
     readonly chats: readonly string[];
     readonly mestre: string | null;
     readonly modo: ModoDoGrupo;
+    /** A cor do grupo (o contorno dos chats dele) e o nome dela ("violeta"). */
+    readonly cor: string;
+    readonly nomeDaCor: string;
     /** Um chat do grupo: é por ele que o painel pede pra mudar o modo do grupo. */
     readonly chat: ChatId;
     /** Na memória única: quantas trocas estão guardadas e o texto, pra conferir. null no modo agente. */
@@ -317,6 +341,10 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
     case 'chat-completo':
     case 'copiar-de-novo':
       return { tipo: o['tipo'] };
+    case 'modo-do-grupo': {
+      const modo = o['modo'];
+      return modo === 'agente' || modo === 'memoria-unica' ? { tipo: 'modo-do-grupo', modo } : null;
+    }
     case 'gesto': {
       const l = lados(o['lados']);
       const { dx, dy } = o;

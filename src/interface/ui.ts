@@ -3,8 +3,10 @@
 
 interface LuzUi { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] }
 interface QuadroUi { x: number; y: number; width: number; height: number }
-interface ChatUi { id: string; ia: string; rotulo: string; visivel: boolean; frente: boolean; mestre: boolean; quadro: QuadroUi; luz: LuzUi }
-interface LinhaUi { a: string; b: string; estado: 'ativa' | 'pausada' }
+interface ChatUi { id: string; ia: string; rotulo: string; visivel: boolean; frente: boolean; mestre: boolean; quadro: QuadroUi; luz: LuzUi; cor: string | null }
+type LadoUi = 'esquerda' | 'direita' | 'cima' | 'baixo';
+interface PontaUi { lado: LadoUi; x: number; y: number }
+interface LinhaUi { a: string; b: string; estado: 'ativa' | 'pausada'; cor: string; pontas: { a: PontaUi; b: PontaUi } | null }
 interface EstadoUi {
   alturaBarra: number;
   ias: { ia: string; nome: string }[];
@@ -43,7 +45,8 @@ function botao(texto: string, aoClicar: () => void, desligado = false): HTMLButt
 
 function ficha(c: ChatUi): HTMLButtonElement {
   const b = botao('', () => void api.comando({ tipo: 'mostrar-chat', id: c.id }));
-  b.className = `ficha ${c.ia}${c.frente ? ' frente' : ''}${c.visivel ? '' : ' escondido'}`;
+  b.className = `ficha ${c.ia}${c.frente ? ' frente' : ''}${c.visivel ? '' : ' escondido'}${c.cor === null ? '' : ' em-grupo'}`;
+  if (c.cor !== null) b.style.setProperty('--cor-grupo', c.cor);
   const luz = elemento('span', '', `luz ${c.luz.cor}`);
   b.append(luz, elemento('span', c.rotulo));
   if (c.mestre) b.append(elemento('span', '★', 'estrela'));
@@ -56,26 +59,48 @@ function ficha(c: ChatUi): HTMLButtonElement {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Uma linha do centro de um quadro ao centro do outro: o pedaço que aparece é o do vão entre eles. */
+/** Pra onde o cabo sai de cada lado (o controle da curva puxa nessa direção). */
+const SAIDA: Record<LadoUi, [number, number]> = { esquerda: [-1, 0], direita: [1, 0], cima: [0, -1], baixo: [0, 1] };
+
+function elementoSvg(tag: string, atributos: Record<string, string>): SVGElement {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v);
+  return e;
+}
+
+/**
+ * O plug: um cabo curvo entre as beiras dos dois chats, com um plugue redondo em cada ponta, na cor do grupo.
+ * Os chats ficam por cima da mesa, então aparece o pedaço do vão; cada moldura desenha o plugue na própria
+ * borda, que aparece mesmo quando o vão é estreito. Linha pausada: tracejada e apagada.
+ */
 function desenharLinhas(estado: EstadoUi): void {
   const svg = document.getElementById('linhas');
   if (!svg) return;
-  const porId = new Map(estado.chats.filter((c) => c.visivel).map((c) => [c.id, c.quadro]));
-  const centro = (q: QuadroUi): [number, number] => [q.x + q.width / 2, q.y + q.height / 2];
   svg.replaceChildren(
     ...estado.linhas.flatMap((l) => {
-      const qa = porId.get(l.a);
-      const qb = porId.get(l.b);
-      if (!qa || !qb) return [];
-      const [x1, y1] = centro(qa);
-      const [x2, y2] = centro(qb);
-      const linha = document.createElementNS(SVG, 'line');
-      linha.setAttribute('x1', String(x1));
-      linha.setAttribute('y1', String(y1));
-      linha.setAttribute('x2', String(x2));
-      linha.setAttribute('y2', String(y2));
-      if (l.estado === 'pausada') linha.setAttribute('class', 'pausada');
-      return [linha];
+      if (l.pontas === null) return [];
+      const { a, b } = l.pontas;
+      const distancia = Math.hypot(b.x - a.x, b.y - a.y);
+      const k = Math.max(30, distancia * 0.4);
+      // Barriga de cabo pendurado: o cabo cai um pouco (pra baixo, ou pro lado quando um chat está em cima do
+      // outro), em vez de virar uma linha reta quando os dois estão na mesma altura.
+      const barriga = Math.min(70, Math.max(14, distancia * 0.15));
+      const deLado = a.lado === 'esquerda' || a.lado === 'direita';
+      const [qx, qy] = deLado ? [0, barriga] : [barriga, 0];
+      const [sax, say] = SAIDA[a.lado];
+      const [sbx, sby] = SAIDA[b.lado];
+      const d = `M ${a.x} ${a.y} C ${a.x + sax * k + qx} ${a.y + say * k + qy}, ${b.x + sbx * k + qx} ${b.y + sby * k + qy}, ${b.x} ${b.y}`;
+      const pausada = l.estado === 'pausada';
+      const grupo = elementoSvg('g', { class: `cabo${pausada ? ' pausada' : ''}` });
+      // Pelo CSSOM, não pelo atributo style: a CSP da mesa (style-src 'self') bloqueia estilo em atributo.
+      grupo.style.setProperty('--cor-grupo', l.cor);
+      grupo.append(
+        elementoSvg('path', { d, class: 'sombra' }),
+        elementoSvg('path', { d, class: 'fio' }),
+        elementoSvg('circle', { cx: String(a.x), cy: String(a.y), r: '6', class: 'plugue' }),
+        elementoSvg('circle', { cx: String(b.x), cy: String(b.y), r: '6', class: 'plugue' }),
+      );
+      return [grupo];
     }),
   );
 }
