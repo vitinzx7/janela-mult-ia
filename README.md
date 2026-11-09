@@ -11,10 +11,12 @@ protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 | 1 | Spike descartável: 3 painéis, login, escrever/enviar, medir RAM | branch `spike/paineis`, tag `v0.1.0-spike` | feito e testado logado |
 | 2 | Núcleo com adaptadores falsos e testes | `main`, tag `v0.2.0` | feito |
 | 3 | Adaptadores reais e semáforo | `main` | feito: teste logado de 09/11 (00:37) passou nas 3 |
-| 3b | Mesa: chats soltos, mais de um por IA | `main` (`npm start`) | feito; falta o teu teste com os sites |
-| 4 | Plug como linha entre chats, crachá e aprovação | `main` (`npm start`) | feito; falta o teu teste com os sites |
-| 5 | Delegar de ponta a ponta | — | já dá pra tentar logado; falta o teste e aprovar as marcas |
-| 6 | Comparar | — | |
+| 3b | Mesa: chats soltos, mais de um por IA | `main` (`npm start`) | feito; usado no teste logado do delegar (09/11) |
+| 4 | Plug como linha entre chats, crachá e aprovação | `main` (`npm start`) | feito; usado no teste logado do delegar (09/11) |
+| 5 | Delegar de ponta a ponta | `main` | Claude 1 → Gemini 1 passou logado (09/11); falta cada IA segurar o crachá e delegar pras outras duas, e aprovar as marcas |
+| 6 | Comparar | — | núcleo pronto (testado com falsos); falta a caixa da janela e o jeito de ligar o modo |
+| — | Memória única (modo por grupo) | `main` (`npm start`) | feito; falta o teu teste com os sites |
+| — | Modo agente: contexto de entrada por botão | — | pedido em 09/11; falta construir |
 
 O spike fica fora da `main` de propósito: é pra aprender (o login funciona? quanto pesa?) e depois
 jogar fora.
