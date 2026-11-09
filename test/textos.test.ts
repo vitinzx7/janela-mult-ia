@@ -4,7 +4,8 @@ import { estimarTokens } from '../src/nucleo/custo';
 import { acharBlocos, terminouComMarca } from '../src/nucleo/marcas';
 import * as textos from '../src/nucleo/textos';
 
-// Códigos no tamanho de verdade. ChatGPT é o nome mais comprido: é o pior caso do custo.
+// Códigos no tamanho de verdade. "ChatGPT 12" é o nome mais comprido de chat: é o pior caso do custo.
+const NOME = 'ChatGPT 12';
 const K1 = 'K7Q2';
 const K2 = 'M3N4';
 const C = 'R8W4';
@@ -19,23 +20,23 @@ const overhead = (texto: string, util: string): number => tokens(texto) - tokens
 
 function exemplos() {
   const resultado = (como: textos.FimDoPedido) =>
-    textos.resultado({ de: 'chatgpt', como, texto: RESPOSTA, codigoNovo: N });
+    textos.resultado({ de: NOME, como, texto: RESPOSTA, codigoNovo: N });
   return {
     instrucaoComDestinos: textos.instrucao([
-      { ia: 'chatgpt', codigo: K1 },
-      { ia: 'gemini', codigo: K2 },
+      { nome: NOME, codigo: K1 },
+      { nome: 'Gemini 1', codigo: K2 },
     ]),
     instrucaoSemDestino: textos.instrucao([]),
-    pedirNecessario: textos.pedirContexto({ para: 'chatgpt', quanto: 'necessario', codigoContexto: C, codigoPedido: K3 }),
-    pedirTudo: textos.pedirContexto({ para: 'chatgpt', quanto: 'tudo', codigoContexto: C, codigoPedido: K3 }),
-    contexto: textos.contexto({ de: 'chatgpt', conteudo: CONTEUDO }),
-    pedido: textos.pedido({ de: 'chatgpt', conteudo: CONTEUDO, codigoPronto: P }),
+    pedirNecessario: textos.pedirContexto({ para: NOME, quanto: 'necessario', codigoContexto: C, codigoPedido: K3 }),
+    pedirTudo: textos.pedirContexto({ para: NOME, quanto: 'tudo', codigoContexto: C, codigoPedido: K3 }),
+    contexto: textos.contexto({ de: NOME, conteudo: CONTEUDO }),
+    pedido: textos.pedido({ de: NOME, conteudo: CONTEUDO, codigoPronto: P }),
     resultadoMarca: resultado('marca'),
     resultadoParou: resultado('parou-sem-marca'),
     resultadoTempo: resultado('tempo-esgotado'),
-    resultadoSemTexto: textos.resultado({ de: 'chatgpt', como: 'tempo-esgotado', texto: null, codigoNovo: N }),
-    recusaPedido: textos.recusado({ tipo: 'pedido', alvo: 'chatgpt', codigoNovo: N }),
-    recusaResultado: textos.recusado({ tipo: 'resultado', alvo: 'chatgpt', codigoNovo: N }),
+    resultadoSemTexto: textos.resultado({ de: NOME, como: 'tempo-esgotado', texto: null, codigoNovo: N }),
+    recusaPedido: textos.recusado({ tipo: 'pedido', alvo: NOME, codigoNovo: N }),
+    recusaResultado: textos.recusado({ tipo: 'resultado', alvo: NOME, codigoNovo: N }),
   };
 }
 
@@ -77,8 +78,8 @@ test('nenhum texto da janela traz bloco válido nem termina com a marca de pront
 
 test('o texto entrega cada código junto do nome de quem ele serve', () => {
   const e = exemplos();
-  assert.ok(e.instrucaoComDestinos.includes(`ChatGPT ${K1}`) && e.instrucaoComDestinos.includes(`Gemini ${K2}`));
-  assert.ok(e.pedirTudo.includes(`contexto ${C}`) && e.pedirTudo.includes(`ChatGPT ${K3}`));
-  assert.ok(e.resultadoMarca.includes(`ChatGPT ${N}`) && e.recusaPedido.includes(`ChatGPT ${N}`));
+  assert.ok(e.instrucaoComDestinos.includes(`${NOME} ${K1}`) && e.instrucaoComDestinos.includes(`Gemini 1 ${K2}`));
+  assert.ok(e.pedirTudo.includes(`contexto ${C}`) && e.pedirTudo.includes(`${NOME} ${K3}`));
+  assert.ok(e.resultadoMarca.includes(`${NOME} ${N}`) && e.recusaPedido.includes(`${NOME} ${N}`));
   assert.notEqual(e.pedirTudo, e.pedirNecessario);
 });

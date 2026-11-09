@@ -1,185 +1,215 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Estado } from '../src/nucleo/estado';
-import type { Efeito, IaId } from '../src/nucleo/tipos';
+import type { ChatId, Efeito, Resultado } from '../src/nucleo/tipos';
 
-function efeitosDe(r: { ok: boolean; valor?: readonly Efeito[]; erro?: string }): readonly Efeito[] {
-  assert.equal(r.ok, true, r.erro);
-  return r.valor ?? [];
+function efeitosDe(r: Resultado<readonly Efeito[]>): readonly Efeito[] {
+  if (!r.ok) assert.fail(r.erro);
+  return r.valor;
 }
 
-/** Estado com as IAs dadas abertas e plugadas, na ordem dada. */
-function comPlugadas(...ias: IaId[]): Estado {
+function erroDe(r: Resultado<readonly Efeito[]>): string {
+  if (r.ok) assert.fail('devia ter dado erro');
+  return r.erro;
+}
+
+/** Estado com os chats abertos e as linhas dadas ("a-b", na ordem em que foram ligadas). */
+function montar(chats: readonly ChatId[], linhas: readonly [ChatId, ChatId][] = []): Estado {
   const e = new Estado();
-  for (const ia of ias) {
-    e.abrirPainel(ia);
-    e.plugar(ia);
-  }
+  for (const c of chats) e.abrirChat(c);
+  for (const [a, b] of linhas) efeitosDe(e.ligar(a, b));
   return e;
 }
 
-const descarta = (ia: IaId): Efeito => ({ tipo: 'descartar-envios', envolvendo: ia });
-const revoga = (ia: IaId): Efeito => ({ tipo: 'revogar-marcas', envolvendo: ia });
+const sai = (id: ChatId): Efeito[] => [
+  { tipo: 'revogar-marcas', envolvendo: id },
+  { tipo: 'descartar-envios', envolvendo: id },
+];
+const entra = (mestre: ChatId, chat: ChatId, quanto: 'tudo' | 'necessario' = 'necessario'): Efeito[] => [
+  { tipo: 'abrir-conversa-nova', chat },
+  { tipo: 'pedir-contexto-de-entrada', de: mestre, para: chat, quanto },
+];
+const grupos = (e: Estado) => e.foto().grupos.map((g) => ({ chats: [...g.chats], mestre: g.mestre }));
 
-test('começa em delegar, sem crachá e com os 3 painéis fechados e desplugados', () => {
-  const f = new Estado().foto();
-  assert.equal(f.modo, 'delegar');
-  assert.equal(f.cracha, null);
-  for (const ia of ['claude', 'chatgpt', 'gemini'] as const) {
-    assert.deepEqual(f.paineis[ia], { aberto: false, plug: 'desplugado' });
-  }
+test('começa em delegar, sem chats, linhas nem grupos', () => {
+  assert.deepEqual(new Estado().foto(), { modo: 'delegar', chats: [], linhas: [], grupos: [] });
 });
 
 test('a foto é congelada e mexer nela não muda o estado', () => {
-  const e = new Estado();
+  const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
   const f = e.foto();
-  assert.ok(Object.isFrozen(f) && Object.isFrozen(f.paineis) && Object.isFrozen(f.paineis.claude));
+  assert.ok(Object.isFrozen(f) && Object.isFrozen(f.linhas) && Object.isFrozen(f.linhas[0]) && Object.isFrozen(f.grupos[0]));
   assert.throws(() => {
-    (f.paineis.claude as { aberto: boolean }).aberto = true;
+    (f.linhas[0] as { estado: string }).estado = 'pausada';
   });
-  assert.equal(e.foto().paineis.claude.aberto, false);
+  assert.equal(e.linhaAtiva('claude-1', 'gemini-1'), true);
 });
 
-test('abrir painel não pluga', () => {
-  const e = new Estado();
-  assert.deepEqual(efeitosDe(e.abrirPainel('claude')), []);
-  assert.deepEqual(e.foto().paineis.claude, { aberto: true, plug: 'desplugado' });
+test('ligar dois chats sem mestre só cria a linha e o grupo; conversa ninguém perde', () => {
+  const e = montar(['claude-1', 'gemini-1']);
+  assert.deepEqual(efeitosDe(e.ligar('claude-1', 'gemini-1')), []);
+  assert.deepEqual(e.foto().linhas, [{ a: 'claude-1', b: 'gemini-1', estado: 'ativa' }]);
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1'], mestre: null }]);
 });
 
-test('plugar painel fechado é erro em português e não muda nada', () => {
-  const e = new Estado();
-  const r = e.plugar('claude');
-  assert.equal(r.ok, false);
-  if (!r.ok) assert.match(r.erro, /fechado/);
-  assert.equal(e.foto().paineis.claude.plug, 'desplugado');
+test('ligar: chat fechado, o mesmo chat ou linha repetida (em qualquer ordem) é erro e não muda nada', () => {
+  const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
+  assert.match(erroDe(e.ligar('claude-1', 'chatgpt-1')), /fechado/);
+  assert.match(erroDe(e.ligar('claude-1', 'claude-1')), /diferentes/);
+  assert.match(erroDe(e.ligar('gemini-1', 'claude-1')), /já estão ligados/);
+  assert.equal(e.foto().linhas.length, 1);
 });
 
-test('plugar desplugado abre conversa nova', () => {
-  const e = new Estado();
-  e.abrirPainel('claude');
-  assert.deepEqual(efeitosDe(e.plugar('claude')), [{ tipo: 'abrir-conversa-nova', ia: 'claude' }]);
-  assert.equal(e.foto().paineis.claude.plug, 'plugado');
+test('crachá: só quem tem linha; o primeiro mestre do grupo recebe a instrução', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [['claude-1', 'gemini-1']]);
+  assert.match(erroDe(e.passarCracha('chatgpt-1')), /não tem linha/);
+  assert.match(erroDe(e.passarCracha('claude-9')), /fechado/);
+  assert.deepEqual(efeitosDe(e.passarCracha('claude-1')), [{ tipo: 'instruir-mestre', chat: 'claude-1' }]);
+  assert.deepEqual(efeitosDe(e.passarCracha('claude-1')), [], 'o mesmo mestre de novo não muda nada');
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1'], mestre: 'claude-1' }]);
 });
 
-test('plugar com crachá plugado pede contexto: necessário no delegar, tudo no comparar', () => {
+test('passar o crachá dentro do grupo: o antigo perde (marcas e envios dele saem), o novo é instruído', () => {
+  const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
+  e.passarCracha('claude-1');
+  assert.deepEqual(efeitosDe(e.passarCracha('gemini-1')), [...sai('claude-1'), { tipo: 'instruir-mestre', chat: 'gemini-1' }]);
+  assert.equal(e.ehMestre('claude-1'), false);
+  assert.deepEqual(e.todosOsMestres(), ['gemini-1']);
+});
+
+test('cada grupo trabalha sozinho e tem o próprio mestre', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['claude-1', 'gemini-1'],
+    ['chatgpt-1', 'claude-2'],
+  ]);
+  efeitosDe(e.passarCracha('claude-1'));
+  // Dar o crachá no outro grupo não tira o do primeiro.
+  assert.deepEqual(efeitosDe(e.passarCracha('chatgpt-1')), [{ tipo: 'instruir-mestre', chat: 'chatgpt-1' }]);
+  assert.deepEqual(grupos(e), [
+    { chats: ['claude-1', 'gemini-1'], mestre: 'claude-1' },
+    { chats: ['chatgpt-1', 'claude-2'], mestre: 'chatgpt-1' },
+  ]);
+  assert.deepEqual(e.todosOsMestres(), ['claude-1', 'chatgpt-1']);
+  assert.deepEqual(e.destinosDeDelegacao('claude-1'), ['gemini-1']);
+  assert.deepEqual(e.destinosDeDelegacao('chatgpt-1'), ['claude-2']);
+});
+
+test('ligar alguém ao mestre: conversa nova em quem entra e pedido de contexto ao mestre (necessário no delegar, tudo no comparar)', () => {
   for (const [modo, quanto] of [['delegar', 'necessario'], ['comparar', 'tudo']] as const) {
-    const e = comPlugadas('claude');
-    e.passarCracha('claude');
+    const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [['claude-1', 'gemini-1']]);
+    e.passarCracha('claude-1');
     e.mudarModo(modo);
-    e.abrirPainel('gemini');
-    assert.deepEqual(efeitosDe(e.plugar('gemini')), [
-      { tipo: 'abrir-conversa-nova', ia: 'gemini' },
-      { tipo: 'pedir-contexto-de-entrada', de: 'claude', para: 'gemini', quanto },
-    ]);
+    // Sai do mestre ou chega nele, tanto faz: quem entra é o outro.
+    assert.deepEqual(efeitosDe(e.ligar('chatgpt-1', 'claude-1')), entra('claude-1', 'chatgpt-1', quanto), modo);
   }
 });
 
-test('plugar sem crachá, ou com o crachá pausado, não pede contexto', () => {
-  const semCracha = comPlugadas('claude');
-  semCracha.abrirPainel('gemini');
-  assert.deepEqual(efeitosDe(semCracha.plugar('gemini')), [{ tipo: 'abrir-conversa-nova', ia: 'gemini' }]);
-
-  const pausado = comPlugadas('claude');
-  pausado.passarCracha('claude');
-  pausado.pausar('claude');
-  pausado.abrirPainel('gemini');
-  assert.deepEqual(efeitosDe(pausado.plugar('gemini')), [{ tipo: 'abrir-conversa-nova', ia: 'gemini' }]);
+test('o mestre só alcança quem encosta nele: no meio do caminho fica parado', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [['claude-1', 'gemini-1']]);
+  e.passarCracha('claude-1');
+  // chatgpt-1 entra no grupo pelo gemini-1, não pelo mestre: nada de conversa nova nem contexto.
+  assert.deepEqual(efeitosDe(e.ligar('gemini-1', 'chatgpt-1')), []);
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1'], mestre: 'claude-1' }]);
+  assert.deepEqual(e.destinosDeDelegacao('claude-1'), ['gemini-1']);
+  assert.deepEqual(e.destinosDeDelegacao('gemini-1'), [], 'quem não é mestre não delega');
 });
 
-test('plugar a partir de pausado retoma a mesma conversa, sem efeitos', () => {
-  const e = comPlugadas('claude', 'gemini');
-  e.passarCracha('claude');
-  e.pausar('gemini');
-  assert.deepEqual(efeitosDe(e.plugar('gemini')), []);
-  assert.equal(e.foto().paineis.gemini.plug, 'plugado');
-});
-
-test('pausar: plugado vira pausado; desplugado é erro; repetido é ok', () => {
-  const e = comPlugadas('claude');
-  assert.deepEqual(efeitosDe(e.pausar('claude')), []);
-  assert.equal(e.foto().paineis.claude.plug, 'pausado');
-  assert.deepEqual(efeitosDe(e.pausar('claude')), []);
-  assert.equal(e.pausar('gemini').ok, false);
-});
-
-test('desconectar descarta envios e revoga marcas; crachá some; próxima plugada abre conversa nova', () => {
-  const e = comPlugadas('claude', 'gemini');
-  e.passarCracha('claude');
-  assert.deepEqual(efeitosDe(e.desconectar('claude')), [descarta('claude'), revoga('claude')]);
-  assert.equal(e.foto().cracha, null);
-  assert.equal(e.foto().paineis.claude.plug, 'desplugado');
-  assert.deepEqual(efeitosDe(e.plugar('claude')), [{ tipo: 'abrir-conversa-nova', ia: 'claude' }]);
-});
-
-test('desconectar também vale a partir de pausado; desplugado repetido é []', () => {
-  const e = comPlugadas('gemini');
-  e.pausar('gemini');
-  assert.deepEqual(efeitosDe(e.desconectar('gemini')), [descarta('gemini'), revoga('gemini')]);
-  assert.deepEqual(efeitosDe(e.desconectar('gemini')), []);
-});
-
-test('fechar painel plugado ou pausado descarta e revoga; desplugado não tem efeito', () => {
-  const e = comPlugadas('gemini', 'chatgpt');
-  e.pausar('chatgpt');
-  assert.deepEqual(efeitosDe(e.fecharPainel('gemini')), [descarta('gemini'), revoga('gemini')]);
-  assert.deepEqual(efeitosDe(e.fecharPainel('chatgpt')), [descarta('chatgpt'), revoga('chatgpt')]);
-  assert.deepEqual(e.foto().paineis.gemini, { aberto: false, plug: 'desplugado' });
-  assert.deepEqual(efeitosDe(e.fecharPainel('gemini')), []);
-});
-
-test('fechar o painel de quem tem o crachá zera o crachá, sem efeito repetido', () => {
-  const e = comPlugadas('claude', 'gemini');
-  e.passarCracha('claude');
-  const efeitos = efeitosDe(e.fecharPainel('claude'));
-  assert.deepEqual(efeitos, [descarta('claude'), revoga('claude')]);
-  assert.equal(e.foto().cracha, null);
-});
-
-test('passarCracha: só plugado recebe (pausado, desplugado e fechado são erro)', () => {
-  const e = comPlugadas('claude', 'gemini');
-  e.abrirPainel('chatgpt');
-  e.pausar('gemini');
-  assert.equal(e.passarCracha('gemini').ok, false);
-  assert.equal(e.passarCracha('chatgpt').ok, false);
-  assert.equal(e.passarCracha('chatgpt').ok, false);
-  assert.equal(e.foto().cracha, null);
-  const fechado = new Estado();
-  assert.equal(fechado.passarCracha('claude').ok, false);
-});
-
-test('passarCracha: primeiro dono instrui; mesmo dono é []; troca revoga a antiga e instrui a nova', () => {
-  const e = comPlugadas('claude', 'gemini');
-  assert.deepEqual(efeitosDe(e.passarCracha('claude')), [{ tipo: 'instruir-principal', ia: 'claude' }]);
-  assert.deepEqual(efeitosDe(e.passarCracha('claude')), []);
-  assert.deepEqual(efeitosDe(e.passarCracha('gemini')), [
-    revoga('claude'),
-    descarta('claude'),
-    { tipo: 'instruir-principal', ia: 'gemini' },
+test('ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['claude-1', 'gemini-1'],
+    ['chatgpt-1', 'claude-2'],
   ]);
-  assert.equal(e.foto().cracha, 'gemini');
+  e.passarCracha('claude-1');
+  e.passarCracha('chatgpt-1');
+  // A linha sai do gemini-1 (grupo do claude-1) e chega no claude-2 (grupo do chatgpt-1).
+  assert.deepEqual(efeitosDe(e.ligar('gemini-1', 'claude-2')), sai('chatgpt-1'));
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], mestre: 'claude-1' }]);
+});
+
+test('ligar ao mestre um chat que era mestre de outro grupo: ele perde o crachá e entra como ajudante', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['claude-1', 'gemini-1'],
+    ['chatgpt-1', 'claude-2'],
+  ]);
+  e.passarCracha('claude-1');
+  e.passarCracha('chatgpt-1');
+  assert.deepEqual(efeitosDe(e.ligar('claude-1', 'chatgpt-1')), [...sai('chatgpt-1'), ...entra('claude-1', 'chatgpt-1')]);
+  assert.deepEqual(e.todosOsMestres(), ['claude-1']);
+});
+
+test('pausar e retomar a linha: continua no grupo, mas para de repassar; linha que não existe é erro', () => {
+  const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
+  e.passarCracha('claude-1');
+  assert.deepEqual(efeitosDe(e.pausarLinha('gemini-1', 'claude-1')), []);
+  assert.equal(e.linhaAtiva('claude-1', 'gemini-1'), false);
+  assert.deepEqual(e.destinosDeDelegacao('claude-1'), []);
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1'], mestre: 'claude-1' }], 'pausar não desfaz o grupo');
+  assert.deepEqual(efeitosDe(e.pausarLinha('claude-1', 'gemini-1')), [], 'pausar de novo é ok');
+  assert.deepEqual(efeitosDe(e.retomarLinha('claude-1', 'gemini-1')), [], 'retomar mantém a conversa: sem efeito');
+  assert.deepEqual(e.destinosDeDelegacao('claude-1'), ['gemini-1']);
+  assert.match(erroDe(e.pausarLinha('claude-1', 'chatgpt-1')), /não estão ligados/);
+  assert.match(erroDe(e.retomarLinha('claude-1', 'chatgpt-1')), /não estão ligados/);
+});
+
+test('desligar: revoga e descarta só o que é entre os dois; o grupo se parte e o mestre fica no pedaço dele', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [
+    ['claude-1', 'gemini-1'],
+    ['gemini-1', 'chatgpt-1'],
+  ]);
+  e.passarCracha('claude-1');
+  assert.deepEqual(efeitosDe(e.desligar('chatgpt-1', 'gemini-1')), [
+    { tipo: 'revogar-marcas-entre', a: 'chatgpt-1', b: 'gemini-1' },
+    { tipo: 'descartar-envios-entre', a: 'chatgpt-1', b: 'gemini-1' },
+  ]);
+  assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1'], mestre: 'claude-1' }]);
+  assert.deepEqual(efeitosDe(e.desligar('chatgpt-1', 'gemini-1')), [], 'desligar de novo não faz nada');
+});
+
+test('mestre que fica sem linha nenhuma volta a chat normal e perde o crachá', () => {
+  const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
+  e.passarCracha('claude-1');
+  assert.deepEqual(efeitosDe(e.desligar('claude-1', 'gemini-1')), [
+    { tipo: 'revogar-marcas-entre', a: 'claude-1', b: 'gemini-1' },
+    { tipo: 'descartar-envios-entre', a: 'claude-1', b: 'gemini-1' },
+    ...sai('claude-1'),
+  ]);
+  assert.deepEqual(e.todosOsMestres(), []);
+  assert.deepEqual(grupos(e), []);
+  // Ligado de novo, ninguém é mestre: a próxima ligação ao mestre (quando houver) é que abre conversa.
+  assert.deepEqual(efeitosDe(e.ligar('claude-1', 'gemini-1')), []);
+});
+
+test('fechar chat: as linhas dele somem; se tinha linha ou crachá, descarta e revoga; sozinho, nada', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [
+    ['claude-1', 'gemini-1'],
+    ['claude-1', 'chatgpt-1'],
+  ]);
+  e.passarCracha('claude-1');
+  assert.deepEqual(efeitosDe(e.fecharChat('claude-1')), sai('claude-1'));
+  assert.deepEqual(e.foto().linhas, []);
+  assert.deepEqual(e.foto().chats, ['gemini-1', 'chatgpt-1']);
+  assert.deepEqual(e.todosOsMestres(), []);
+  assert.deepEqual(efeitosDe(e.fecharChat('gemini-1')), [], 'chat sem linha fecha sem efeito');
+  assert.deepEqual(efeitosDe(e.fecharChat('gemini-1')), [], 'fechar de novo é ok');
+});
+
+test('abrir chat duas vezes não duplica', () => {
+  const e = montar(['claude-1']);
+  e.abrirChat('claude-1');
+  assert.deepEqual(e.foto().chats, ['claude-1']);
+});
+
+test('comparar vai pra quem tem linha ativa, na ordem em que os chats abriram', () => {
+  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
+    ['gemini-1', 'claude-1'],
+    ['chatgpt-1', 'claude-2'],
+  ]);
+  e.pausarLinha('chatgpt-1', 'claude-2');
+  assert.deepEqual(e.destinatariosDoComparar(), ['claude-1', 'gemini-1']);
 });
 
 test('mudarModo troca o modo sem efeitos', () => {
   const e = new Estado();
   assert.deepEqual(efeitosDe(e.mudarModo('comparar')), []);
   assert.equal(e.foto().modo, 'comparar');
-});
-
-test('destinosDeDelegacao: abertos e plugados, sem o crachá e sem pausados; [] sem crachá', () => {
-  const e = comPlugadas('gemini', 'claude', 'chatgpt');
-  assert.deepEqual(e.destinosDeDelegacao(), []);
-  e.passarCracha('claude');
-  assert.deepEqual(e.destinosDeDelegacao(), ['chatgpt', 'gemini']);
-  e.pausar('chatgpt');
-  assert.deepEqual(e.destinosDeDelegacao(), ['gemini']);
-});
-
-test('destinatariosDoComparar e podeRepassar: só aberto e plugado, na ordem de IAS', () => {
-  const e = comPlugadas('gemini', 'claude', 'chatgpt');
-  e.pausar('chatgpt');
-  assert.deepEqual(e.destinatariosDoComparar(), ['claude', 'gemini']);
-  assert.equal(e.podeRepassar('claude'), true);
-  assert.equal(e.podeRepassar('chatgpt'), false);
-  e.fecharPainel('claude');
-  assert.equal(e.podeRepassar('claude'), false);
 });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { estimarTokens } from './custo';
-import type { EnvioPendente, IaId } from './tipos';
+import type { ChatId, EnvioPendente } from './tipos';
 
 /** Envios que esperam o OK do Vitin. O que sai daqui é congelado: o texto aprovado é o da prévia. */
 export class FilaDeAprovacao {
@@ -32,9 +32,20 @@ export class FilaDeAprovacao {
     return this.envios.splice(i, 1)[0];
   }
 
-  descartarEnvolvendo(ia: IaId): EnvioPendente[] {
-    const removidos = this.envios.filter((e) => e.origem === ia || e.destino === ia);
-    this.envios = this.envios.filter((e) => e.origem !== ia && e.destino !== ia);
+  /** Tira todo envio que vem do chat, vai pra ele ou é sobre ele. */
+  descartarEnvolvendo(id: ChatId): EnvioPendente[] {
+    return this.descartarSe((e) => e.origem === id || e.destino === id || e.sobre === id);
+  }
+
+  /** Tira os envios entre os dois: de um pro outro, ou pra um e sobre o outro. */
+  descartarEntre(a: ChatId, b: ChatId): EnvioPendente[] {
+    const outro = (e: EnvioPendente): ChatId | null => e.origem ?? e.sobre;
+    return this.descartarSe((e) => (e.destino === a && outro(e) === b) || (e.destino === b && outro(e) === a));
+  }
+
+  private descartarSe(sai: (e: EnvioPendente) => boolean): EnvioPendente[] {
+    const removidos = this.envios.filter(sai);
+    this.envios = this.envios.filter((e) => !sai(e));
     return removidos;
   }
 }

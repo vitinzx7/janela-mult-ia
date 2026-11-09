@@ -1,19 +1,10 @@
 // Orquestrador do núcleo: o Estado decide e devolve efeitos; aqui os efeitos são executados, os
-// blocos do principal viram envios na fila e cada OK do Vitin vira escrita no chat de destino.
+// blocos de cada mestre viram envios na fila e cada OK do Vitin vira escrita no chat de destino.
 import { Estado } from './estado';
 import { FilaDeAprovacao } from './fila';
 import { acharBlocos, gerarMarca, removerPronto, terminouComMarca } from './marcas';
 import * as textos from './textos';
-import type {
-  Adaptador,
-  Efeito,
-  EnvioPendente,
-  FotoDoEstado,
-  IaId,
-  Modo,
-  Relogio,
-  Resultado,
-} from './tipos';
+import type { Adaptador, ChatId, Efeito, EnvioPendente, FotoDoEstado, Modo, Relogio, Resultado } from './tipos';
 import { vigiarAteTerminar, type OpcoesVigia } from './vigia';
 
 type TipoMarca = 'pedido' | 'contexto' | 'pronto';
@@ -21,8 +12,10 @@ type SituacaoMarca = 'emitida' | 'gasta' | 'revogada';
 
 interface RegistroDeMarca {
   readonly tipo: TipoMarca;
-  readonly principal: IaId;
-  readonly destino: IaId;
+  /** O mestre que pediu. */
+  readonly principal: ChatId;
+  /** O chat a quem o pedido (ou o contexto) vai. */
+  readonly destino: ChatId;
   situacao: SituacaoMarca;
 }
 
@@ -34,6 +27,7 @@ export interface OpcoesNucleo {
 }
 
 type EfeitoSemEspera = Exclude<Efeito, { readonly tipo: 'abrir-conversa-nova' }>;
+type Efeitos = readonly Efeito[];
 
 const OK: Resultado<void> = { ok: true, valor: undefined };
 const erro = (mensagem: string) => ({ ok: false, erro: mensagem }) as const;
@@ -45,7 +39,9 @@ export class Nucleo {
   private readonly relogio: Relogio;
   private readonly opcoesVigia: Partial<OpcoesVigia> | undefined;
   private readonly sortear: ((max: number) => number) | undefined;
-  private readonly adaptadores = new Map<IaId, Adaptador>();
+  private readonly adaptadores = new Map<ChatId, Adaptador>();
+  /** O nome de cada chat na mesa ("Claude 1"): é como as IAs se chamam nos textos. */
+  private readonly nomes = new Map<ChatId, string>();
   private readonly marcas = new Map<string, RegistroDeMarca>();
   /** Envio só sai da fila depois que o adaptador mandou; enquanto isso o id fica travado aqui. */
   private readonly enviando = new Set<string>();
@@ -67,6 +63,10 @@ export class Nucleo {
     return this.fila.pendentes();
   }
 
+  nome(id: ChatId): string {
+    return this.nomes.get(id) ?? id;
+  }
+
   /** Avisa quando o estado ou a fila mudam. Devolve a função que cancela a inscrição. */
   inscrever(ouvinte: () => void): () => void {
     this.ouvintes.add(ouvinte);
@@ -80,49 +80,57 @@ export class Nucleo {
     while (this.vigias.size > 0) await Promise.all(this.vigias);
   }
 
-  async abrirPainel(adaptador: Adaptador): Promise<Resultado<void>> {
-    const atual = this.adaptadores.get(adaptador.ia);
-    if (atual !== undefined && atual !== adaptador) {
-      return erro(`O painel de ${adaptador.ia} já está aberto com outro adaptador.`);
-    }
-    this.adaptadores.set(adaptador.ia, adaptador);
-    return this.aplicar(this.estado.abrirPainel(adaptador.ia));
+  async abrirChat(id: ChatId, nome: string, adaptador: Adaptador): Promise<Resultado<void>> {
+    const atual = this.adaptadores.get(id);
+    if (atual !== undefined && atual !== adaptador) return erro(`O chat ${id} já está aberto com outro adaptador.`);
+    this.adaptadores.set(id, adaptador);
+    this.nomes.set(id, nome);
+    return this.aplicar(this.estado.abrirChat(id));
   }
 
-  async fecharPainel(ia: IaId): Promise<Resultado<void>> {
-    const r = await this.aplicar(this.estado.fecharPainel(ia));
-    this.adaptadores.delete(ia);
+  async fecharChat(id: ChatId): Promise<Resultado<void>> {
+    const r = await this.aplicar(this.estado.fecharChat(id));
+    this.adaptadores.delete(id);
     return r;
   }
 
-  plugar(ia: IaId): Promise<Resultado<void>> {
-    return this.aplicar(this.estado.plugar(ia));
+  /** `de` é de onde a linha saiu: se os dois grupos têm mestre, fica o de `de`. */
+  ligar(de: ChatId, para: ChatId): Promise<Resultado<void>> {
+    // Linha sem a conversa nova de quem entrou não vale: desfaz e a próxima tentativa abre de novo.
+    return this.aplicar(this.estado.ligar(de, para), () => this.estado.desligar(de, para));
   }
 
-  pausar(ia: IaId): Promise<Resultado<void>> {
-    return this.aplicar(this.estado.pausar(ia));
+  pausarLinha(a: ChatId, b: ChatId): Promise<Resultado<void>> {
+    return this.aplicar(this.estado.pausarLinha(a, b));
   }
 
-  desconectar(ia: IaId): Promise<Resultado<void>> {
-    return this.aplicar(this.estado.desconectar(ia));
+  retomarLinha(a: ChatId, b: ChatId): Promise<Resultado<void>> {
+    return this.aplicar(this.estado.retomarLinha(a, b));
   }
 
-  passarCracha(ia: IaId): Promise<Resultado<void>> {
-    return this.aplicar(this.estado.passarCracha(ia));
+  desligar(a: ChatId, b: ChatId): Promise<Resultado<void>> {
+    return this.aplicar(this.estado.desligar(a, b));
+  }
+
+  passarCracha(id: ChatId): Promise<Resultado<void>> {
+    return this.aplicar(this.estado.passarCracha(id));
   }
 
   mudarModo(modo: Modo): Promise<Resultado<void>> {
     return this.aplicar(this.estado.mudarModo(modo));
   }
 
+  /** Procura blocos na última resposta do mestre de cada grupo. */
+  async varrerMestres(): Promise<void> {
+    for (const mestre of this.estado.todosOsMestres()) await this.varrer(mestre);
+  }
+
   /**
-   * Procura blocos na última resposta de quem está com o crachá. Pedido só no delegar; contexto
-   * também no comparar, porque é lá que o plug pede "tudo".
+   * Procura blocos na última resposta de um mestre. Pedido só no delegar; contexto também no
+   * comparar, porque é lá que ligar alguém pede "tudo".
    */
-  async varrerPrincipal(): Promise<void> {
-    const principal = this.estado.foto().cracha;
-    if (principal === null || !this.estado.podeRepassar(principal)) return;
-    const adaptador = this.adaptadores.get(principal);
+  private async varrer(mestre: ChatId): Promise<void> {
+    const adaptador = this.adaptadores.get(mestre);
     if (adaptador === undefined) return;
     let resposta: string | null;
     try {
@@ -134,15 +142,12 @@ export class Nucleo {
     }
     if (resposta === null) return;
 
-    // As leituras deram tempo pro crachá, o plug ou o modo mudarem.
-    const foto = this.estado.foto();
-    if (foto.cracha !== principal || !this.estado.podeRepassar(principal)) return;
-    const aceitos: readonly TipoMarca[] = foto.modo === 'delegar' ? ['pedido', 'contexto'] : ['contexto'];
+    // As leituras deram tempo pro crachá, as linhas ou o modo mudarem.
+    if (!this.estado.ehMestre(mestre)) return;
+    const aceitos: readonly TipoMarca[] = this.estado.foto().modo === 'delegar' ? ['pedido', 'contexto'] : ['contexto'];
     const validas = new Set<string>();
     for (const [marca, r] of this.marcas) {
-      if (r.principal === principal && r.situacao === 'emitida' && aceitos.includes(r.tipo)) {
-        validas.add(marca);
-      }
+      if (r.principal === mestre && r.situacao === 'emitida' && aceitos.includes(r.tipo)) validas.add(marca);
     }
 
     const blocos = acharBlocos(resposta, validas);
@@ -151,20 +156,22 @@ export class Nucleo {
       if (registro === undefined) continue;
       registro.situacao = 'gasta';
       if (registro.tipo === 'pedido') {
-        const codigoPronto = this.emitirMarca('pronto', principal, registro.destino);
+        const codigoPronto = this.emitirMarca('pronto', mestre, registro.destino);
         this.fila.adicionar({
           tipo: 'pedido',
           destino: registro.destino,
-          origem: principal,
-          texto: textos.pedido({ de: principal, conteudo: bloco.conteudo, codigoPronto }),
+          origem: mestre,
+          sobre: null,
+          texto: textos.pedido({ de: this.nome(mestre), conteudo: bloco.conteudo, codigoPronto }),
           marca: codigoPronto,
         });
       } else {
         this.fila.adicionar({
           tipo: 'contexto',
           destino: registro.destino,
-          origem: principal,
-          texto: textos.contexto({ de: principal, conteudo: bloco.conteudo }),
+          origem: mestre,
+          sobre: null,
+          texto: textos.contexto({ de: this.nome(mestre), conteudo: bloco.conteudo }),
           marca: bloco.marca,
         });
       }
@@ -177,12 +184,12 @@ export class Nucleo {
     if (envio === undefined) return erro('Esse envio não está na fila.');
     if (this.enviando.has(id)) return erro('Esse envio já está sendo mandado.');
     const adaptador = this.adaptadores.get(envio.destino);
-    if (!this.estado.podeRepassar(envio.destino) || adaptador === undefined) {
-      return erro(`${envio.destino} não está plugado; o envio continua na fila.`);
+    if (!this.estado.aberto(envio.destino) || adaptador === undefined) {
+      return erro(`${this.nome(envio.destino)} está fechado; o envio continua na fila.`);
     }
-    // Pausar "para de repassar" nos dois sentidos: também não sai nada que veio de quem está pausado.
-    if (envio.origem !== null && !this.estado.podeRepassar(envio.origem)) {
-      return erro(`${envio.origem} está pausado ou saiu; o envio continua na fila.`);
+    // Entre dois chats, só passa por linha ativa: pausar para de repassar nos dois sentidos.
+    if (envio.origem !== null && !this.estado.linhaAtiva(envio.origem, envio.destino)) {
+      return erro(`A linha entre ${this.nome(envio.origem)} e ${this.nome(envio.destino)} está pausada; o envio continua na fila.`);
     }
 
     this.enviando.add(id);
@@ -193,7 +200,7 @@ export class Nucleo {
       await adaptador.enviar();
     } catch (e) {
       const ficou = this.fila.pegar(id) === undefined ? '' : ' O envio continua na fila.';
-      return erro(`Não consegui mandar pra ${envio.destino}: ${mensagemDe(e)}.${ficou}`);
+      return erro(`Não consegui mandar pra ${this.nome(envio.destino)}: ${mensagemDe(e)}.${ficou}`);
     } finally {
       this.enviando.delete(id);
     }
@@ -211,16 +218,17 @@ export class Nucleo {
     const envio = this.fila.remover(id);
     if (envio === undefined) return erro('Esse envio não está na fila.');
     if (envio.tipo === 'pedido' || envio.tipo === 'resultado') {
-      // Recusado, o principal fica sem código válido pra esse destino: vai um novo, que também pode ser recusado.
-      const principal = envio.tipo === 'pedido' ? envio.origem : envio.destino;
+      // Recusado, o mestre fica sem código válido pra esse destino: vai um novo, que também pode ser recusado.
+      const mestre = envio.tipo === 'pedido' ? envio.origem : envio.destino;
       const alvo = envio.tipo === 'pedido' ? envio.destino : envio.origem;
-      if (principal !== null && alvo !== null) {
-        const codigoNovo = this.emitirMarca('pedido', principal, alvo);
+      if (mestre !== null && alvo !== null) {
+        const codigoNovo = this.emitirMarca('pedido', mestre, alvo);
         this.fila.adicionar({
           tipo: 'instrucao',
-          destino: principal,
+          destino: mestre,
           origem: null,
-          texto: textos.recusado({ tipo: envio.tipo, alvo, codigoNovo }),
+          sobre: alvo,
+          texto: textos.recusado({ tipo: envio.tipo, alvo: this.nome(alvo), codigoNovo }),
           marca: null,
         });
       }
@@ -230,36 +238,36 @@ export class Nucleo {
   }
 
   /** O Vitin digitou: já é o OK dele, então vai direto, sem fila. */
-  async compararEnviar(texto: string): Promise<Resultado<IaId[]>> {
+  async compararEnviar(texto: string): Promise<Resultado<ChatId[]>> {
     if (this.estado.foto().modo !== 'comparar') return erro('Isso só funciona no modo comparar.');
     if (texto.trim() === '') return erro('Texto vazio.');
     const destinatarios = this.estado.destinatariosDoComparar();
-    if (destinatarios.length === 0) return erro('Nenhuma IA plugada pra receber.');
+    if (destinatarios.length === 0) return erro('Nenhum chat ligado pra receber.');
 
     const falhas: string[] = [];
     await Promise.all(
-      destinatarios.map(async (ia) => {
+      destinatarios.map(async (id) => {
         try {
-          const adaptador = this.adaptadores.get(ia);
-          if (adaptador === undefined) throw new Error('painel sem adaptador');
+          const adaptador = this.adaptadores.get(id);
+          if (adaptador === undefined) throw new Error('chat sem adaptador');
           await adaptador.escrever(texto);
           await adaptador.enviar();
         } catch (e) {
-          falhas.push(`${ia}: ${mensagemDe(e)}`);
+          falhas.push(`${this.nome(id)}: ${mensagemDe(e)}`);
         }
       }),
     );
-    if (falhas.length > 0) return erro(`Não chegou em todas (${falhas.join('; ')}).`);
+    if (falhas.length > 0) return erro(`Não chegou em todos (${falhas.join('; ')}).`);
     return { ok: true, valor: destinatarios };
   }
 
-  private async aplicar(decisao: Resultado<readonly Efeito[]>): Promise<Resultado<void>> {
+  private async aplicar(decisao: Resultado<Efeitos>, desfazer?: () => Resultado<Efeitos>): Promise<Resultado<void>> {
     if (!decisao.ok) return decisao;
     try {
       for (const efeito of decisao.valor) {
         // Só a conversa nova espera o site. O resto roda sem await, então descartar e revogar
         // acontecem juntos, sem varredura nem vigia no meio.
-        if (efeito.tipo === 'abrir-conversa-nova') await this.abrirConversaNova(efeito.ia);
+        if (efeito.tipo === 'abrir-conversa-nova') await this.abrirConversaNova(efeito.chat, desfazer);
         else this.executar(efeito);
       }
       return OK;
@@ -270,78 +278,84 @@ export class Nucleo {
     }
   }
 
-  private async abrirConversaNova(ia: IaId): Promise<void> {
+  private async abrirConversaNova(id: ChatId, desfazer?: () => Resultado<Efeitos>): Promise<void> {
     try {
-      const adaptador = this.adaptadores.get(ia);
-      if (adaptador === undefined) throw new Error('painel sem adaptador');
+      const adaptador = this.adaptadores.get(id);
+      if (adaptador === undefined) throw new Error('chat sem adaptador');
       await adaptador.abrirConversaNova();
     } catch (e) {
-      // Plug sem conversa nova não vale: volta a desplugado e a próxima tentativa abre conversa de novo.
-      const volta = this.estado.desconectar(ia);
-      if (volta.ok) {
+      const volta = desfazer?.();
+      if (volta?.ok) {
         for (const efeito of volta.valor) if (efeito.tipo !== 'abrir-conversa-nova') this.executar(efeito);
       }
-      throw new Error(`Não consegui abrir conversa nova em ${ia}: ${mensagemDe(e)}`);
+      throw new Error(`Não consegui abrir conversa nova em ${this.nome(id)}: ${mensagemDe(e)}`);
     }
   }
 
   private executar(efeito: EfeitoSemEspera): void {
     switch (efeito.tipo) {
-      case 'instruir-principal':
-        this.instruir(efeito.ia);
+      case 'instruir-mestre':
+        this.instruir(efeito.chat);
         return;
       case 'pedir-contexto-de-entrada':
         this.pedirContexto(efeito.de, efeito.para, efeito.quanto);
         return;
       case 'revogar-marcas':
-        this.revogar(efeito.envolvendo);
+        this.revogar((r) => r.principal === efeito.envolvendo || r.destino === efeito.envolvendo);
+        return;
+      case 'revogar-marcas-entre':
+        this.revogar(
+          (r) => (r.principal === efeito.a && r.destino === efeito.b) || (r.principal === efeito.b && r.destino === efeito.a),
+        );
         return;
       case 'descartar-envios':
         this.fila.descartarEnvolvendo(efeito.envolvendo);
+        return;
+      case 'descartar-envios-entre':
+        this.fila.descartarEntre(efeito.a, efeito.b);
         return;
       default:
         return efeito satisfies never;
     }
   }
 
-  private instruir(principal: IaId): void {
+  private instruir(mestre: ChatId): void {
     const codigos = this.estado
-      .destinosDeDelegacao()
-      .map((ia) => ({ ia, codigo: this.emitirMarca('pedido', principal, ia) }));
+      .destinosDeDelegacao(mestre)
+      .map((id) => ({ nome: this.nome(id), codigo: this.emitirMarca('pedido', mestre, id) }));
     this.fila.adicionar({
       tipo: 'instrucao',
-      destino: principal,
+      destino: mestre,
       origem: null,
+      sobre: null,
       texto: textos.instrucao(codigos),
       marca: null,
     });
   }
 
-  private pedirContexto(de: IaId, para: IaId, quanto: 'tudo' | 'necessario'): void {
-    // A conversa nova foi esperada antes deste efeito; nesse meio-tempo o crachá ou o plug podem ter mudado.
-    const foto = this.estado.foto();
-    if (foto.cracha !== de || !this.estado.podeRepassar(de) || !this.estado.podeRepassar(para)) return;
+  private pedirContexto(de: ChatId, para: ChatId, quanto: 'tudo' | 'necessario'): void {
+    // A conversa nova foi esperada antes deste efeito; nesse meio-tempo o crachá ou a linha podem ter mudado.
+    if (!this.estado.ehMestre(de) || !this.estado.linhaAtiva(de, para)) return;
     const codigoContexto = this.emitirMarca('contexto', de, para);
     const codigoPedido = this.emitirMarca('pedido', de, para);
     this.fila.adicionar({
       tipo: 'pedir-contexto',
       destino: de,
       origem: null,
-      texto: textos.pedirContexto({ para, quanto, codigoContexto, codigoPedido }),
+      sobre: para,
+      texto: textos.pedirContexto({ para: this.nome(para), quanto, codigoContexto, codigoPedido }),
       marca: null,
     });
   }
 
   /** O vigia de cada pedido lê a situação da marca de pronto, então revogar aqui já o cancela. */
-  private revogar(ia: IaId): void {
+  private revogar(alcanca: (r: RegistroDeMarca) => boolean): void {
     for (const registro of this.marcas.values()) {
-      if (registro.situacao === 'emitida' && (registro.principal === ia || registro.destino === ia)) {
-        registro.situacao = 'revogada';
-      }
+      if (registro.situacao === 'emitida' && alcanca(registro)) registro.situacao = 'revogada';
     }
   }
 
-  private emitirMarca(tipo: TipoMarca, principal: IaId, destino: IaId): string {
+  private emitirMarca(tipo: TipoMarca, principal: ChatId, destino: ChatId): string {
     const marca = gerarMarca(new Set(this.marcas.keys()), this.sortear);
     this.marcas.set(marca, { tipo, principal, destino, situacao: 'emitida' });
     return marca;
@@ -379,8 +393,9 @@ export class Nucleo {
       tipo: 'resultado',
       destino: registro.principal,
       origem: registro.destino,
+      sobre: null,
       texto: textos.resultado({
-        de: registro.destino,
+        de: this.nome(registro.destino),
         como: fim.como,
         texto: fim.texto === null ? null : removerPronto(fim.texto, codigoPronto),
         codigoNovo,
