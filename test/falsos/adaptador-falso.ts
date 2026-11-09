@@ -3,6 +3,7 @@ import type { Adaptador, IaId, Relogio, Saude } from '../../src/nucleo/tipos';
 export interface Quadro {
   /** Instante (ms depois do enviar) a partir do qual o quadro vale. */
   readonly emMs: number;
+  /** null = a resposta nova ainda não apareceu; a tela continua mostrando a anterior. */
   readonly texto: string | null;
   readonly gerando: boolean;
 }
@@ -12,10 +13,13 @@ export class AdaptadorFalso implements Adaptador {
   readonly enviados: string[] = [];
   conversasNovas = 0;
   saude: Saude = { ok: true };
-  /** Responde conforme o que foi enviado; devolver null cai no roteiro de responderCom. */
+  /** Responde conforme o que foi enviado; null = a IA fica quieta (até um responderCom). */
   aoEnviar?: (enviado: string) => readonly Quadro[] | null;
+  /** Roda no meio de cada lerUltimaResposta, pra simular algo que acontece durante a leitura. */
+  aoLer?: () => void;
 
   private caixa = '';
+  /** O que estava na tela quando a troca atual começou. */
   private resposta: string | null = null;
   private roteiro: readonly Quadro[] = [];
   private t0 = 0;
@@ -32,6 +36,7 @@ export class AdaptadorFalso implements Adaptador {
     this.resposta = texto;
   }
 
+  /** Roteiro da troca atual, contado a partir do último enviar. O próximo enviar começa sem roteiro. */
   responderCom(quadros: readonly Quadro[]): void {
     this.roteiro = quadros;
   }
@@ -57,16 +62,17 @@ export class AdaptadorFalso implements Adaptador {
     const enviado = this.caixa;
     this.enviados.push(enviado);
     this.caixa = '';
+    // Como num chat de verdade: a resposta que estava na tela fica lá até a nova aparecer.
+    this.resposta = this.naTela();
     this.t0 = this.relogio.agora();
-    const proprio = this.aoEnviar?.(enviado);
-    if (proprio) this.roteiro = proprio;
+    this.roteiro = this.aoEnviar?.(enviado) ?? [];
     this.enviouAlgo = true;
   }
 
   async lerUltimaResposta(): Promise<string | null> {
     this.talvezFalhar();
-    const q = this.quadroAtual();
-    return q ? q.texto : this.resposta;
+    this.aoLer?.();
+    return this.naTela();
   }
 
   async estaGerando(): Promise<boolean> {
@@ -76,6 +82,10 @@ export class AdaptadorFalso implements Adaptador {
 
   async checarSaude(): Promise<Saude> {
     return this.saude;
+  }
+
+  private naTela(): string | null {
+    return this.quadroAtual()?.texto ?? this.resposta;
   }
 
   private quadroAtual(): Quadro | null {
