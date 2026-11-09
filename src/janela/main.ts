@@ -1,4 +1,4 @@
-import { app, BaseWindow, ipcMain, Menu, screen, session, shell, View, WebContentsView } from 'electron';
+import { app, BaseWindow, clipboard, ipcMain, Menu, screen, session, shell, View, WebContentsView } from 'electron';
 import type { IpcMainInvokeEvent, Session, WebContents } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -457,30 +457,61 @@ async function testarAnexos(): Promise<void> {
   }
 }
 
-// ---------- guardar uma conversa antiga na memória única ----------
+// ---------- chat completo (ler a conversa inteira e copiar) ----------
 
-/** Guarda na memória do grupo a conversa aberta no chat (a página rola sozinha). No log, só contagens. */
-async function guardarConversa(v: ChatVivo): Promise<void> {
+const plural = (n: number, palavra: string): string => `${n} ${palavra}${n === 1 ? '' : 's'}`;
+
+/**
+ * Chat completo: lê a conversa inteira do chat (a página rola sozinha) e já copia pra área de
+ * transferência, pra colar onde quiser. Em memória única, também guarda na memória do grupo. No log, só
+ * contagens. A área de transferência é do sistema: qualquer programa aberto pode ler o que está nela.
+ */
+async function lerChatCompleto(v: ChatVivo): Promise<void> {
   if (lendoConversa.has(v.id)) return;
   lendoConversa.add(v.id);
-  avisar(`Guardando a conversa de ${v.rotulo}: a página vai rolar até o começo e voltar. Não mexa nela até terminar.`);
+  avisar(`Lendo o chat completo de ${v.rotulo}: a página vai rolar até o começo e voltar. Não mexa nela até terminar.`);
   try {
-    const r = await nucleo.guardarConversa(v.id);
+    const r = await nucleo.lerChatCompleto(v.id);
     log(`CONVERSA ${v.id} ${JSON.stringify(v.doSite?.ultimaColheita() ?? null)}`);
     if (!r.ok) {
       avisar(r.erro);
       return;
     }
-    const { lidas, novas } = r.valor;
-    log(`CONVERSA ${v.id}: ${lidas} troca(s) lida(s), ${novas} nova(s) na memória`);
-    avisar(
-      lidas === 0
-        ? `Não achei nenhuma troca na conversa de ${v.rotulo}.`
-        : `Conversa de ${v.rotulo} na memória: ${lidas} troca${lidas === 1 ? '' : 's'}${novas < lidas ? ` (${lidas - novas} já estava${lidas - novas === 1 ? '' : 'm'})` : ''}. Clique nos outros chats do grupo pra levar.`,
-    );
+    const { trocas, texto, novasNaMemoria } = r.valor;
+    log(`CONVERSA ${v.id}: ${trocas} troca(s) lida(s)${novasNaMemoria === null ? '' : `, ${novasNaMemoria} nova(s) na memória`}`);
+    if (trocas === 0) {
+      avisar(`Não achei nenhuma troca no chat de ${v.rotulo}.`);
+      return;
+    }
+    clipboard.writeText(texto);
+    const memoria = novasNaMemoria === null ? '' : ` Na memória do grupo: ${plural(novasNaMemoria, 'troca nova')}; clique nos outros chats pra levar.`;
+    avisar(`Chat completo de ${v.rotulo} copiado (${plural(trocas, 'troca')}): cole com Ctrl+V onde quiser.${memoria}`);
   } finally {
     lendoConversa.delete(v.id);
+    enviarEstado();
   }
+}
+
+/** Copia de novo o último chat completo lido, sem ler a conversa outra vez. */
+function copiarDeNovo(v: ChatVivo): void {
+  const u = nucleo.ultimoChatCompleto(v.id);
+  if (u === null) {
+    avisar(`Ainda não li o chat completo de ${v.rotulo}: use "chat completo" primeiro.`);
+    return;
+  }
+  clipboard.writeText(u.texto);
+  avisar(`Copiado de novo: chat completo de ${v.rotulo} (${plural(u.trocas, 'troca')}). Cole com Ctrl+V.`);
+}
+
+/** Copia o texto que a memória do grupo tem guardado (o mesmo do "receber memória inteira"). */
+function copiarMemoria(chat: ChatId): void {
+  const m = nucleo.memoriaDoGrupo(chat);
+  if (m === null || m.trocas === 0) {
+    avisar('A memória deste grupo ainda não tem nenhuma troca guardada.');
+    return;
+  }
+  clipboard.writeText(m.texto);
+  avisar(`Memória do grupo copiada (${plural(m.trocas, 'troca')}). Cole com Ctrl+V.`);
 }
 
 /** Uma linha de JSON com a estrutura da página (nunca o texto), pra consertar seletor sem chutar. */
@@ -653,6 +684,7 @@ function estadoDaMoldura(v: ChatVivo): EstadoDaMoldura {
     memoria: nucleo.foto().grupos.some((g) => g.modo === 'memoria-unica' && g.chats.includes(v.id)),
     maximizado: mesa.pegar(v.id)?.maximizado ?? false,
     podePassarContexto: nucleo.podePassarContexto(v.id),
+    temChatCompleto: nucleo.ultimoChatCompleto(v.id) !== null,
     ligacao: papelNaLigacao(v.id),
     luz: semaforo.luz(v.id),
     alturaTitulo: ALTURA_TITULO,
@@ -685,6 +717,8 @@ function chatNoPainel(v: ChatVivo): ChatNoPainel {
     memoria,
     podeCracha: grupo !== undefined && !mestre && !memoria,
     podePassarContexto: nucleo.podePassarContexto(v.id),
+    temChatCompleto: nucleo.ultimoChatCompleto(v.id) !== null,
+    lendoChatCompleto: lendoConversa.has(v.id),
     podeLigarCom: [...vivos.values()].filter((o) => o.id !== v.id && !ligadoDireto(o.id)).map((o) => ({ id: o.id, rotulo: o.rotulo })),
   };
 }
@@ -841,7 +875,8 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
     case 'cracha':
     case 'passar-contexto':
     case 'receber-memoria':
-    case 'guardar-conversa':
+    case 'chat-completo':
+    case 'copiar-de-novo':
       executarAcaoDoChat(v, c.tipo);
       return;
     default:
@@ -883,8 +918,11 @@ function executarAcaoDoChat(v: ChatVivo, acao: AcaoDoChat): void {
     case 'receber-memoria':
       void nucleo.receberMemoriaInteira(v.id).then((r) => avisarDoAnexo(v.id, r, true));
       return;
-    case 'guardar-conversa':
-      void guardarConversa(v);
+    case 'chat-completo':
+      void lerChatCompleto(v);
+      return;
+    case 'copiar-de-novo':
+      copiarDeNovo(v);
       return;
     default:
       return acao satisfies never;
@@ -944,6 +982,9 @@ function executarDoPainel(c: ComandoDoPainel): void {
       return;
     case 'modo-do-grupo':
       void nucleo.mudarModoDoGrupo(c.chat, c.modo).then(avisarSeErro);
+      return;
+    case 'copiar-memoria':
+      copiarMemoria(c.chat);
       return;
     case 'limpar-memoria': {
       const r = nucleo.limparMemoriaDoGrupo(c.chat);

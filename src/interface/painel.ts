@@ -28,6 +28,8 @@
     memoria: boolean;
     podeCracha: boolean;
     podePassarContexto: boolean;
+    temChatCompleto: boolean;
+    lendoChatCompleto: boolean;
     podeLigarCom: { id: string; rotulo: string }[];
   }
   interface TesteUi { rotulo: string; passos: PassoUi[]; anexo: string | null }
@@ -126,6 +128,7 @@
       );
     } else if (n > 0) {
       acoes.append(
+        botao('copiar', 'pequeno', () => void api.comando({ tipo: 'copiar-memoria', chat: g.chat }), 'Copia o texto guardado, pra colar onde quiser'),
         botao('limpar memória', 'pequeno', () => {
           confirmandoLimpar.add(chave);
           if (ultimoEstado !== null) desenhar(ultimoEstado);
@@ -297,14 +300,21 @@
           ),
         );
       }
+      const completo = acao(
+        c.lendoChatCompleto ? 'lendo…' : 'chat completo',
+        'chat-completo',
+        'Lê o chat inteiro (a página rola até o começo e volta) e copia, pra colar onde quiser; em memória única, também guarda na memória do grupo',
+      );
+      completo.disabled = c.lendoChatCompleto;
+      d.append(
+        grupoDeBotoes(
+          'Conversa',
+          completo,
+          ...(c.temChatCompleto ? [acao('copiar de novo', 'copiar-de-novo', 'Copia de novo o último chat completo lido, sem ler tudo outra vez')] : []),
+        ),
+      );
       if (c.memoria) {
-        d.append(
-          grupoDeBotoes(
-            'Memória',
-            acao('guardar esta conversa', 'guardar-conversa', 'Do chat pra memória: lê a conversa aberta (rolando a página) e guarda na memória do grupo'),
-            acao('receber memória inteira', 'receber-memoria', 'Da memória pro chat: anexa aqui tudo o que o grupo guardou, sem enviar'),
-          ),
-        );
+        d.append(grupoDeBotoes('Memória', acao('receber memória inteira', 'receber-memoria', 'Da memória pro chat: anexa aqui tudo o que o grupo guardou, sem enviar')));
       }
       return d;
     });

@@ -95,8 +95,10 @@ export type ComandoDaMoldura =
   | { readonly tipo: 'passar-contexto' }
   /** Memória única, da memória pro chat: anexa neste chat tudo o que o grupo guardou (sem enviar). */
   | { readonly tipo: 'receber-memoria' }
-  /** Memória única, do chat pra memória: lê a conversa aberta neste chat e guarda na memória do grupo. */
-  | { readonly tipo: 'guardar-conversa' };
+  /** Chat completo: lê a conversa inteira e copia (em memória única, também guarda na memória do grupo). */
+  | { readonly tipo: 'chat-completo' }
+  /** Copia de novo o último chat completo lido, sem ler outra vez. */
+  | { readonly tipo: 'copiar-de-novo' };
 
 /**
  * Como a moldura aparece durante uma ligação: nenhuma em andamento; este é de onde a linha sai; este
@@ -117,6 +119,8 @@ export interface EstadoDaMoldura {
   readonly maximizado: boolean;
   /** Modo agente: o mestre pode passar contexto pra este chat. */
   readonly podePassarContexto: boolean;
+  /** Já leu o chat completo dele (o ⋯ mostra "copiar de novo"). */
+  readonly temChatCompleto: boolean;
   readonly ligacao: PapelNaLigacao;
   readonly luz: Luz;
   /** A moldura desenha a barra e as bordas com estas medidas (as mesmas da mesa). */
@@ -134,7 +138,8 @@ export type AcaoDoChat =
   | 'fechar'
   | 'cracha'
   | 'passar-contexto'
-  | 'guardar-conversa'
+  | 'chat-completo'
+  | 'copiar-de-novo'
   | 'receber-memoria';
 export const ACOES_DO_CHAT: readonly AcaoDoChat[] = [
   'mostrar',
@@ -143,7 +148,8 @@ export const ACOES_DO_CHAT: readonly AcaoDoChat[] = [
   'fechar',
   'cracha',
   'passar-contexto',
-  'guardar-conversa',
+  'chat-completo',
+  'copiar-de-novo',
   'receber-memoria',
 ];
 
@@ -162,6 +168,10 @@ export interface ChatNoPainel {
   readonly podeCracha: boolean;
   /** Modo agente: está ligado direto ao mestre por linha ativa, então o mestre pode passar contexto pra ele. */
   readonly podePassarContexto: boolean;
+  /** Já leu o chat completo dele (dá pra copiar de novo sem ler outra vez). */
+  readonly temChatCompleto: boolean;
+  /** Está lendo o chat completo agora (a página está rolando). */
+  readonly lendoChatCompleto: boolean;
   /** Os outros chats abertos que ainda não estão ligados direto a este. */
   readonly podeLigarCom: readonly { readonly id: ChatId; readonly rotulo: string }[];
 }
@@ -219,6 +229,8 @@ export type ComandoDoPainel =
   | { readonly tipo: 'modo-do-grupo'; readonly chat: ChatId; readonly modo: ModoDoGrupo }
   /** Apaga a memória do grupo do chat (pra começar outro contexto). */
   | { readonly tipo: 'limpar-memoria'; readonly chat: ChatId }
+  /** Copia o texto da memória do grupo do chat. */
+  | { readonly tipo: 'copiar-memoria'; readonly chat: ChatId }
   | { readonly tipo: 'adicionar-chat'; readonly ia: IaId }
   /** Uma ação num chat: as mesmas da barra de título e do ⋯. */
   | { readonly tipo: 'chat'; readonly id: ChatId; readonly acao: AcaoDoChat }
@@ -292,7 +304,8 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
     case 'cracha':
     case 'passar-contexto':
     case 'receber-memoria':
-    case 'guardar-conversa':
+    case 'chat-completo':
+    case 'copiar-de-novo':
       return { tipo: o['tipo'] };
     case 'gesto': {
       const l = lados(o['lados']);
@@ -328,7 +341,8 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
       return ehChatId(chat) && (modo === 'agente' || modo === 'memoria-unica') ? { tipo: 'modo-do-grupo', chat, modo } : null;
     }
     case 'limpar-memoria':
-      return ehChatId(o['chat']) ? { tipo: 'limpar-memoria', chat: o['chat'] } : null;
+    case 'copiar-memoria':
+      return ehChatId(o['chat']) ? { tipo: o['tipo'], chat: o['chat'] } : null;
     case 'adicionar-chat':
       return ehIa(o['ia']) ? { tipo: 'adicionar-chat', ia: o['ia'] } : null;
     case 'chat': {

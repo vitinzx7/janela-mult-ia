@@ -26,7 +26,8 @@ Cada grupo escolhe o seu modo.
 - Medido em 09/11: anexar pelo programa funciona nos 3 sites (o jeito "colar", sem enviar), e a leitura das minhas mensagens também (`ler-pergunta` passou nos 3).
 - Decidido em 09/11: o arquivo leva só o que o chat ainda não tem, e diz qual parte é. O menu `⋯` do chat tem "receber memória inteira" (da memória pro chat), que anexa tudo o que o grupo guardou (pra conversa nova ou IA perdida).
 - Feito na construção, falta eu confirmar: no Config, cada grupo em memória única mostra o texto guardado e tem "limpar memória" (com confirmação), pra começar outro contexto. O que um chat conversou antes de entrar no grupo não entra sozinho.
-- Decidido em 09/11: conversa antiga entra pelo `⋯ › guardar esta conversa` (do chat pra memória), copiada palavra por palavra da página (não resumo). A leitura rola a página; no log, só contagens.
+- Decidido em 09/11: conversa antiga entra pelo `⋯ › chat completo`, copiada palavra por palavra da página (não resumo). A leitura rola a página; no log, só contagens. O chat completo vale em qualquer chat: copia pra área de transferência (o jeito manual), guarda o último pra "copiar de novo" e, em memória única, também guarda na memória do grupo.
+- Decidido em 09/11: imagens e arquivos entre chats continuam manuais por enquanto (o Vitin quer começar a usar assim).
 - Feito na construção, falta eu confirmar: memória única não tem mestre (ligar o modo tira o crachá do grupo); chat sozinho que entra num grupo fica no modo do grupo, e dois grupos que se ligam ficam no modo de onde a linha saiu; linha pausada para de passar a memória; o comparar não manda pra chat em memória única; troca que termina enquanto eu já estou em outro chat do grupo vai anexada nele sem eu clicar de novo; se eu tirar o anexo antes de enviar, a janela conta como enviado; a memória fica só na RAM (fechar a janela apaga) e o arquivo é .txt (o formato medido).
 
 ## Arquitetura

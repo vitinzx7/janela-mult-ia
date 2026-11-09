@@ -40,6 +40,18 @@ export interface AnexoDaMemoria {
 
 const NADA_A_ANEXAR: Resultado<AnexoDaMemoria> = { ok: true, valor: { trocas: 0, tokens: 0 } };
 
+/** O chat completo lido da página: o texto (pra colar) e quantas trocas tem. */
+export interface ChatCompleto {
+  readonly trocas: number;
+  readonly texto: string;
+}
+
+/** O que a leitura do chat completo fez: quantas trocas leu e, em memória única, quantas entraram na memória. */
+export interface ChatCompletoLido extends ChatCompleto {
+  /** null quando o chat não está em memória única (aí nada vai pra memória). */
+  readonly novasNaMemoria: number | null;
+}
+
 /** A memória guardada de um grupo, pra o Vitin conferir sem abrir o arquivo no site. */
 export interface MemoriaDoGrupo {
   readonly trocas: number;
@@ -82,6 +94,8 @@ export class Nucleo {
   private readonly anexando = new Set<ChatId>();
   /** O último chat que o Vitin clicou: troca que termina em outro chat do grupo vai anexada nele. */
   private focado: ChatId | null = null;
+  /** O último chat completo lido de cada chat, pra copiar de novo sem ler tudo outra vez. */
+  private readonly chatsCompletos = new Map<ChatId, ChatCompleto>();
   private readonly sufixoDeArquivo: () => string;
 
   constructor(opcoes: OpcoesNucleo) {
@@ -131,6 +145,7 @@ export class Nucleo {
     this.memoria.esquecer(id);
     this.observador.esquecer(id);
     this.observados.delete(id);
+    this.chatsCompletos.delete(id);
     if (this.focado === id) this.focado = null;
     return r;
   }
@@ -211,12 +226,11 @@ export class Nucleo {
   }
 
   /**
-   * Guardar esta conversa (do chat pra memória): lê da página a conversa aberta no chat (uma conversa
-   * antiga, de antes de ele entrar no grupo) e guarda as trocas como dele. Os outros chats recebem quando o
-   * Vitin clicar neles, como sempre. Ler de novo não repete o que já estava guardado.
+   * Chat completo: lê da página a conversa aberta no chat, inteira, e guarda o texto pra copiar (o jeito
+   * manual; copiar de novo não lê outra vez). Se o chat está em memória única, as trocas também entram na
+   * memória do grupo, como dele (ler de novo não repete o que já estava guardado).
    */
-  async guardarConversa(id: ChatId): Promise<Resultado<{ readonly lidas: number; readonly novas: number }>> {
-    if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} não está num grupo de memória única.`);
+  async lerChatCompleto(id: ChatId): Promise<Resultado<ChatCompletoLido>> {
     const adaptador = this.adaptadores.get(id);
     if (adaptador === undefined) return erro(`${this.nome(id)} está fechado.`);
     let mensagens: readonly MensagemDaConversa[];
@@ -225,12 +239,19 @@ export class Nucleo {
     } catch (e) {
       return erro(`Não consegui ler a conversa de ${this.nome(id)}: ${mensagemDe(e)}`);
     }
-    // A leitura demora: nesse meio-tempo o chat pode ter saído do grupo ou fechado.
-    if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} saiu da memória única enquanto eu lia a conversa.`);
+    // A leitura demora: nesse meio-tempo o chat pode ter fechado ou saído (ou entrado) da memória única.
+    if (!this.estado.aberto(id)) return erro(`${this.nome(id)} fechou enquanto eu lia a conversa.`);
     const trocas = emTrocas(mensagens);
-    const novas = this.memoria.importar(id, trocas);
+    const lido: ChatCompleto = { trocas: trocas.length, texto: textos.chatCompleto(this.nome(id), trocas) };
+    this.chatsCompletos.set(id, lido);
+    const novasNaMemoria = this.estado.emMemoriaUnica(id) ? this.memoria.importar(id, trocas) : null;
     this.avisar();
-    return { ok: true, valor: { lidas: trocas.length, novas } };
+    return { ok: true, valor: { ...lido, novasNaMemoria } };
+  }
+
+  /** O último chat completo lido desse chat (pra copiar de novo), ou null se ainda não leu. */
+  ultimoChatCompleto(id: ChatId): ChatCompleto | null {
+    return this.chatsCompletos.get(id) ?? null;
   }
 
   /** Quantas trocas a memória única guarda agora (de todos os chats). */
