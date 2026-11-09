@@ -97,15 +97,40 @@
 
   for (const fim of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) document.body.addEventListener(fim, terminar);
 
+  // O "⋯" abre ali mesmo, na barra de título, as ações que não precisam ficar à vista. Escolher uma fecha.
+  let menuAberto = false;
+  let ultimo: EstadoUi | null = null;
+  const redesenhar = (): void => {
+    if (ultimo !== null) desenhar(ultimo);
+  };
+  document.getElementById('mais')?.addEventListener('click', () => {
+    menuAberto = !menuAberto;
+    redesenhar();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menuAberto) {
+      menuAberto = false;
+      redesenhar();
+    }
+  });
+  const doMenu = (id: string, tipo: string): void => {
+    document.getElementById(id)?.addEventListener('click', () => {
+      menuAberto = false;
+      redesenhar();
+      void api.comando({ tipo });
+    });
+  };
+  doMenu('ligar', 'ligar');
+  doMenu('cracha', 'cracha');
+  doMenu('historico', 'historico-inteiro');
+
   const ao = (id: string, tipo: string): void => {
     document.getElementById(id)?.addEventListener('click', () => void api.comando({ tipo }));
   };
   ao('esconder', 'esconder');
   ao('fechar', 'fechar');
-  ao('ligar', 'ligar');
   ao('ligar-aqui', 'ligar-aqui');
   ao('cancelar', 'cancelar-ligar');
-  ao('cracha', 'cracha');
 
   function mostrarSe(id: string, visivel: boolean): HTMLElement | null {
     const e = document.getElementById(id);
@@ -115,15 +140,19 @@
 
   // ---------- desenho ----------
   function desenhar(e: EstadoUi): void {
+    ultimo = e;
     medidas = { alturaTitulo: e.alturaTitulo, borda: e.borda };
     const raiz = document.documentElement.style;
     raiz.setProperty('--altura-titulo', `${e.alturaTitulo}px`);
     raiz.setProperty('--borda', `${e.borda}px`);
     const papel = e.ligacao === 'origem' ? ' origem' : e.ligacao === 'pode-receber' ? ' recebendo' : '';
-    document.body.className = `${e.ia}${e.frente ? ' frente' : ''}${papel}`;
+    // Durante uma ligação o menu fecha: só os botões da ligação importam.
+    if (e.ligacao !== 'nenhum') menuAberto = false;
+    document.body.className = `${e.ia}${e.frente ? ' frente' : ''}${papel}${menuAberto ? ' menu' : ''}`;
     mostrarSe('mestre', e.mestre);
     mostrarSe('memoria', e.memoria);
-    mostrarSe('ligar', e.ligacao === 'nenhum');
+    mostrarSe('acoes', menuAberto);
+    mostrarSe('mais', e.ligacao === 'nenhum')?.classList.toggle('ativo', menuAberto);
     mostrarSe('cancelar', e.ligacao === 'origem');
     const aqui = mostrarSe('ligar-aqui', e.ligacao === 'pode-receber' || e.ligacao === 'ja-ligado') as HTMLButtonElement | null;
     if (aqui) {
@@ -131,7 +160,8 @@
       aqui.textContent = e.ligacao === 'ja-ligado' ? 'já ligado' : 'ligar aqui';
     }
     // Só quem tem linha pode ser mestre; quem já é não precisa do botão; na memória única não tem crachá.
-    mostrarSe('cracha', e.ligado && !e.mestre && !e.memoria && e.ligacao === 'nenhum');
+    mostrarSe('cracha', e.ligado && !e.mestre && !e.memoria);
+    mostrarSe('historico', e.memoria);
     const rotulo = document.getElementById('rotulo');
     const luz = document.getElementById('luz');
     const falta = document.getElementById('falta');

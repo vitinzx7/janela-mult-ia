@@ -58,15 +58,22 @@ uma mesa quadriculada; cada chat é um quadro solto com moldura própria:
 
 - Arrastar pela barra de título; redimensionar pelas bordas e cantos; clicar num chat (na barra ou dentro
   da página) traz ele pra frente, sem perder o foco do teclado.
-- `–` esconde (continua gastando RAM; volta pela ficha dele na barra de cima); `×` fecha (libera a RAM).
-- Na barra de cima: `+ Claude`, `+ ChatGPT`, `+ Gemini` abrem mais um chat (claude-2, claude-3...), e
-  uma ficha por chat, com a bolinha do semáforo: verde (o adaptador acha o que precisa), vermelha (com o
-  que falta, ex.: `caixa`, `login`) e cinza (carregando).
+- Na barra de título de cada chat ficam só `⋯ – ×`. O `⋯` abre ali mesmo `ligar`, `★ crachá` (em chat com
+  linha, no modo agente) e `histórico` (na memória única). `–` esconde (continua gastando RAM; volta pela
+  ficha dele na barra de cima); `×` fecha (libera a RAM).
+- Na barra de cima: uma ficha por chat, com a bolinha do semáforo (verde: o adaptador acha o que precisa;
+  vermelha: com o que falta, ex.: `caixa`, `login`; cinza: carregando), o `+`, que abre ali mesmo as 3 IAs
+  pra abrir mais um chat (claude-2, claude-3...), o aviso e o `⚙ Config`.
+- `⚙ Config` abre, na direita e por cima dos chats, seções que abrem e fecham: Aprovação (abre sozinha
+  quando chega envio), Grupos e linhas (o modo de cada grupo; pausar, retomar, desligar) e Testes. Menu
+  que abrisse a partir da barra ficaria atrás dos chats (cada chat é uma camada nativa por cima da mesa);
+  por isso o `+` e o `⋯` abrem na própria barra, e o resto mora no Config.
 - Partida: um chat de cada IA, lado a lado. Chat a mais nasce menor, em diagonal, sem cair exatamente em
   cima de outro. Encolher a janela empurra os chats pra dentro; crescer devolve cada um pro lugar escolhido.
 - Ainda não guarda a arrumação entre uma abertura e outra.
-- "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta 1 mensagem por chat. "Testar
-  anexo" não envia nada (ver "Teste do anexo" abaixo).
+- Em `⚙ Config › Testes`: "Testar adaptadores" roda as operações em cada chat aberto (menos anexar) e gasta
+  1 mensagem por chat; "Testar anexo" não envia nada (ver "Teste do anexo" abaixo). O resultado de cada
+  chat aparece ali.
 
 Como foi medido (Electron 45, mouse e teclado de verdade simulados com XTest no Xvfb):
 
@@ -84,7 +91,9 @@ Como foi medido (Electron 45, mouse e teclado de verdade simulados com XTest no 
 - `src/janela/`: processo principal (`main.ts`), a mesa (`mesa.ts`: geometria e ordem, testada sem
   Electron), IPC validado da mesa e das molduras, segurança das páginas, semáforo, teste dos adaptadores.
 - `src/interface/`: a mesa (`index.html`, `ui.ts`) e a moldura de cada chat (`moldura.html`, `moldura.ts`).
-- `npm run test:electron`: roda as operações no Chromium de verdade contra páginas falsas locais
+- `npm run test:electron`: roda as operações no Chromium de verdade contra páginas falsas locais, num monitor
+  virtual (Xvfb). Força o X11 (`--ozone-platform=x11`): no Pop!_OS com Wayland o Electron ignora o monitor
+  virtual e abriria as janelas do teste na tela de verdade
   (sem rede).
 - Conhecido: deslogado, o ChatGPT mostra uma caixa diferente e o semáforo diz `caixa` em vez de `login`.
 
@@ -108,8 +117,8 @@ Pra consertar medindo em vez de chutar, o teste agora registra a estrutura da p�
 - Do texto da página só sai o rótulo dos botões perto da caixa, curto e nunca com @. Título de conversa,
   id de mensagem e texto de resposta não saem (`test/scripts.test.ts` e `npm run test:electron` conferem).
 
-Pra rodar: `npm start 2>&1 | tee .smoke/app.log`, esperar as 3 bolinhas verdes, clicar em "Testar
-adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar). O teste vai uma IA por vez
+Pra rodar: `npm start 2>&1 | tee .smoke/app.log`, esperar as 3 bolinhas verdes, abrir `⚙ Config › Testes`,
+clicar em "Testar adaptadores" e esperar o resultado das 3 ali (até uns 3 min se uma falhar). O teste vai uma IA por vez
 (o foco e o teclado são do chat testado), então uma que falha segura as seguintes até o tempo esgotar.
 
 ### O que o raio-x mediu (2026-11-09)
@@ -129,7 +138,7 @@ adaptadores" e esperar o resumo das 3 na barra (até uns 3 min se uma falhar). O
 
 Medição pra "memória única": dá pra anexar um arquivo na caixa de cada site pelo programa, sem enviar?
 
-- "Testar anexo" (na barra) **não envia nada**. Em cada chat aberto: abre conversa nova, cria um
+- "Testar anexo" (`⚙ Config › Testes`) **não envia nada**. Em cada chat aberto: abre conversa nova, cria um
   `anexo-xxxxxx.txt` com uma frase de teste e tenta três jeitos, nesta ordem, parando no primeiro que
   faz o nome do arquivo aparecer na página: `colar` (finge um Ctrl+V com o arquivo), `soltar` (finge
   arrastar o arquivo pra caixa) e `input` (põe o arquivo no `<input type="file">` da página).
@@ -154,7 +163,7 @@ O que o teste logado mostrou (2 rodadas, mesmo resultado):
 - Reserva, se o colar parar: o Claude e o ChatGPT têm input de arquivo que aceita .txt (`accept=""`). O
   Gemini não tem input na página antes de clicar em anexar; a reserva dele seria o soltar (não medido no site).
 
-### Ler a sua mensagem (falta rodar logado)
+### Ler a sua mensagem (logado em 09/11: passou nos 3)
 
 Outra medição pra memória única: o histórico precisa das suas mensagens, não só das respostas.
 
@@ -164,19 +173,21 @@ Outra medição pra memória única: o histórico precisa das suas mensagens, n�
 - Seletores tirados do raio-x de 09/11: Claude `[data-testid="user-message"]`, ChatGPT
   `[data-user-message-bubble]`, Gemini `user-query` › `.query-text-line` (o `user-query` traz um rótulo
   escondido que repete o texto; por isso só as linhas).
+- No teste logado de 09/11 o `ler-pergunta` passou no Claude, no ChatGPT e no Gemini, e a memória única
+  guardou 7 trocas sem nenhuma ficar sem a sua mensagem.
 - No Gemini, linha vazia na pergunta some na leitura (nas páginas falsas; no site, não medido).
 
 ## As linhas (etapa 4)
 
 Do jeito do desenho: cada linha é um plug entre dois chats, e chats ligados formam um grupo.
 
-- **Ligar**: `ligar` num chat, depois `ligar aqui` no outro (`cancelar` desiste). A linha aparece na
+- **Ligar**: `⋯ › ligar` num chat, depois `ligar aqui` no outro (`cancelar` desiste). A linha aparece na
   mesa, no vão entre os dois. Quem já está ligado mostra `já ligado`.
-- **Crachá**: `★` num chat com linha faz dele o mestre do grupo dele (aparece `★ mestre`). Cada grupo
+- **Crachá**: `⋯ › ★ crachá` num chat com linha faz dele o mestre do grupo dele (aparece `★ mestre`). Cada grupo
   tem o seu mestre e trabalha sozinho.
-- **Painel** (botão na barra; abre sozinho quando chega algo pra aprovar): a fila de aprovação, com o
-  texto exato que vai ser colado, os tokens estimados, `Aprovar` e `Recusar`; e os grupos, com
-  `Pausar`/`Retomar` e `Desligar` em cada linha.
+- **Config** (`⚙` na barra; abre sozinho quando chega algo pra aprovar): a Aprovação, com o texto exato que
+  vai ser colado, os tokens estimados, `Aprovar` e `Recusar`; e os grupos, com `pausar`/`retomar` e
+  `desligar` em cada linha (dentro de "Linhas", que abre e fecha).
 - **O fio**: a cada 2 s a janela lê a última resposta de cada mestre procurando blocos de pedido. Cada
   bloco vira um envio na fila; aprovado, vai pro chat do outro lado; a resposta volta pra fila, e
   aprovada, chega no mestre.
@@ -194,19 +205,22 @@ Regras (as com * foram decididas na construção e estão no CLAUDE.md pra confi
 - Ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu.*
 - Chat que fica sem linha perde o crachá.*
 
-## Memória única (falta testar logado)
+## Memória única (testada logada em 09/11)
 
 Os chats de um grupo "viram um só": o que você conversa com um chega nos outros, anexado, sem enviar.
 
-- **Ligar**: ligue os chats com linhas, como no delegar. No painel, cada grupo tem o botão `Memória única`
-  (e `Modo agente` pra voltar). O grupo perde o crachá, e cada chat dele mostra `memória` na barra de título.
+- **Ligar**: ligue os chats com linhas, como no delegar. Em `⚙ Config › Grupos e linhas`, cada grupo tem a
+  chave `Agente | Memória única`. O grupo perde o crachá, e cada chat dele mostra `memória` na barra de título.
 - **Guardar**: converse direto no site, como sempre. Quando a resposta termina (2 a 4 s depois de parar de
   gerar), a janela guarda a troca: a sua mensagem e a resposta.
 - **Levar**: clique em outro chat do grupo. O que ele ainda não viu vai anexado na caixa como
   `memoria-xxxxxxxx.txt`, **sem enviar**, e a barra avisa quantas trocas e quantos tokens. Você escreve e
   envia; o anexo vai junto. Se você já estava nesse chat quando a troca terminou, o anexo chega sozinho.
-- Só vai o que falta: o que um chat já levou não vai de novo, e a troca dele mesmo não volta pra ele.
-  Linha pausada não repassa.
+- Só vai o que falta (escolha do Vitin em 09/11): o que um chat já levou não vai de novo, e a troca dele mesmo
+  não volta pra ele. Cada arquivo diz qual parte é ("parte 2: continua das partes anteriores"). Linha
+  pausada não repassa.
+- **Histórico inteiro**: `⋯ › histórico` num chat do grupo anexa a conversa inteira (inclusive as trocas
+  dele), sem enviar. É pra quando você abre conversa nova nele ou a IA se perde. Depois volta a ir só o que falta.
 - Fica só na memória do programa: fechar a janela apaga tudo; fechar um chat apaga as trocas dele.
 
 Limites conhecidos:
@@ -214,8 +228,8 @@ Limites conhecidos:
 - Conversa de antes de ligar o modo não entra (a janela não lê a conversa inteira: o Claude parece deixar
   na página só o pedaço visível).
 - Se você tirar o anexo antes de enviar, a janela conta como enviado e não manda de novo.
-- Se você abrir conversa nova num chat do grupo, a janela não percebe. Pra recomeçar, feche e abra o chat.
-- A leitura da sua mensagem ainda não foi medida logada (o passo `ler-pergunta` não rodou).
+- Se você abrir conversa nova num chat do grupo, a janela não percebe sozinha: use `⋯ › histórico`.
+- Imagem não vai: a memória leva só o texto das trocas (arquivos automáticos estão fora da v1).
 
 No log, `MEMÓRIA: N troca(s) guardada(s), M sem a sua mensagem` a cada troca guardada (só contagens, nunca o
 texto), e `AVISO Memória anexada em ...` a cada anexo. M acima de 0 quer dizer que a leitura da sua mensagem falhou.

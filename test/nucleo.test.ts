@@ -879,3 +879,44 @@ test('memória única: troca que termina com o Vitin já no outro chat vai anexa
   assert.equal(ia(b, M1).anexos.length, 1);
   assert.equal(ia(b, C1).anexos.length, 0);
 });
+
+test('memória única: cada arquivo diz qual parte é; o histórico inteiro leva tudo, inclusive as trocas do próprio chat', async () => {
+  const b = await memoriaUnica();
+  conversar(ia(b, C1), 'um?', '1.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.chatFocado(M1));
+  conversar(ia(b, M1), 'dois?', '2.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.chatFocado(C1));
+  conversar(ia(b, C1), 'três?', '3.');
+  await varrerMemoria(b, 2);
+  ok(await b.nucleo.chatFocado(M1));
+  const [p1, p2] = ia(b, M1).anexos;
+  assert.match(p1?.conteudo ?? '', /Memória do grupo, parte 1:/);
+  assert.match(p2?.conteudo ?? '', /Memória do grupo, parte 2: continua/);
+  assert.doesNotMatch(p2?.conteudo ?? '', /um\?/, 'a parte 2 só traz o que falta');
+
+  // O Vitin abriu conversa nova no Gemini: pede o histórico inteiro pelo menu do chat.
+  const r = ok(await b.nucleo.levarHistoricoInteiro(M1));
+  assert.equal(r.trocas, 3);
+  const inteiro = ia(b, M1).anexos[2]?.conteudo ?? '';
+  assert.match(inteiro, /histórico inteiro/);
+  assert.ok(inteiro.indexOf('um?') < inteiro.indexOf('dois?') && inteiro.indexOf('dois?') < inteiro.indexOf('três?'), inteiro);
+  assert.match(inteiro, /## Gemini 1\n2\./, 'as trocas do próprio Gemini vão junto');
+  assert.deepEqual(escritoEm(b), []);
+
+  // Depois do histórico inteiro, volta a ir só o que falta, contando a partir dele.
+  conversar(ia(b, C1), 'quatro?', '4.');
+  await varrerMemoria(b, 2);
+  assert.equal(ia(b, M1).anexos.length, 4, 'o Gemini está em foco: a troca nova chegou sozinha');
+  assert.match(ia(b, M1).anexos[3]?.conteudo ?? '', /parte 2: continua/);
+  assert.doesNotMatch(ia(b, M1).anexos[3]?.conteudo ?? '', /três\?/);
+});
+
+test('histórico inteiro: fora da memória única é erro; sem nada guardado não anexa', async () => {
+  const agente = await montar([C1, M1], [[C1, M1]]);
+  assert.match(falhou(await agente.nucleo.levarHistoricoInteiro(M1)), /não está num grupo de memória única/);
+  const b = await memoriaUnica();
+  assert.equal(ok(await b.nucleo.levarHistoricoInteiro(M1)).trocas, 0);
+  assert.equal(ia(b, M1).anexos.length, 0);
+});

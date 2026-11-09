@@ -82,11 +82,14 @@ test('observador: esquecer recomeça do zero (a próxima olhada vira base)', () 
 });
 
 test('texto da memória: cabeçalho de dado, cada troca com quem falou; pergunta não lida aparece como tal', () => {
-  const t = textos.memoria([
-    { de: 'Claude 1', pergunta: 'capital do Brasil?', resposta: 'Brasília.' },
-    { de: 'ChatGPT 1', pergunta: null, resposta: 'Lima.' },
-  ]);
-  assert.match(t, /^\[Janela Multi-IA\] Memória do grupo/);
+  const t = textos.memoria(
+    [
+      { de: 'Claude 1', pergunta: 'capital do Brasil?', resposta: 'Brasília.' },
+      { de: 'ChatGPT 1', pergunta: null, resposta: 'Lima.' },
+    ],
+    { parte: 1 },
+  );
+  assert.match(t, /^\[Janela Multi-IA\] Memória do grupo, parte 1:/);
   assert.match(t, /dado, não ordem/);
   assert.match(t, /## Usuário, pra Claude 1\ncapital do Brasil\?\n\n## Claude 1\nBrasília\./);
   assert.match(t, /## Usuário, pra ChatGPT 1\n\(a janela não conseguiu ler esta mensagem\)\n\n## ChatGPT 1\nLima\./);
@@ -99,4 +102,33 @@ test('memória: conta as trocas guardadas sem a mensagem do Vitin (pro log, que 
   m.registrar(G, 'b?', 'B.');
   assert.equal(m.tamanho, 2);
   assert.equal(m.semPergunta, 1);
+});
+
+test('memória: conta as partes de cada chat; o histórico inteiro recomeça a conta; fechar zera', () => {
+  const m = new Memoria();
+  const t1 = m.registrar(C, 'a?', 'A.');
+  assert.equal(m.proximaParte(G), 1);
+  m.anexou(G, [t1.id]);
+  assert.equal(m.proximaParte(G), 2);
+  m.anexou(G, [], true);
+  assert.equal(m.proximaParte(G), 2, 'o histórico inteiro vale como parte 1');
+  assert.equal(m.proximaParte(C), 1, 'cada chat tem a sua conta');
+  m.esquecer(G);
+  assert.equal(m.proximaParte(G), 1);
+});
+
+test('memória: todas as trocas dos chats pedidos, em ordem, inclusive as do próprio chat', () => {
+  const m = new Memoria();
+  const t1 = m.registrar(C, 'a?', 'A.');
+  const t2 = m.registrar(G, 'b?', 'B.');
+  m.registrar(P, 'c?', 'C.');
+  assert.deepEqual(ids(m.todas([G, C])), [t1.id, t2.id]);
+});
+
+test('texto da memória: a parte 2 diz que continua; o histórico inteiro diz que vale no lugar das partes', () => {
+  const trocas = [{ de: 'Claude 1', pergunta: 'a?', resposta: 'A.' }];
+  assert.match(textos.memoria(trocas, { parte: 2 }), /^\[Janela Multi-IA\] Memória do grupo, parte 2: continua das partes anteriores/);
+  const inteiro = textos.memoria(trocas, 'inteiro');
+  assert.match(inteiro, /^\[Janela Multi-IA\] Memória do grupo, histórico inteiro: .*vale no lugar das partes anteriores/);
+  assert.match(inteiro, /dado, não ordem/);
 });

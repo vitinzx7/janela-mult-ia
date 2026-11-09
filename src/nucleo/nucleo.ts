@@ -6,7 +6,7 @@ import { estimarTokens } from './custo';
 import { Estado } from './estado';
 import { FilaDeAprovacao } from './fila';
 import { acharBlocos, gerarMarca, removerPronto, terminouComMarca } from './marcas';
-import { Memoria, ObservadorDeTrocas, type Leitura } from './memoria';
+import { Memoria, ObservadorDeTrocas, type Leitura, type Troca } from './memoria';
 import * as textos from './textos';
 import type { Adaptador, ChatId, Efeito, EnvioPendente, FotoDoEstado, Modo, ModoDoGrupo, Relogio, Resultado } from './tipos';
 import { vigiarAteTerminar, type OpcoesVigia } from './vigia';
@@ -234,8 +234,33 @@ export class Nucleo {
     if (adaptador === undefined) return NADA_A_ANEXAR;
     const faltam = this.memoria.faltam(id, this.estado.alcancaveisPorLinhaAtiva(id));
     if (faltam.length === 0) return NADA_A_ANEXAR;
+    return this.anexarTrocas(id, adaptador, faltam, { parte: this.memoria.proximaParte(id) });
+  }
 
-    const conteudo = textos.memoria(faltam.map((t) => ({ de: this.nome(t.chat), pergunta: t.pergunta, resposta: t.resposta })));
+  /**
+   * Anexa no chat a conversa inteira do grupo, inclusive as trocas dele, sem enviar. É pra quando o Vitin
+   * abre conversa nova num chat do grupo ou a IA se perde. Depois disso, volta a ir só o que falta.
+   */
+  async levarHistoricoInteiro(id: ChatId): Promise<Resultado<AnexoDaMemoria>> {
+    if (!this.estado.emMemoriaUnica(id)) return erro(`${this.nome(id)} não está num grupo de memória única.`);
+    if (this.anexando.has(id)) return erro(`Ainda estou anexando em ${this.nome(id)}; tente de novo em seguida.`);
+    const adaptador = this.adaptadores.get(id);
+    if (adaptador === undefined) return erro(`${this.nome(id)} está fechado.`);
+    const trocas = this.memoria.todas([id, ...this.estado.alcancaveisPorLinhaAtiva(id)]);
+    if (trocas.length === 0) return NADA_A_ANEXAR;
+    return this.anexarTrocas(id, adaptador, trocas, 'inteiro');
+  }
+
+  private async anexarTrocas(
+    id: ChatId,
+    adaptador: Adaptador,
+    trocas: readonly Troca[],
+    como: textos.ComoVaiAMemoria,
+  ): Promise<Resultado<AnexoDaMemoria>> {
+    const conteudo = textos.memoria(
+      trocas.map((t) => ({ de: this.nome(t.chat), pergunta: t.pergunta, resposta: t.resposta })),
+      como,
+    );
     this.anexando.add(id);
     try {
       await adaptador.anexar({ nome: `memoria-${this.sufixoDeArquivo()}.txt`, conteudo });
@@ -245,9 +270,9 @@ export class Nucleo {
     } finally {
       this.anexando.delete(id);
     }
-    this.memoria.anexou(id, faltam.map((t) => t.id));
+    this.memoria.anexou(id, trocas.map((t) => t.id), como === 'inteiro');
     this.avisar();
-    return { ok: true, valor: { trocas: faltam.length, tokens: estimarTokens(conteudo) } };
+    return { ok: true, valor: { trocas: trocas.length, tokens: estimarTokens(conteudo) } };
   }
 
   /** Procura blocos na última resposta do mestre de cada grupo. */

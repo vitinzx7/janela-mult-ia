@@ -23,9 +23,7 @@ export const CANAL_PAINEL_ESTADO = 'painel:estado';
 export type ComandoDaMesa =
   | { readonly tipo: 'adicionar-chat'; readonly ia: IaId }
   | { readonly tipo: 'mostrar-chat'; readonly id: ChatId }
-  | { readonly tipo: 'alternar-painel' }
-  | { readonly tipo: 'testar-adaptadores' }
-  | { readonly tipo: 'testar-anexo' };
+  | { readonly tipo: 'alternar-painel' };
 
 export interface ChatNaBarra {
   readonly id: ChatId;
@@ -37,7 +35,6 @@ export interface ChatNaBarra {
   /** Onde o chat está na janela: as linhas são desenhadas entre os quadros. */
   readonly quadro: Retangulo;
   readonly luz: Luz;
-  readonly teste: readonly ResultadoDoPasso[];
 }
 
 export interface LinhaNaTela {
@@ -56,7 +53,6 @@ export interface EstadoDaMesa {
   readonly painelAberto: boolean;
   /** Última mensagem pro Vitin (ex.: por que um envio não saiu), ou null. */
   readonly aviso: string | null;
-  readonly testando: boolean;
 }
 
 // ---------- a moldura de cada chat (barra de título e bordas) ----------
@@ -73,7 +69,9 @@ export type ComandoDaMoldura =
   | { readonly tipo: 'ligar-aqui' }
   | { readonly tipo: 'cancelar-ligar' }
   /** Dá a este chat o crachá do grupo dele. */
-  | { readonly tipo: 'cracha' };
+  | { readonly tipo: 'cracha' }
+  /** Memória única: anexa neste chat a conversa inteira do grupo (sem enviar). */
+  | { readonly tipo: 'historico-inteiro' };
 
 /**
  * Como a moldura aparece durante uma ligação: nenhuma em andamento; este é de onde a linha sai; este
@@ -126,6 +124,12 @@ export interface EstadoDoPainel {
     readonly chat: ChatId;
   }[];
   readonly aviso: string | null;
+  /** Um teste está rodando (os botões de teste ficam desligados). */
+  readonly testando: boolean;
+  /** Tem chat aberto pra testar. */
+  readonly podeTestar: boolean;
+  /** O último resultado dos testes de cada chat: os passos do teste dos adaptadores e o jeito do anexo. */
+  readonly testes: readonly { readonly rotulo: string; readonly passos: readonly ResultadoDoPasso[]; readonly anexo: string | null }[];
 }
 
 export type ComandoDoPainel =
@@ -135,6 +139,8 @@ export type ComandoDoPainel =
   | { readonly tipo: 'retomar-linha'; readonly a: ChatId; readonly b: ChatId }
   | { readonly tipo: 'desligar'; readonly a: ChatId; readonly b: ChatId }
   | { readonly tipo: 'modo-do-grupo'; readonly chat: ChatId; readonly modo: ModoDoGrupo }
+  | { readonly tipo: 'testar-adaptadores' }
+  | { readonly tipo: 'testar-anexo' }
   | { readonly tipo: 'fechar-painel' };
 
 // ---------- validação: as páginas são "de fora" do ponto de vista de confiança ----------
@@ -171,7 +177,7 @@ function lados(x: unknown): Lados | null {
 export function validarComandoDaMesa(x: unknown): ComandoDaMesa | null {
   const o = objeto(x);
   if (o === null) return null;
-  if (o['tipo'] === 'testar-adaptadores' || o['tipo'] === 'testar-anexo' || o['tipo'] === 'alternar-painel') return { tipo: o['tipo'] };
+  if (o['tipo'] === 'alternar-painel') return { tipo: 'alternar-painel' };
   if (o['tipo'] === 'adicionar-chat' && ehIa(o['ia'])) return { tipo: 'adicionar-chat', ia: o['ia'] };
   if (o['tipo'] === 'mostrar-chat' && ehChatId(o['id'])) return { tipo: 'mostrar-chat', id: o['id'] };
   return null;
@@ -189,6 +195,7 @@ export function validarComandoDaMoldura(x: unknown): ComandoDaMoldura | null {
     case 'ligar-aqui':
     case 'cancelar-ligar':
     case 'cracha':
+    case 'historico-inteiro':
       return { tipo: o['tipo'] };
     case 'gesto': {
       const l = lados(o['lados']);
@@ -206,7 +213,9 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
   if (o === null) return null;
   switch (o['tipo']) {
     case 'fechar-painel':
-      return { tipo: 'fechar-painel' };
+    case 'testar-adaptadores':
+    case 'testar-anexo':
+      return { tipo: o['tipo'] };
     case 'aprovar':
     case 'recusar':
       return ehIdDeEnvio(o['id']) ? { tipo: o['tipo'], id: o['id'] } : null;

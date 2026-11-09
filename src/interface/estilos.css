@@ -10,7 +10,9 @@ body {
 }
 #barra { height: var(--altura-barra); display: flex; gap: 10px; align-items: center; padding: 0 10px; background: var(--barra); border-bottom: 1px solid var(--borda); white-space: nowrap; }
 .marca { font-weight: 600; margin-right: 6px; }
-#adicionar, #chats { display: flex; gap: 6px; align-items: center; }
+#chats, #novo, #opcoes-novo { display: flex; gap: 6px; align-items: center; }
+#abrir-novo { width: 28px; padding: 3px 0; font-weight: 600; }
+#opcoes-novo[hidden] { display: none; }
 #chats { overflow: hidden; }
 .espaco { flex: 1; }
 button { background: #2a2a31; color: var(--texto); border: 1px solid var(--borda); border-radius: 4px; padding: 3px 9px; font: inherit; cursor: pointer; }
@@ -22,9 +24,6 @@ button:disabled { opacity: .5; cursor: default; }
 .luz { width: 10px; height: 10px; border-radius: 50%; background: #6b6b75; flex: none; }
 .luz.verde { background: #3ecf5a; }
 .luz.vermelha { background: #e5484d; }
-#resumo-teste { font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
-.passo-ok { color: #7fdc92; }
-.passo-falhou { color: #f2a0a3; }
 /* As linhas ficam por baixo dos chats: aparecem no vão entre um quadro e outro, como no desenho. */
 #linhas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
 #linhas line { stroke: #f08a3c; stroke-width: 3; stroke-linecap: round; }
@@ -32,4 +31,5 @@ button:disabled { opacity: .5; cursor: default; }
 #barra { position: relative; }
 #aviso { color: #f2c38a; font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
 #botao-painel.tem { background: #6a4a1e; border-color: #f08a3c; }
+#botao-painel.aberto { border-color: #8a8aa0; background: #34343c; }
 .ficha .estrela { color: #e8c547; }

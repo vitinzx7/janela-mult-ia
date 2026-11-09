@@ -39,17 +39,16 @@ test('id de chat: IA conhecida e número de 1 a 999', () => {
 test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
   assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), { tipo: 'adicionar-chat', ia: 'claude' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), { tipo: 'mostrar-chat', id: 'gemini-2' });
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'testar-adaptadores' }), { tipo: 'testar-adaptadores' });
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'testar-anexo', arquivo: '/etc/passwd' }), { tipo: 'testar-anexo' });
   assert.deepEqual(validarComandoDaMesa({ tipo: 'alternar-painel', x: 1 }), { tipo: 'alternar-painel' });
-  for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'adicionar-chat' }, { tipo: 'adicionar-chat', ia: 'grok' }, { tipo: 'mostrar-chat', id: 'claude' }, { tipo: 'mostrar-chat', id: 7 }]) {
+  // Os testes saíram da barra e foram pra config: a barra não dispara mais.
+  for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'testar-adaptadores' }, { tipo: 'testar-anexo' }, { tipo: 'adicionar-chat' }, { tipo: 'adicionar-chat', ia: 'grok' }, { tipo: 'mostrar-chat', id: 'claude' }, { tipo: 'mostrar-chat', id: 7 }]) {
     assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x));
   }
 });
 
 test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem campos', () => {
   assert.deepEqual(validarComandoDaMoldura({ tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 }), { tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 });
-  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha']) {
+  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha', 'historico-inteiro']) {
     assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
   }
   const ruins = [
@@ -68,7 +67,7 @@ test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem
 });
 
 test('a moldura não manda qual chat ela é: nenhum comando dela leva id (nem o de ligar ou dar crachá)', () => {
-  for (const tipo of ['fechar', 'ligar-aqui', 'cracha']) {
+  for (const tipo of ['fechar', 'ligar-aqui', 'cracha', 'historico-inteiro']) {
     const c = validarComandoDaMoldura({ tipo, id: 'claude-1', de: 'gemini-1' });
     assert.ok(c !== null && !('id' in c) && !('de' in c), tipo);
   }
@@ -78,6 +77,7 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   const id = '0f8c2a9e-1b7d-4c3a-9e2f-5d6b7a8c9d0e';
   assert.deepEqual(validarComandoDoPainel({ tipo: 'aprovar', id, extra: 1 }), { tipo: 'aprovar', id });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'recusar', id }), { tipo: 'recusar', id });
+  for (const tipo of ['testar-adaptadores', 'testar-anexo']) assert.deepEqual(validarComandoDoPainel({ tipo, arquivo: '/etc/passwd' }), { tipo });
   for (const tipo of ['pausar-linha', 'retomar-linha', 'desligar']) {
     assert.deepEqual(validarComandoDoPainel({ tipo, a: 'claude-1', b: 'gemini-2' }), { tipo, a: 'claude-1', b: 'gemini-2' });
   }
