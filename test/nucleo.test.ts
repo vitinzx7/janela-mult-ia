@@ -60,7 +60,8 @@ function codigoDoPronto(texto: string): string {
 }
 
 const blocoDePedido = (k: string, conteudo: string): string => `${aberturaPedido(k)}\n${conteudo}\n${fechamento(k)}`;
-const blocoDeContexto = (c: string, conteudo: string): string => `${aberturaContexto(c)}\n${conteudo}\n${fechamento(c)}`;
+const blocoDeContexto = (c: string, conteudo: string): string =>
+  `${aberturaContexto(c)}\n${conteudo}\n${fechamento(c)}`;
 
 function ok<T>(r: Resultado<T>): T {
   if (!r.ok) assert.fail(r.erro);
@@ -118,7 +119,14 @@ const ia = (b: Bancada, id: ChatId): AdaptadorFalso => {
 
 function soUm(nucleo: Nucleo, tipo: TipoEnvio): EnvioPendente {
   const achados = nucleo.pendentes().filter((e) => e.tipo === tipo);
-  assert.equal(achados.length, 1, `esperava 1 '${tipo}'; fila: ${nucleo.pendentes().map((e) => e.tipo).join(', ')}`);
+  assert.equal(
+    achados.length,
+    1,
+    `esperava 1 '${tipo}'; fila: ${nucleo
+      .pendentes()
+      .map((e) => e.tipo)
+      .join(', ')}`,
+  );
   const [envio] = achados;
   assert.ok(envio);
   return envio;
@@ -202,7 +210,11 @@ test('delegar ponta a ponta: instrução, bloco, pedido, pronto e resultado com 
 
 test('nada é escrito em adaptador nenhum antes do aprovar (fora conversa nova e comparar)', async () => {
   const b = await montar();
-  assert.deepEqual(TRES.map((id) => ia(b, id).conversasNovas), [0, 0, 0], 'ligar sem mestre não mexe nas conversas');
+  assert.deepEqual(
+    TRES.map((id) => ia(b, id).conversasNovas),
+    [0, 0, 0],
+    'ligar sem mestre não mexe nas conversas',
+  );
   ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
   // O bloco já está na tela do Claude: a varredura acha, mas só enfileira.
@@ -263,7 +275,10 @@ test('linha pausada: aprovar falha e o envio fica na fila; retomar não abre con
   const pedido = await ateOPedido(b);
   ok(await b.nucleo.pausarLinha(M1, C1));
   assert.match(falhou(await b.nucleo.aprovar(pedido.id)), /pausada/);
-  assert.deepEqual(b.nucleo.pendentes().map((e) => e.id), [pedido.id]);
+  assert.deepEqual(
+    b.nucleo.pendentes().map((e) => e.id),
+    [pedido.id],
+  );
   assert.deepEqual(ia(b, M1).escritos, []);
 
   const conversas = ia(b, M1).conversasNovas;
@@ -310,25 +325,26 @@ test('revogação no meio da última leitura do vigia: o resultado não entra na
 });
 
 test('plano B e tempo esgotado viram resultado avisando como terminou', async () => {
-  const casos: readonly { nome: string; quadros: readonly Quadro[]; como: textos.FimDoPedido; texto: string | null }[] = [
-    {
-      nome: 'parou sem marca',
-      quadros: [
-        { emMs: 0, texto: null, gerando: true },
-        { emMs: 2000, texto: 'resposta sem', gerando: true },
-        { emMs: 4000, texto: 'resposta sem marca', gerando: false },
-      ],
-      como: 'parou-sem-marca',
-      texto: 'resposta sem marca',
-    },
-    {
-      nome: 'tempo esgotado com texto',
-      quadros: [{ emMs: 0, texto: 'ainda escrevendo', gerando: true }],
-      como: 'tempo-esgotado',
-      texto: 'ainda escrevendo',
-    },
-    { nome: 'tempo esgotado sem texto', quadros: [], como: 'tempo-esgotado', texto: null },
-  ];
+  const casos: readonly { nome: string; quadros: readonly Quadro[]; como: textos.FimDoPedido; texto: string | null }[] =
+    [
+      {
+        nome: 'parou sem marca',
+        quadros: [
+          { emMs: 0, texto: null, gerando: true },
+          { emMs: 2000, texto: 'resposta sem', gerando: true },
+          { emMs: 4000, texto: 'resposta sem marca', gerando: false },
+        ],
+        como: 'parou-sem-marca',
+        texto: 'resposta sem marca',
+      },
+      {
+        nome: 'tempo esgotado com texto',
+        quadros: [{ emMs: 0, texto: 'ainda escrevendo', gerando: true }],
+        como: 'tempo-esgotado',
+        texto: 'ainda escrevendo',
+      },
+      { nome: 'tempo esgotado sem texto', quadros: [], como: 'tempo-esgotado', texto: null },
+    ];
   for (const caso of casos) {
     const b = await montar();
     const pedido = await ateOPedido(b);
@@ -338,13 +354,21 @@ test('plano B e tempo esgotado viram resultado avisando como terminou', async ()
     ok(await b.nucleo.aprovar(pedido.id));
     await b.nucleo.ocioso();
     const r = soUm(b.nucleo, 'resultado');
-    const esperado = textos.resultado({ de: 'Gemini 1', como: caso.como, texto: caso.texto, codigoNovo: codigo(r.texto, 'Gemini 1') });
+    const esperado = textos.resultado({
+      de: 'Gemini 1',
+      como: caso.como,
+      texto: caso.texto,
+      codigoNovo: codigo(r.texto, 'Gemini 1'),
+    });
     assert.equal(r.texto, esperado, caso.nome);
   }
 });
 
 test('ligar ao mestre abre conversa nova; passar contexto pede ao mestre (necessário no delegar, tudo no comparar); o contexto chega como dado', async () => {
-  for (const [modo, quanto] of [['delegar', 'necessario'], ['comparar', 'tudo']] as const) {
+  for (const [modo, quanto] of [
+    ['delegar', 'necessario'],
+    ['comparar', 'tudo'],
+  ] as const) {
     const b = await montar([C1, G1], [[C1, G1]]);
     ok(await b.nucleo.passarCracha(C1));
     ok(await b.nucleo.aprovar(soUm(b.nucleo, 'instrucao').id));
@@ -362,7 +386,11 @@ test('ligar ao mestre abre conversa nova; passar contexto pede ao mestre (necess
     assert.equal(pedir.sobre, M1);
     const c = codigo(pedir.texto, 'contexto');
     const k = codigo(pedir.texto, 'Gemini 1');
-    assert.equal(pedir.texto, textos.pedirContexto({ para: 'Gemini 1', quanto, codigoContexto: c, codigoPedido: k }), modo);
+    assert.equal(
+      pedir.texto,
+      textos.pedirContexto({ para: 'Gemini 1', quanto, codigoContexto: c, codigoPedido: k }),
+      modo,
+    );
 
     const util = 'Estamos montando um laboratório de redes.';
     responder(ia(b, C1), () => `Aqui vai.\n${blocoDeContexto(c, util)}`);
@@ -440,12 +468,18 @@ test('critério da v1: cada chat segura o crachá uma vez e delega aos outros do
     ok(await b.nucleo.aprovar(soUm(b.nucleo, 'instrucao').id));
     await b.nucleo.varrerMestres();
     const pedidos = b.nucleo.pendentes();
-    assert.deepEqual(pedidos.map((e) => [e.tipo, e.origem, e.destino]), outros.map((o) => ['pedido', mestre, o]));
+    assert.deepEqual(
+      pedidos.map((e) => [e.tipo, e.origem, e.destino]),
+      outros.map((o) => ['pedido', mestre, o]),
+    );
     for (const pedido of pedidos) ok(await b.nucleo.aprovar(pedido.id));
     await b.nucleo.ocioso();
 
     const resultados = b.nucleo.pendentes();
-    assert.deepEqual(resultados.map((e) => [e.tipo, e.origem, e.destino]).sort(), outros.map((o) => ['resultado', o, mestre]).sort());
+    assert.deepEqual(
+      resultados.map((e) => [e.tipo, e.origem, e.destino]).sort(),
+      outros.map((o) => ['resultado', o, mestre]).sort(),
+    );
     for (const r of resultados) {
       const de = nomeDe(r.origem ?? mestre);
       assert.ok(r.texto.includes(`Feito por ${de}: ${nomeDe(mestre)} pede a ${de}: diga oi`), r.texto);
@@ -456,10 +490,13 @@ test('critério da v1: cada chat segura o crachá uma vez e delega aos outros do
 });
 
 test('dois grupos trabalham ao mesmo tempo, cada um com o próprio mestre, sem cruzar', async () => {
-  const b = await montar([C1, M1, G1, C2], [
-    [C1, M1],
-    [G1, C2],
-  ]);
+  const b = await montar(
+    [C1, M1, G1, C2],
+    [
+      [C1, M1],
+      [G1, C2],
+    ],
+  );
   iaColaborativa(b, C1, [M1]);
   iaColaborativa(b, M1, []);
   iaColaborativa(b, G1, [C2]);
@@ -467,29 +504,50 @@ test('dois grupos trabalham ao mesmo tempo, cada um com o próprio mestre, sem c
   ok(await b.nucleo.passarCracha(C1));
   ok(await b.nucleo.passarCracha(G1));
   const instrucoes = b.nucleo.pendentes();
-  assert.deepEqual(instrucoes.map((e) => [e.tipo, e.destino]), [['instrucao', C1], ['instrucao', G1]]);
-  assert.ok(instrucoes[0]?.texto.includes('Gemini 1') && !instrucoes[0].texto.includes('Claude 2'), 'o mestre só ganha código de quem encosta nele');
+  assert.deepEqual(
+    instrucoes.map((e) => [e.tipo, e.destino]),
+    [
+      ['instrucao', C1],
+      ['instrucao', G1],
+    ],
+  );
+  assert.ok(
+    instrucoes[0]?.texto.includes('Gemini 1') && !instrucoes[0].texto.includes('Claude 2'),
+    'o mestre só ganha código de quem encosta nele',
+  );
   for (const e of instrucoes) ok(await b.nucleo.aprovar(e.id));
 
   await b.nucleo.varrerMestres();
-  assert.deepEqual(b.nucleo.pendentes().map((e) => [e.tipo, e.origem, e.destino]), [
-    ['pedido', C1, M1],
-    ['pedido', G1, C2],
-  ]);
+  assert.deepEqual(
+    b.nucleo.pendentes().map((e) => [e.tipo, e.origem, e.destino]),
+    [
+      ['pedido', C1, M1],
+      ['pedido', G1, C2],
+    ],
+  );
   for (const e of b.nucleo.pendentes()) ok(await b.nucleo.aprovar(e.id));
   await b.nucleo.ocioso();
-  assert.deepEqual(b.nucleo.pendentes().map((e) => [e.tipo, e.origem, e.destino]).sort(), [
-    ['resultado', C2, G1],
-    ['resultado', M1, C1],
-  ]);
+  assert.deepEqual(
+    b.nucleo
+      .pendentes()
+      .map((e) => [e.tipo, e.origem, e.destino])
+      .sort(),
+    [
+      ['resultado', C2, G1],
+      ['resultado', M1, C1],
+    ],
+  );
 });
 
 test('código de outro grupo, ou pra quem não encosta no mestre, não vira pedido', async () => {
-  const b = await montar([C1, M1, G1, C2], [
-    [C1, M1],
-    [M1, G1],
-    [C2, G1],
-  ]);
+  const b = await montar(
+    [C1, M1, G1, C2],
+    [
+      [C1, M1],
+      [M1, G1],
+      [C2, G1],
+    ],
+  );
   // Um grupo só, em corrente: claude-1 — gemini-1 — chatgpt-1 — claude-2. Mestre: claude-1.
   ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
@@ -510,12 +568,22 @@ test('desligar descarta o que era entre os dois e mais nada', async () => {
   const b = await montar();
   ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
-  responder(ia(b, C1), () => `${blocoDePedido(codigo(instrucao.texto, 'Gemini 1'), 'a')}\n\n${blocoDePedido(codigo(instrucao.texto, 'ChatGPT 1'), 'b')}`);
+  responder(
+    ia(b, C1),
+    () =>
+      `${blocoDePedido(codigo(instrucao.texto, 'Gemini 1'), 'a')}\n\n${blocoDePedido(codigo(instrucao.texto, 'ChatGPT 1'), 'b')}`,
+  );
   ok(await b.nucleo.aprovar(instrucao.id));
   await b.nucleo.varrerMestres();
-  assert.deepEqual(b.nucleo.pendentes().map((e) => e.destino), [M1, G1]);
+  assert.deepEqual(
+    b.nucleo.pendentes().map((e) => e.destino),
+    [M1, G1],
+  );
   ok(await b.nucleo.desligar(M1, C1));
-  assert.deepEqual(b.nucleo.pendentes().map((e) => [e.tipo, e.destino]), [['pedido', G1]]);
+  assert.deepEqual(
+    b.nucleo.pendentes().map((e) => [e.tipo, e.destino]),
+    [['pedido', G1]],
+  );
 });
 
 test('dois chats da mesma IA são dois chats: o mestre pede a "Claude 2" pelo nome', async () => {
@@ -590,7 +658,9 @@ test('se o adaptador falha ao mandar, aprovar dá erro e o envio continua na fil
 test('marca nunca se repete na sessão, mesmo com sorteio que repete', async () => {
   // Cada sorteio de 4 letras sai duas vezes seguidas: toda marca nova cai antes numa já emitida.
   let i = 0;
-  const b = await montar(TRES, TRIANGULO, { sortear: () => Math.floor(i++ / (2 * TAMANHO_MARCA)) % ALFABETO_MARCA.length });
+  const b = await montar(TRES, TRIANGULO, {
+    sortear: () => Math.floor(i++ / (2 * TAMANHO_MARCA)) % ALFABETO_MARCA.length,
+  });
   ok(await b.nucleo.passarCracha(C1));
   const instrucao = soUm(b.nucleo, 'instrucao');
   ok(await b.nucleo.desligar(C1, M1));
@@ -653,7 +723,10 @@ test('ligar ao mestre sem conseguir abrir conversa nova dá erro e desfaz a linh
     throw new Error('botão de conversa nova sumiu');
   };
   assert.match(falhou(await b.nucleo.ligar(C1, M1)), /botão de conversa nova sumiu/);
-  assert.deepEqual(b.nucleo.foto().linhas.map((l) => [l.a, l.b]), [[C1, G1]]);
+  assert.deepEqual(
+    b.nucleo.foto().linhas.map((l) => [l.a, l.b]),
+    [[C1, G1]],
+  );
   assert.deepEqual(tiposNaFila(b), ['instrucao']);
 });
 
@@ -700,7 +773,10 @@ test('linha pausada também segura a volta: o resultado espera a linha ser retom
 
   ok(await b.nucleo.pausarLinha(C1, M1));
   falhou(await b.nucleo.aprovar(resultado.id));
-  assert.deepEqual(b.nucleo.pendentes().map((e) => e.id), [resultado.id]);
+  assert.deepEqual(
+    b.nucleo.pendentes().map((e) => e.id),
+    [resultado.id],
+  );
   assert.equal(ia(b, C1).escritos.length, 1, 'só a instrução chegou no mestre');
 
   ok(await b.nucleo.retomarLinha(C1, M1));
@@ -724,7 +800,10 @@ function conversar(a: AdaptadorFalso, pergunta: string, resposta: string): void 
 }
 
 /** Grupo em memória única, já com a primeira olhada feita (o que estava na tela não entra). */
-async function memoriaUnica(abertos: readonly ChatId[] = [C1, M1], linhas: readonly [ChatId, ChatId][] = [[C1, M1]]): Promise<Bancada> {
+async function memoriaUnica(
+  abertos: readonly ChatId[] = [C1, M1],
+  linhas: readonly [ChatId, ChatId][] = [[C1, M1]],
+): Promise<Bancada> {
   let n = 0;
   const b = await montar(abertos, linhas, { sufixoDeArquivo: () => `arq${++n}` });
   ok(await b.nucleo.mudarModoDoGrupo(abertos[0] ?? C1, 'memoria-unica'));
@@ -744,7 +823,10 @@ test('memória única ponta a ponta: a troca no Claude vai anexada no Gemini cli
   const [arquivo, ...resto] = ia(b, M1).anexos;
   assert.equal(resto.length, 0);
   assert.equal(arquivo?.nome, 'memoria-arq1.txt');
-  assert.match(arquivo?.conteudo ?? '', /## Usuário, pra Claude 1\nQual a capital do Brasil\?\n\n## Claude 1\nBrasília\./);
+  assert.match(
+    arquivo?.conteudo ?? '',
+    /## Usuário, pra Claude 1\nQual a capital do Brasil\?\n\n## Claude 1\nBrasília\./,
+  );
   assert.deepEqual(escritoEm(b), [], 'a janela não escreveu nem enviou nada: quem envia é o Vitin');
 
   assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'clicar de novo não anexa outra vez');
@@ -758,7 +840,11 @@ test('memória única ponta a ponta: a troca no Claude vai anexada no Gemini cli
   const voltou = ia(b, C1).anexos[0]?.conteudo ?? '';
   assert.match(voltou, /## Usuário, pra Gemini 1\nE a do Peru\?\n\n## Gemini 1\nLima\./);
   assert.doesNotMatch(voltou, /capital do Brasil/);
-  assert.equal(ok(await b.nucleo.chatFocado(M1)).trocas, 0, 'o Gemini já levou a troca do Claude junto com a mensagem dele');
+  assert.equal(
+    ok(await b.nucleo.chatFocado(M1)).trocas,
+    0,
+    'o Gemini já levou a troca do Claude junto com a mensagem dele',
+  );
 });
 
 test('memória única: a troca só conta quando termina; o que estava na tela quando o modo ligou não entra', async () => {
@@ -842,10 +928,13 @@ test('memória única: anexar que falha dá erro e não marca nada; clique repet
 });
 
 test('memória única com três: o arquivo leva o que falta de cada um, em ordem; fechar um chat esquece as trocas dele', async () => {
-  const b = await memoriaUnica([C1, G1, M1], [
-    [C1, G1],
-    [C1, M1],
-  ]);
+  const b = await memoriaUnica(
+    [C1, G1, M1],
+    [
+      [C1, G1],
+      [C1, M1],
+    ],
+  );
   conversar(ia(b, C1), 'um?', '1.');
   await varrerMemoria(b, 2);
   conversar(ia(b, G1), 'dois?', '2.');
@@ -904,7 +993,10 @@ test('memória única: cada arquivo diz qual parte é; o histórico inteiro leva
   assert.equal(r.trocas, 3);
   const inteiro = ia(b, M1).anexos[2]?.conteudo ?? '';
   assert.match(inteiro, /histórico inteiro/);
-  assert.ok(inteiro.indexOf('um?') < inteiro.indexOf('dois?') && inteiro.indexOf('dois?') < inteiro.indexOf('três?'), inteiro);
+  assert.ok(
+    inteiro.indexOf('um?') < inteiro.indexOf('dois?') && inteiro.indexOf('dois?') < inteiro.indexOf('três?'),
+    inteiro,
+  );
   assert.match(inteiro, /## Gemini 1\n2\./, 'as trocas do próprio Gemini vão junto');
   assert.deepEqual(escritoEm(b), []);
 
@@ -937,7 +1029,11 @@ test('memória única: outro contexto. Chat novo ligado ao grupo recebe o primei
   assert.match(ia(b, C2).anexos[0]?.conteudo ?? '', /primeiro pedido\?/);
   const guardada = b.nucleo.memoriaDoGrupo(C2);
   assert.equal(guardada?.trocas, 1);
-  assert.match(guardada?.texto ?? '', /histórico inteiro[\s\S]*primeiro pedido\?\n\n## Claude 1\nPrimeiro\./, 'dá pra conferir o texto sem abrir o arquivo no site');
+  assert.match(
+    guardada?.texto ?? '',
+    /histórico inteiro[\s\S]*primeiro pedido\?\n\n## Claude 1\nPrimeiro\./,
+    'dá pra conferir o texto sem abrir o arquivo no site',
+  );
 
   // Limpa: nada guardado, e nenhum chat recebe o contexto velho.
   assert.equal(ok(b.nucleo.limparMemoriaDoGrupo(M1)), 1);
@@ -983,8 +1079,15 @@ test('chat completo em memória única: lê a conversa, guarda o texto pra copia
   assert.equal(lido.trocas, 2);
   assert.equal(lido.novasNaMemoria, 2);
   assert.match(lido.texto, /^\[Janela Multi-IA\] Chat completo de Claude 1:/);
-  assert.match(lido.texto, /## Usuário, pra Claude 1\no que é SOC\?\n\n## Claude 1\nCentro de operações de segurança\./);
-  assert.deepEqual(b.nucleo.ultimoChatCompleto(C1), { trocas: 2, texto: lido.texto }, 'fica guardado pra copiar de novo');
+  assert.match(
+    lido.texto,
+    /## Usuário, pra Claude 1\no que é SOC\?\n\n## Claude 1\nCentro de operações de segurança\./,
+  );
+  assert.deepEqual(
+    b.nucleo.ultimoChatCompleto(C1),
+    { trocas: 2, texto: lido.texto },
+    'fica guardado pra copiar de novo',
+  );
   ok(await b.nucleo.chatFocado(M1));
   const levada = ia(b, M1).anexos[0]?.conteudo ?? '';
   assert.ok(levada.indexOf('SOC') < levada.indexOf('blue team'), 'em ordem, na memória do grupo');
@@ -995,7 +1098,10 @@ test('chat completo em memória única: lê a conversa, guarda o texto pra copia
 
 test('chat completo fora da memória única: lê e guarda pra copiar, sem memória; leitura que falha vira erro', async () => {
   const b = await montar([C1, M1], [[C1, M1]]);
-  ia(b, C1).conversa = [{ autor: 'usuario', texto: 'p?' }, { autor: 'ia', texto: 'r.' }];
+  ia(b, C1).conversa = [
+    { autor: 'usuario', texto: 'p?' },
+    { autor: 'ia', texto: 'r.' },
+  ];
   const lido = ok(await b.nucleo.lerChatCompleto(C1));
   assert.equal(lido.novasNaMemoria, null, 'fora da memória única nada vai pra memória');
   assert.equal(b.nucleo.memoriaDoGrupo(C1), null);
@@ -1007,7 +1113,6 @@ test('chat completo fora da memória única: lê e guarda pra copiar, sem memór
   ok(await b.nucleo.fecharChat(C1));
   assert.equal(b.nucleo.ultimoChatCompleto(C1), null, 'fechar o chat esquece o que foi lido');
 });
-
 
 test('memória única: abrir outra conversa antiga num chat do grupo não leva a última troca dela pra memória', async () => {
   const b = await memoriaUnica();

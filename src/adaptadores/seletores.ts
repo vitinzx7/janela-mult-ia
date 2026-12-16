@@ -108,7 +108,10 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
     ],
     anexar: 'colar', // medido no teste do anexo logado de 09/11 (2 rodadas)
     // visto na medição dos modelos de 09/11: abriu e mostrou os modelos como itens de rádio
-    seletorDeModelo: ['button[aria-label="Select ChatGPT model"]', 'button[data-selected-reasoning-effort][aria-haspopup]'],
+    seletorDeModelo: [
+      'button[aria-label="Select ChatGPT model"]',
+      'button[data-selected-reasoning-effort][aria-haspopup]',
+    ],
     conversaNoEndereco: '/c/([\\w-]+)',
   },
   gemini: {
@@ -143,5 +146,7 @@ export const SITES_WEB: Readonly<Record<IaId, SiteWeb>> = {
 
 /** Os seletores de resposta como texto, pro raio-x e o diagnóstico contarem: a mensagem e o conteúdo dentro dela. */
 export function seletoresDeResposta(leituras: readonly LeituraDeMensagem[]): string[] {
-  return leituras.flatMap((l) => (l.conteudo === undefined ? [l.mensagem] : [l.mensagem, `${l.mensagem} ${l.conteudo}`]));
+  return leituras.flatMap((l) =>
+    l.conteudo === undefined ? [l.mensagem] : [l.mensagem, `${l.mensagem} ${l.conteudo}`],
+  );
 }

@@ -30,7 +30,9 @@ function comTres(): Mesa {
 }
 
 test('os 3 primeiros chats ficam lado a lado, dentro da mesa e sem se cobrir', () => {
-  const qs = comTres().chats().map((c) => c.quadro);
+  const qs = comTres()
+    .chats()
+    .map((c) => c.quadro);
   assert.equal(qs.length, 3);
   for (const q of qs) assert.ok(dentro(q), JSON.stringify(q));
   for (let i = 0; i < qs.length; i++) for (let j = i + 1; j < qs.length; j++) assert.ok(!sobrepoe(qs[i]!, qs[j]!));
@@ -72,7 +74,10 @@ test('trazer pra frente: vai pro fim da ordem; quem já está na frente não mud
   const m = comTres();
   assert.equal(m.trazerPraFrente('gemini-1'), false);
   assert.ok(m.trazerPraFrente('claude-1'));
-  assert.deepEqual(m.chats().map((c) => c.id), ['chatgpt-1', 'gemini-1', 'claude-1']);
+  assert.deepEqual(
+    m.chats().map((c) => c.id),
+    ['chatgpt-1', 'gemini-1', 'claude-1'],
+  );
   assert.equal(m.daFrente(), 'claude-1');
 });
 
@@ -109,7 +114,11 @@ test('redimensionar por cada lado, sem passar do mínimo nem da mesa', () => {
   const m = comTres();
   const o = m.pegar('claude-1')!.quadro;
   m.comecarGesto('claude-1');
-  assert.deepEqual(m.gesto('claude-1', lados({ direita: true, baixo: true }), 40, -30), { ...o, width: o.width + 40, height: o.height - 30 });
+  assert.deepEqual(m.gesto('claude-1', lados({ direita: true, baixo: true }), 40, -30), {
+    ...o,
+    width: o.width + 40,
+    height: o.height - 30,
+  });
   const esq = m.gesto('claude-1', lados({ esquerda: true }), 30, 0)!;
   assert.deepEqual([esq.x, esq.width], [o.x + 30, o.width - 30], 'puxar a esquerda mexe no x e na largura');
   const minimo = m.gesto('claude-1', lados({ esquerda: true, cima: true }), 5000, 5000)!;
@@ -138,7 +147,12 @@ test('a página fica dentro da moldura: abaixo da barra de título e dentro das 
     width: 500 - 2 * BORDA,
     height: 400 - ALTURA_TITULO - BORDA,
   });
-  assert.deepEqual(areaDaPagina({ x: 0, y: 0, width: 4, height: 4 }), { x: BORDA, y: ALTURA_TITULO, width: 0, height: 0 });
+  assert.deepEqual(areaDaPagina({ x: 0, y: 0, width: 4, height: 4 }), {
+    x: BORDA,
+    y: ALTURA_TITULO,
+    width: 0,
+    height: 0,
+  });
 });
 
 test('janela encolhe e cresce de novo: cada chat volta pro lugar que o Vitin escolheu', () => {
@@ -149,7 +163,10 @@ test('janela encolhe e cresce de novo: cada chat volta pro lugar que o Vitin esc
   const antes = m.chats().map((c) => c.quadro);
   m.mudarArea({ x: 0, y: 44, width: 700, height: 500 });
   m.mudarArea(AREA);
-  assert.deepEqual(m.chats().map((c) => c.quadro), antes);
+  assert.deepEqual(
+    m.chats().map((c) => c.quadro),
+    antes,
+  );
   assert.deepEqual(m.pegar('gemini-1')?.quadro, escolhido);
 });
 
@@ -198,7 +215,10 @@ test('arrumação: a mesa devolve o lugar escolhido (não o maximizado) e reabre
   m.esconder('chatgpt-1');
   m.maximizar('claude-2');
   const salva = m.arrumacao();
-  assert.deepEqual(salva.map((c) => `${c.ia}-${c.numero}:${c.visivel ? 'v' : 'e'}${c.maximizado ? 'M' : ''}`), ['claude-1:v', 'chatgpt-1:e', 'gemini-1:v', 'claude-2:vM']);
+  assert.deepEqual(
+    salva.map((c) => `${c.ia}-${c.numero}:${c.visivel ? 'v' : 'e'}${c.maximizado ? 'M' : ''}`),
+    ['claude-1:v', 'chatgpt-1:e', 'gemini-1:v', 'claude-2:vM'],
+  );
   assert.notDeepEqual(salva[3]?.quadro, AREA, 'guarda o lugar escolhido, não a mesa toda');
 
   const n = new Mesa(AREA);
@@ -211,7 +231,13 @@ test('arrumação: a mesa devolve o lugar escolhido (não o maximizado) e reabre
 test('restaurar: número ocupado vira o próximo livre; quadro fora da janela é encaixado', () => {
   const m = new Mesa(AREA);
   m.adicionar('claude');
-  const c = m.restaurar({ ia: 'claude', numero: 1, quadro: { x: 5000, y: 5000, width: 9000, height: 50 }, visivel: true, maximizado: false });
+  const c = m.restaurar({
+    ia: 'claude',
+    numero: 1,
+    quadro: { x: 5000, y: 5000, width: 9000, height: 50 },
+    visivel: true,
+    maximizado: false,
+  });
   assert.equal(c.id, 'claude-2');
   assert.ok(dentro(c.quadro), JSON.stringify(c.quadro));
   assert.equal(c.quadro.height, ALTURA_MINIMA);

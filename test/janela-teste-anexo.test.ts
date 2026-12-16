@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import type { OlharDoAnexo, TentativaDeAnexo } from '../src/adaptadores/adaptador-web';
 import type { JeitoDeAnexar } from '../src/adaptadores/scripts';
 import type { ArquivoDeTexto } from '../src/nucleo/tipos';
-import { arquivoDeTeste, CONTEUDO_DO_TESTE, ESPERA_DO_ANEXO_MS, testarAnexo, type AlvoDoTesteDeAnexo } from '../src/janela/teste-anexo';
+import {
+  arquivoDeTeste,
+  CONTEUDO_DO_TESTE,
+  ESPERA_DO_ANEXO_MS,
+  testarAnexo,
+  type AlvoDoTesteDeAnexo,
+} from '../src/janela/teste-anexo';
 import { RelogioFalso } from './falsos/relogio-falso';
 import { RelogioTravado, soltar } from './falsos/relogio-travado';
 
@@ -50,7 +56,10 @@ class AlvoFalso implements AlvoDoTesteDeAnexo {
 const TESTE = arquivoDeTeste('a1b2c3');
 
 test('arquivo de teste: nome único, procura sem a extensão, sufixo validado', () => {
-  assert.deepEqual(TESTE, { arquivo: { nome: 'anexo-a1b2c3.txt', conteudo: CONTEUDO_DO_TESTE }, procurar: 'anexo-a1b2c3' });
+  assert.deepEqual(TESTE, {
+    arquivo: { nome: 'anexo-a1b2c3.txt', conteudo: CONTEUDO_DO_TESTE },
+    procurar: 'anexo-a1b2c3',
+  });
   assert.throws(() => arquivoDeTeste('"><img'), /sufixo inválido/);
   assert.throws(() => arquivoDeTeste(''), /sufixo inválido/);
 });
@@ -65,8 +74,14 @@ test('para no primeiro jeito que faz o nome aparecer, depois de abrir conversa n
   assert.equal(alvo.conversasNovas, 1);
   assert.deepEqual(alvo.tentados, ['colar', 'soltar'], 'não tenta o input depois que o soltar deu certo');
   assert.ok(alvo.arquivos.every((a) => a.nome === 'anexo-a1b2c3.txt'));
-  assert.ok(linhas.includes(`colar: o nome não apareceu em ${ESPERA_DO_ANEXO_MS} ms; caixa com 0 caracteres`), linhas.join('\n'));
-  assert.ok(linhas.some((l) => l.startsWith('soltar: o nome apareceu em 1000 ms') && l.includes('div.anexo{4}')), linhas.join('\n'));
+  assert.ok(
+    linhas.includes(`colar: o nome não apareceu em ${ESPERA_DO_ANEXO_MS} ms; caixa com 0 caracteres`),
+    linhas.join('\n'),
+  );
+  assert.ok(
+    linhas.some((l) => l.startsWith('soltar: o nome apareceu em 1000 ms') && l.includes('div.anexo{4}')),
+    linhas.join('\n'),
+  );
   assert.equal(linhas[0], 'inputs de arquivo: input[type=file] accept=""');
 });
 
@@ -85,7 +100,10 @@ test('nenhum jeito: diz que nenhum fez o arquivo aparecer', async () => {
   const alvo = new AlvoFalso(relogio, {});
   alvo.inputs = [];
   const linhas: string[] = [];
-  const r = await testarAnexo(alvo, TESTE, relogio, (l) => linhas.push(l), { esperaMs: 500, relogioDeLimite: new RelogioTravado() });
+  const r = await testarAnexo(alvo, TESTE, relogio, (l) => linhas.push(l), {
+    esperaMs: 500,
+    relogioDeLimite: new RelogioTravado(),
+  });
   assert.equal(r.jeito, null);
   assert.match(r.detalhe, /nenhum dos 3 jeitos/);
   assert.deepEqual(alvo.tentados, ['colar', 'soltar', 'input']);

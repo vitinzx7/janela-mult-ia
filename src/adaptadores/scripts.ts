@@ -235,7 +235,11 @@ const ACHAR_CAIXA = (candidatos: readonly string[]): string => `let caixa = null
  * input que aceite .txt. O detalhe diz se a página tratou o evento (chamou preventDefault), que é um
  * sinal de que ela tem quem ouça aquele jeito.
  */
-export function scriptAnexar(candidatosCaixa: readonly string[], jeito: JeitoDeAnexar, arquivo: ArquivoDeTexto): string {
+export function scriptAnexar(
+  candidatosCaixa: readonly string[],
+  jeito: JeitoDeAnexar,
+  arquivo: ArquivoDeTexto,
+): string {
   return `(() => { /*anexar*/
     ${VISIVEL}
     ${ACHAR_CAIXA(candidatosCaixa)}

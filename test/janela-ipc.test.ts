@@ -3,13 +3,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as ipc from '../src/janela/ipc';
-import { ehChatId, remetenteValido, validarComandoDaMesa, validarComandoDaMoldura, validarComandoDoPainel } from '../src/janela/ipc';
+import {
+  ehChatId,
+  remetenteValido,
+  validarComandoDaMesa,
+  validarComandoDaMoldura,
+  validarComandoDoPainel,
+} from '../src/janela/ipc';
 import type { InfoDoRemetente } from '../src/janela/ipc';
 import { MOVER } from '../src/janela/mesa';
 
 const FONTE = join(__dirname, '..', '..', 'src');
 const MESA = 'file:///app/dist/src/interface/index.html';
-const bom: InfoDoRemetente = { idDoRemetente: 7, idEsperado: 7, urlDoQuadro: MESA, urlEsperada: MESA, quadroPrincipal: true };
+const bom: InfoDoRemetente = {
+  idDoRemetente: 7,
+  idEsperado: 7,
+  urlDoQuadro: MESA,
+  urlEsperada: MESA,
+  quadroPrincipal: true,
+};
 
 test('IPC: aceita só o webContents esperado, no quadro principal', () => {
   assert.equal(remetenteValido(bom), true);
@@ -31,21 +43,49 @@ test('IPC: recusa iframe', () => {
 
 test('id de chat: IA conhecida e número de 1 a 999', () => {
   for (const ok of ['claude-1', 'chatgpt-12', 'gemini-999']) assert.equal(ehChatId(ok), true, ok);
-  for (const ruim of ['claude-0', 'claude-01', 'claude-1000', 'grok-1', 'claude', 'claude-1 ', '__proto__-1', 5, null]) {
+  for (const ruim of [
+    'claude-0',
+    'claude-01',
+    'claude-1000',
+    'grok-1',
+    'claude',
+    'claude-1 ',
+    '__proto__-1',
+    5,
+    null,
+  ]) {
     assert.equal(ehChatId(ruim), false, String(ruim));
   }
 });
 
 test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), { tipo: 'adicionar-chat', ia: 'claude' });
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), { tipo: 'mostrar-chat', id: 'gemini-2' });
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'aprovacao', x: 1 }), { tipo: 'abrir-painel', aba: 'aprovacao' });
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'config' }), { tipo: 'abrir-painel', aba: 'config' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'adicionar-chat', ia: 'claude', extra: 1 }), {
+    tipo: 'adicionar-chat',
+    ia: 'claude',
+  });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'mostrar-chat', id: 'gemini-2' }), {
+    tipo: 'mostrar-chat',
+    id: 'gemini-2',
+  });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'aprovacao', x: 1 }), {
+    tipo: 'abrir-painel',
+    aba: 'aprovacao',
+  });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'config' }), {
+    tipo: 'abrir-painel',
+    aba: 'config',
+  });
   assert.equal(validarComandoDaMesa({ tipo: 'abrir-painel' }), null);
   assert.equal(validarComandoDaMesa({ tipo: 'abrir-painel', aba: 'segredos' }), null);
   assert.equal(validarComandoDaMesa({ tipo: 'alternar-painel' }), null, 'o comando antigo não vale mais');
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'modo-da-janela', modo: 'comparar' }), { tipo: 'modo-da-janela', modo: 'comparar' });
-  assert.deepEqual(validarComandoDaMesa({ tipo: 'comparar-enviar', texto: 'oi\ntudo bem?', para: 'x' }), { tipo: 'comparar-enviar', texto: 'oi\ntudo bem?' });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'modo-da-janela', modo: 'comparar' }), {
+    tipo: 'modo-da-janela',
+    modo: 'comparar',
+  });
+  assert.deepEqual(validarComandoDaMesa({ tipo: 'comparar-enviar', texto: 'oi\ntudo bem?', para: 'x' }), {
+    tipo: 'comparar-enviar',
+    texto: 'oi\ntudo bem?',
+  });
   for (const x of [
     { tipo: 'modo-da-janela', modo: 'memoria-unica' },
     { tipo: 'comparar-enviar' },
@@ -56,17 +96,53 @@ test('comando da mesa: só os tipos conhecidos, com IA e chat válidos', () => {
     assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x).slice(0, 80));
   }
   // Os testes saíram da barra e foram pra config: a barra não dispara mais.
-  for (const x of [null, undefined, 'x', 3, [], {}, { tipo: 'apagar-tudo' }, { tipo: 'testar-adaptadores' }, { tipo: 'testar-anexo' }, { tipo: 'adicionar-chat' }, { tipo: 'adicionar-chat', ia: 'grok' }, { tipo: 'mostrar-chat', id: 'claude' }, { tipo: 'mostrar-chat', id: 7 }]) {
+  for (const x of [
+    null,
+    undefined,
+    'x',
+    3,
+    [],
+    {},
+    { tipo: 'apagar-tudo' },
+    { tipo: 'testar-adaptadores' },
+    { tipo: 'testar-anexo' },
+    { tipo: 'adicionar-chat' },
+    { tipo: 'adicionar-chat', ia: 'grok' },
+    { tipo: 'mostrar-chat', id: 'claude' },
+    { tipo: 'mostrar-chat', id: 7 },
+  ]) {
     assert.equal(validarComandoDaMesa(x), null, JSON.stringify(x));
   }
 });
 
 test('comando da moldura: gesto com lados e deslocamento de verdade; o resto sem campos', () => {
-  assert.deepEqual(validarComandoDaMoldura({ tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 }), { tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 });
-  for (const t of ['gesto-inicio', 'gesto-fim', 'esconder', 'maximizar', 'fechar', 'ligar', 'ligar-aqui', 'cancelar-ligar', 'cracha', 'passar-contexto', 'receber-memoria', 'chat-completo', 'copiar-de-novo']) {
+  assert.deepEqual(validarComandoDaMoldura({ tipo: 'gesto', lados: MOVER, dx: 12.5, dy: -3 }), {
+    tipo: 'gesto',
+    lados: MOVER,
+    dx: 12.5,
+    dy: -3,
+  });
+  for (const t of [
+    'gesto-inicio',
+    'gesto-fim',
+    'esconder',
+    'maximizar',
+    'fechar',
+    'ligar',
+    'ligar-aqui',
+    'cancelar-ligar',
+    'cracha',
+    'passar-contexto',
+    'receber-memoria',
+    'chat-completo',
+    'copiar-de-novo',
+  ]) {
     assert.deepEqual(validarComandoDaMoldura({ tipo: t, id: 'claude-2' }), { tipo: t });
   }
-  assert.deepEqual(validarComandoDaMoldura({ tipo: 'modo-do-grupo', modo: 'memoria-unica', chat: 'gemini-2' }), { tipo: 'modo-do-grupo', modo: 'memoria-unica' });
+  assert.deepEqual(validarComandoDaMoldura({ tipo: 'modo-do-grupo', modo: 'memoria-unica', chat: 'gemini-2' }), {
+    tipo: 'modo-do-grupo',
+    modo: 'memoria-unica',
+  });
   assert.equal(validarComandoDaMoldura({ tipo: 'modo-do-grupo', modo: 'comparar' }), null);
   const ruins = [
     { tipo: 'gesto', lados: MOVER, dx: Number.NaN, dy: 0 },
@@ -94,20 +170,62 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   const id = '0f8c2a9e-1b7d-4c3a-9e2f-5d6b7a8c9d0e';
   assert.deepEqual(validarComandoDoPainel({ tipo: 'aprovar', id, extra: 1 }), { tipo: 'aprovar', id });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'recusar', id }), { tipo: 'recusar', id });
-  for (const tipo of ['testar-adaptadores', 'testar-anexo', 'medir-modelos', 'esquecer-arrumacao']) assert.deepEqual(validarComandoDoPainel({ tipo, arquivo: '/etc/passwd' }), { tipo });
-  assert.deepEqual(validarComandoDoPainel({ tipo: 'limpar-memoria', chat: 'claude-2', tudo: true }), { tipo: 'limpar-memoria', chat: 'claude-2' });
-  assert.deepEqual(validarComandoDoPainel({ tipo: 'adicionar-chat', ia: 'gemini', extra: 1 }), { tipo: 'adicionar-chat', ia: 'gemini' });
-  assert.deepEqual(validarComandoDoPainel({ tipo: 'copiar-memoria', chat: 'gemini-1' }), { tipo: 'copiar-memoria', chat: 'gemini-1' });
+  for (const tipo of ['testar-adaptadores', 'testar-anexo', 'medir-modelos', 'esquecer-arrumacao'])
+    assert.deepEqual(validarComandoDoPainel({ tipo, arquivo: '/etc/passwd' }), { tipo });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'limpar-memoria', chat: 'claude-2', tudo: true }), {
+    tipo: 'limpar-memoria',
+    chat: 'claude-2',
+  });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'adicionar-chat', ia: 'gemini', extra: 1 }), {
+    tipo: 'adicionar-chat',
+    ia: 'gemini',
+  });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'copiar-memoria', chat: 'gemini-1' }), {
+    tipo: 'copiar-memoria',
+    chat: 'gemini-1',
+  });
   assert.equal(validarComandoDoPainel({ tipo: 'copiar-memoria' }), null);
-  for (const acao of ['mostrar', 'esconder', 'maximizar', 'fechar', 'cracha', 'passar-contexto', 'chat-completo', 'copiar-de-novo', 'receber-memoria']) {
-    assert.deepEqual(validarComandoDoPainel({ tipo: 'chat', id: 'claude-1', acao }), { tipo: 'chat', id: 'claude-1', acao });
+  for (const acao of [
+    'mostrar',
+    'esconder',
+    'maximizar',
+    'fechar',
+    'cracha',
+    'passar-contexto',
+    'chat-completo',
+    'copiar-de-novo',
+    'receber-memoria',
+  ]) {
+    assert.deepEqual(validarComandoDoPainel({ tipo: 'chat', id: 'claude-1', acao }), {
+      tipo: 'chat',
+      id: 'claude-1',
+      acao,
+    });
   }
-  assert.deepEqual(validarComandoDoPainel({ tipo: 'ligar', de: 'claude-1', para: 'gemini-2' }), { tipo: 'ligar', de: 'claude-1', para: 'gemini-2' });
-  assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'delegar' }), { tipo: 'modo-da-janela', modo: 'delegar' });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'ligar', de: 'claude-1', para: 'gemini-2' }), {
+    tipo: 'ligar',
+    de: 'claude-1',
+    para: 'gemini-2',
+  });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-da-janela', modo: 'delegar' }), {
+    tipo: 'modo-da-janela',
+    modo: 'delegar',
+  });
   assert.deepEqual(validarComandoDoPainel({ tipo: 'aba', aba: 'config' }), { tipo: 'aba', aba: 'config' });
-  assert.deepEqual(validarComandoDoPainel({ tipo: 'ler-modelos', id: 'claude-1' }), { tipo: 'ler-modelos', id: 'claude-1' });
-  assert.deepEqual(validarComandoDoPainel({ tipo: 'escolher-modelo', id: 'claude-1', nome: 'Opus 5.5' }), { tipo: 'escolher-modelo', id: 'claude-1', nome: 'Opus 5.5' });
-  for (const x of [{ tipo: 'escolher-modelo', id: 'claude-1', nome: ' ' }, { tipo: 'escolher-modelo', id: 'claude-1', nome: 'x'.repeat(101) }, { tipo: 'ler-modelos' }]) {
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'ler-modelos', id: 'claude-1' }), {
+    tipo: 'ler-modelos',
+    id: 'claude-1',
+  });
+  assert.deepEqual(validarComandoDoPainel({ tipo: 'escolher-modelo', id: 'claude-1', nome: 'Opus 5.5' }), {
+    tipo: 'escolher-modelo',
+    id: 'claude-1',
+    nome: 'Opus 5.5',
+  });
+  for (const x of [
+    { tipo: 'escolher-modelo', id: 'claude-1', nome: ' ' },
+    { tipo: 'escolher-modelo', id: 'claude-1', nome: 'x'.repeat(101) },
+    { tipo: 'ler-modelos' },
+  ]) {
     assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x).slice(0, 60));
   }
   assert.equal(validarComandoDoPainel({ tipo: 'aba', aba: 'x' }), null);
@@ -121,15 +239,27 @@ test('comando do painel: aprovar e recusar com id de envio; linhas com dois chat
   ]) {
     assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x));
   }
-  for (const x of [{ tipo: 'limpar-memoria' }, { tipo: 'limpar-memoria', chat: 'grok-1' }, { tipo: 'limpar-memoria', chat: 7 }]) {
+  for (const x of [
+    { tipo: 'limpar-memoria' },
+    { tipo: 'limpar-memoria', chat: 'grok-1' },
+    { tipo: 'limpar-memoria', chat: 7 },
+  ]) {
     assert.equal(validarComandoDoPainel(x), null, JSON.stringify(x));
   }
   for (const tipo of ['pausar-linha', 'retomar-linha', 'desligar']) {
-    assert.deepEqual(validarComandoDoPainel({ tipo, a: 'claude-1', b: 'gemini-2' }), { tipo, a: 'claude-1', b: 'gemini-2' });
+    assert.deepEqual(validarComandoDoPainel({ tipo, a: 'claude-1', b: 'gemini-2' }), {
+      tipo,
+      a: 'claude-1',
+      b: 'gemini-2',
+    });
   }
   assert.deepEqual(validarComandoDoPainel({ tipo: 'fechar-painel' }), { tipo: 'fechar-painel' });
   for (const modo of ['agente', 'memoria-unica']) {
-    assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-do-grupo', chat: 'gemini-1', modo, a: 'x' }), { tipo: 'modo-do-grupo', chat: 'gemini-1', modo });
+    assert.deepEqual(validarComandoDoPainel({ tipo: 'modo-do-grupo', chat: 'gemini-1', modo, a: 'x' }), {
+      tipo: 'modo-do-grupo',
+      chat: 'gemini-1',
+      modo,
+    });
   }
   const ruins = [
     { tipo: 'modo-do-grupo', chat: 'gemini-1' },

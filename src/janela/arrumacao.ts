@@ -34,13 +34,15 @@ export function escreverArrumacao(a: Arrumacao): string {
 const objeto = (x: unknown): Record<string, unknown> | null =>
   typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null;
 
-const pixels = (x: unknown, minimo: number): x is number => typeof x === 'number' && Number.isFinite(x) && x >= minimo && x <= MAXIMO_DE_PIXELS;
+const pixels = (x: unknown, minimo: number): x is number =>
+  typeof x === 'number' && Number.isFinite(x) && x >= minimo && x <= MAXIMO_DE_PIXELS;
 
 function retangulo(x: unknown): Retangulo | null {
   const o = objeto(x);
   if (o === null) return null;
   const { x: px, y, width, height } = o;
-  if (!pixels(px, -MAXIMO_DE_PIXELS) || !pixels(y, -MAXIMO_DE_PIXELS) || !pixels(width, 1) || !pixels(height, 1)) return null;
+  if (!pixels(px, -MAXIMO_DE_PIXELS) || !pixels(y, -MAXIMO_DE_PIXELS) || !pixels(width, 1) || !pixels(height, 1))
+    return null;
   return { x: px, y, width, height };
 }
 
@@ -90,12 +92,14 @@ export function lerArrumacao(texto: string): Arrumacao | null {
   }
 
   const listaDeMemoria = o['memoriaUnica'];
-  if (!Array.isArray(listaDeMemoria) || !listaDeMemoria.every((id) => typeof id === 'string' && ids.has(id))) return null;
+  if (!Array.isArray(listaDeMemoria) || !listaDeMemoria.every((id) => typeof id === 'string' && ids.has(id)))
+    return null;
 
   let janela: Arrumacao['janela'] = null;
   if (o['janela'] !== null) {
     const oj = objeto(o['janela']);
-    if (oj === null || !pixels(oj['width'], 200) || !pixels(oj['height'], 150) || typeof oj['maximizada'] !== 'boolean') return null;
+    if (oj === null || !pixels(oj['width'], 200) || !pixels(oj['height'], 150) || typeof oj['maximizada'] !== 'boolean')
+      return null;
     janela = { width: oj['width'], height: oj['height'], maximizada: oj['maximizada'] };
   }
 

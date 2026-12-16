@@ -37,7 +37,8 @@ const relogioReal: Relogio = {
   esperar: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
-type Operacao = 'abrirConversaNova' | 'escrever' | 'enviar' | 'lerUltimaResposta' | 'estaGerando' | 'lerUltimaPergunta' | 'anexar';
+type Operacao =
+  'abrirConversaNova' | 'escrever' | 'enviar' | 'lerUltimaResposta' | 'estaGerando' | 'lerUltimaPergunta' | 'anexar';
 
 /** Erro de elemento: carrega o nome do elemento que falhou ('caixa', 'resposta', 'parar'...). */
 export class ErroElemento extends Error {
@@ -231,7 +232,9 @@ export class AdaptadorWeb implements AdaptadorDoSite {
   // As duas medições ficam fora do registrar: diagnóstico que falha não acende o semáforo.
   raioX(procurar: string): Promise<unknown> {
     const { caixa, parar } = this.site;
-    return this.pagina.executar(scriptRaioX({ procurar, caixa, parar, resposta: seletoresDeResposta(this.site.resposta) }));
+    return this.pagina.executar(
+      scriptRaioX({ procurar, caixa, parar, resposta: seletoresDeResposta(this.site.resposta) }),
+    );
   }
 
   async botoesPertoDaCaixa(): Promise<readonly string[] | null> {
@@ -252,9 +255,14 @@ export class AdaptadorWeb implements AdaptadorDoSite {
   async anexar(arquivo: ArquivoDeTexto): Promise<void> {
     await this.registrar('anexar', 'anexo', async () => {
       const procurar = arquivo.nome.replace(/\.[^.]+$/, '');
-      if (procurar.length < 6) throw new ErroElemento('anexo', this.ia, `nome curto demais pra conferir: ${JSON.stringify(arquivo.nome)}`);
+      if (procurar.length < 6)
+        throw new ErroElemento('anexo', this.ia, `nome curto demais pra conferir: ${JSON.stringify(arquivo.nome)}`);
       if ((await this.olharAnexo(procurar)).cadeias.length > 0) {
-        throw new ErroElemento('anexo', this.ia, `já tem um "${procurar}" na página; não dá pra conferir se este apareceu`);
+        throw new ErroElemento(
+          'anexo',
+          this.ia,
+          `já tem um "${procurar}" na página; não dá pra conferir se este apareceu`,
+        );
       }
       const t = await this.tentarAnexar(this.site.anexar, arquivo);
       if (!t.disparou) throw new ErroElemento('anexo', this.ia, t.detalhe);
@@ -262,7 +270,11 @@ export class AdaptadorWeb implements AdaptadorDoSite {
       for (;;) {
         if ((await this.olharAnexo(procurar)).cadeias.length > 0) return;
         if (this.relogio.agora() - inicio >= ESPERA_ANEXO_MS) {
-          throw new ErroElemento('anexo', this.ia, `o arquivo não apareceu na caixa em ${ESPERA_ANEXO_MS / 1000} s (${t.detalhe})`);
+          throw new ErroElemento(
+            'anexo',
+            this.ia,
+            `o arquivo não apareceu na caixa em ${ESPERA_ANEXO_MS / 1000} s (${t.detalhe})`,
+          );
         }
         await this.relogio.esperar(PASSO_ESPERA_MS);
       }
@@ -273,7 +285,12 @@ export class AdaptadorWeb implements AdaptadorDoSite {
   // luz do semáforo não fica vermelha por causa dela.
   async lerConversa(): Promise<readonly MensagemDaConversa[]> {
     const r = (await this.pagina.executar(
-      scriptColherConversa({ pergunta: this.site.pergunta, resposta: this.site.resposta, somenteContar: false, limiteMs: LIMITE_DA_COLHEITA_MS }),
+      scriptColherConversa({
+        pergunta: this.site.pergunta,
+        resposta: this.site.resposta,
+        somenteContar: false,
+        limiteMs: LIMITE_DA_COLHEITA_MS,
+      }),
     )) as { resumo?: ResumoDaColheita; mensagens?: unknown } | null;
     if (r === null || typeof r !== 'object' || r.resumo === undefined || !Array.isArray(r.mensagens)) {
       throw new ErroElemento('conversa', this.ia, 'o script de ler a conversa devolveu algo inesperado');
@@ -281,7 +298,12 @@ export class AdaptadorWeb implements AdaptadorDoSite {
     this.colheita = r.resumo;
     const ehMensagem = (m: unknown): m is MensagemDaConversa => {
       const o = m as Partial<MensagemDaConversa> | null;
-      return o !== null && typeof o === 'object' && (o.autor === 'usuario' || o.autor === 'ia') && typeof o.texto === 'string';
+      return (
+        o !== null &&
+        typeof o === 'object' &&
+        (o.autor === 'usuario' || o.autor === 'ia') &&
+        typeof o.texto === 'string'
+      );
     };
     return r.mensagens.filter(ehMensagem).map((m) => ({ autor: m.autor, texto: m.texto }));
   }
@@ -384,7 +406,9 @@ export class AdaptadorWeb implements AdaptadorDoSite {
 
   // O teste do anexo também fica fora do registrar: é medição, não operação do núcleo.
   async tentarAnexar(jeito: JeitoDeAnexar, arquivo: ArquivoDeTexto): Promise<TentativaDeAnexo> {
-    const r = (await this.pagina.executar(scriptAnexar(this.site.caixa, jeito, arquivo))) as Partial<TentativaDeAnexo> | null;
+    const r = (await this.pagina.executar(
+      scriptAnexar(this.site.caixa, jeito, arquivo),
+    )) as Partial<TentativaDeAnexo> | null;
     if (typeof r?.disparou !== 'boolean' || typeof r.detalhe !== 'string') {
       throw new ErroElemento('anexo', this.ia, 'o script de anexar devolveu algo inesperado');
     }

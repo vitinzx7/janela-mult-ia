@@ -19,8 +19,7 @@ const tokens = estimarTokens;
 const overhead = (texto: string, util: string): number => tokens(texto) - tokens(util);
 
 function exemplos() {
-  const resultado = (como: textos.FimDoPedido) =>
-    textos.resultado({ de: NOME, como, texto: RESPOSTA, codigoNovo: N });
+  const resultado = (como: textos.FimDoPedido) => textos.resultado({ de: NOME, como, texto: RESPOSTA, codigoNovo: N });
   return {
     instrucaoComDestinos: textos.instrucao([
       { nome: NOME, codigo: K1 },
@@ -51,13 +50,19 @@ test('custo do protocolo: tokens estimados por tipo de envio e overhead do pedid
     'sem texto': tokens(e.resultadoSemTexto),
   };
 
-  t.diagnostic(`instrucao: ${tokens(e.instrucaoComDestinos)} tokens com 2 destinos; ${tokens(e.instrucaoSemDestino)} sem destino`);
+  t.diagnostic(
+    `instrucao: ${tokens(e.instrucaoComDestinos)} tokens com 2 destinos; ${tokens(e.instrucaoSemDestino)} sem destino`,
+  );
   t.diagnostic(`pedir-contexto: ${tokens(e.pedirNecessario)} (necessario); ${tokens(e.pedirTudo)} (tudo)`);
-  t.diagnostic(`instrucao curta de recusa: ${tokens(e.recusaPedido)} (pedido); ${tokens(e.recusaResultado)} (resultado)`);
+  t.diagnostic(
+    `instrucao curta de recusa: ${tokens(e.recusaPedido)} (pedido); ${tokens(e.recusaResultado)} (resultado)`,
+  );
   t.diagnostic(`pedido: overhead ${overheadPedido} tokens sobre o conteúdo`);
   t.diagnostic(`contexto: overhead ${overheadContexto} tokens sobre o conteúdo`);
   t.diagnostic(
-    `resultado: overhead ${Object.entries(overheadResultado).map(([como, n]) => `${n} (${como})`).join('; ')}`,
+    `resultado: overhead ${Object.entries(overheadResultado)
+      .map(([como, n]) => `${n} (${como})`)
+      .join('; ')}`,
   );
 
   assert.ok(tokens(e.instrucaoComDestinos) <= 150);

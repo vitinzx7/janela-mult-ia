@@ -46,7 +46,11 @@ export class Estado {
       linhas: Object.freeze([...this.linhas.values()].map((l) => Object.freeze({ ...l }))),
       grupos: Object.freeze(
         this.componentes().map((chats) =>
-          Object.freeze({ chats: Object.freeze(chats), mestre: this.mestreEntre(chats), modo: this.modoDe(chats[0] ?? '') }),
+          Object.freeze({
+            chats: Object.freeze(chats),
+            mestre: this.mestreEntre(chats),
+            modo: this.modoDe(chats[0] ?? ''),
+          }),
         ),
       ),
     });
@@ -74,7 +78,8 @@ export class Estado {
     if (this.linhas.has(chave(de, para))) return erro(`${de} e ${para} já estão ligados.`);
 
     // O modo do grupo que nasce: o de onde a linha saiu; chat sozinho não tem modo e entra no do outro.
-    const modo = this.linhasDe(de).length > 0 ? this.modoDe(de) : this.linhasDe(para).length > 0 ? this.modoDe(para) : 'agente';
+    const modo =
+      this.linhasDe(de).length > 0 ? this.modoDe(de) : this.linhasDe(para).length > 0 ? this.modoDe(para) : 'agente';
     const efeitos: Efeito[] = [];
     const mestreDe = this.mestreDoGrupo(de);
     const mestrePara = this.mestreDoGrupo(para);
@@ -93,7 +98,8 @@ export class Estado {
     }
 
     const mestre = this.mestreDoGrupo(de);
-    if (mestre === de || mestre === para) efeitos.push({ tipo: 'abrir-conversa-nova', chat: mestre === de ? para : de });
+    if (mestre === de || mestre === para)
+      efeitos.push({ tipo: 'abrir-conversa-nova', chat: mestre === de ? para : de });
     return ok(efeitos);
   }
 
@@ -161,10 +167,18 @@ export class Estado {
   passarContexto(id: ChatId): Resultado<Efeitos> {
     if (!this.aberto(id)) return erro(`O chat ${id} está fechado.`);
     const mestre = this.mestreDoGrupo(id);
-    if (this.modoDe(id) !== 'agente' || mestre === null) return erro('Passar contexto é do modo agente, num grupo com mestre (★).');
+    if (this.modoDe(id) !== 'agente' || mestre === null)
+      return erro('Passar contexto é do modo agente, num grupo com mestre (★).');
     if (mestre === id) return erro('O mestre não passa contexto pra ele mesmo; escolha um chat ligado a ele.');
     if (!this.linhaAtiva(mestre, id)) return erro('Esse chat não está ligado direto ao mestre por uma linha ativa.');
-    return ok([{ tipo: 'pedir-contexto-de-entrada', de: mestre, para: id, quanto: this.modo === 'comparar' ? 'tudo' : 'necessario' }]);
+    return ok([
+      {
+        tipo: 'pedir-contexto-de-entrada',
+        de: mestre,
+        para: id,
+        quanto: this.modo === 'comparar' ? 'tudo' : 'necessario',
+      },
+    ]);
   }
 
   /** Dá pra passar contexto pra esse chat agora (o botão aparece só quando dá). */

@@ -7,7 +7,8 @@ export const TEXTO_DO_TESTE = `Teste da Janela Multi-IA.\nResponda só ${RESPOST
 export const TEMPO_POR_PASSO_MS = 60_000;
 export const TEMPO_DA_RESPOSTA_MS = 120_000;
 
-export type NomeDoPasso = 'abrir-conversa-nova' | 'escrever' | 'enviar' | 'esperar-resposta' | 'ler-resposta' | 'ler-pergunta';
+export type NomeDoPasso =
+  'abrir-conversa-nova' | 'escrever' | 'enviar' | 'esperar-resposta' | 'ler-resposta' | 'ler-pergunta';
 
 export interface ResultadoDoPasso {
   readonly passo: NomeDoPasso;
@@ -163,7 +164,11 @@ export async function testarAdaptador(
     aoPasso(r);
     return r.ok;
   };
-  const passo = async (nome: NomeDoPasso, fazer: () => Promise<string>, limiteMs = TEMPO_POR_PASSO_MS): Promise<boolean> => {
+  const passo = async (
+    nome: NomeDoPasso,
+    fazer: () => Promise<string>,
+    limiteMs = TEMPO_POR_PASSO_MS,
+  ): Promise<boolean> => {
     try {
       const detalhe = await comTempoLimite(fazer(), relogioDeLimite, limiteMs, nome);
       return registrar({ passo: nome, ok: true, detalhe });
@@ -173,36 +178,51 @@ export async function testarAdaptador(
   };
 
   let antes: string | null = null;
-  if (!(await passo('abrir-conversa-nova', async () => {
-    await adaptador.abrirConversaNova();
-    antes = await adaptador.lerUltimaResposta();
-    return 'conversa nova aberta';
-  }))) return feitos;
-  if (!(await passo('escrever', async () => {
-    await adaptador.escrever(TEXTO_DO_TESTE);
-    return 'texto digitado na caixa';
-  }))) return feitos;
-  if (!(await passo('enviar', async () => {
-    await adaptador.enviar();
-    return 'enviado';
-  }))) return feitos;
+  if (
+    !(await passo('abrir-conversa-nova', async () => {
+      await adaptador.abrirConversaNova();
+      antes = await adaptador.lerUltimaResposta();
+      return 'conversa nova aberta';
+    }))
+  )
+    return feitos;
+  if (
+    !(await passo('escrever', async () => {
+      await adaptador.escrever(TEXTO_DO_TESTE);
+      return 'texto digitado na caixa';
+    }))
+  )
+    return feitos;
+  if (
+    !(await passo('enviar', async () => {
+      await adaptador.enviar();
+      return 'enviado';
+    }))
+  )
+    return feitos;
 
   // A espera tem o plano B do próprio vigia; o limite de fora é só a rede de segurança.
-  const esperou = await passo('esperar-resposta', async () => {
-    const espiao = observador === undefined ? null : new Espiao(adaptador, relogio, observador);
-    const f = await vigiarAteTerminar({
-      adaptador: espiao ?? adaptador,
-      terminou: contemOK,
-      respostaAntes: antes,
-      relogio,
-      opcoes: { tempoMaximoMs: TEMPO_DA_RESPOSTA_MS },
-    });
-    espiao?.encerrar(f);
-    if (f.como !== 'marca') {
-      throw new Error(`terminou como "${f.como}" (a resposta não trouxe ${RESPOSTA_ESPERADA})${f.ultimoErro ? `; último erro: ${f.ultimoErro}` : ''}`);
-    }
-    return `resposta com ${RESPOSTA_ESPERADA} em ${f.duracaoMs} ms`;
-  }, TEMPO_DA_RESPOSTA_MS + TEMPO_POR_PASSO_MS);
+  const esperou = await passo(
+    'esperar-resposta',
+    async () => {
+      const espiao = observador === undefined ? null : new Espiao(adaptador, relogio, observador);
+      const f = await vigiarAteTerminar({
+        adaptador: espiao ?? adaptador,
+        terminou: contemOK,
+        respostaAntes: antes,
+        relogio,
+        opcoes: { tempoMaximoMs: TEMPO_DA_RESPOSTA_MS },
+      });
+      espiao?.encerrar(f);
+      if (f.como !== 'marca') {
+        throw new Error(
+          `terminou como "${f.como}" (a resposta não trouxe ${RESPOSTA_ESPERADA})${f.ultimoErro ? `; último erro: ${f.ultimoErro}` : ''}`,
+        );
+      }
+      return `resposta com ${RESPOSTA_ESPERADA} em ${f.duracaoMs} ms`;
+    },
+    TEMPO_DA_RESPOSTA_MS + TEMPO_POR_PASSO_MS,
+  );
   if (!esperou) return feitos;
 
   await passo('ler-resposta', async () => {
@@ -214,7 +234,8 @@ export async function testarAdaptador(
     const p = await adaptador.lerUltimaPergunta();
     if (p === null) throw new Error('não achei a pergunta enviada');
     // O texto é o do teste (nosso), então pode ir pro log quando vier diferente.
-    if (linhasDe(p) !== linhasDe(TEXTO_DO_TESTE)) throw new Error(`leu outra coisa: ${JSON.stringify(p.length > 120 ? p.slice(0, 120) + '…' : p)}`);
+    if (linhasDe(p) !== linhasDe(TEXTO_DO_TESTE))
+      throw new Error(`leu outra coisa: ${JSON.stringify(p.length > 120 ? p.slice(0, 120) + '…' : p)}`);
     return 'leu a pergunta igual ao texto enviado';
   });
   return feitos;

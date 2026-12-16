@@ -8,7 +8,18 @@ import { FilaDeAprovacao } from './fila';
 import { acharBlocos, gerarMarca, removerPronto, terminouComMarca } from './marcas';
 import { emTrocas, Memoria, ObservadorDeTrocas, type Leitura, type Troca } from './memoria';
 import * as textos from './textos';
-import type { Adaptador, ChatId, Efeito, EnvioPendente, FotoDoEstado, MensagemDaConversa, Modo, ModoDoGrupo, Relogio, Resultado } from './tipos';
+import type {
+  Adaptador,
+  ChatId,
+  Efeito,
+  EnvioPendente,
+  FotoDoEstado,
+  MensagemDaConversa,
+  Modo,
+  ModoDoGrupo,
+  Relogio,
+  Resultado,
+} from './tipos';
 import { vigiarAteTerminar, type OpcoesVigia } from './vigia';
 
 type TipoMarca = 'pedido' | 'contexto' | 'pronto';
@@ -210,7 +221,10 @@ export class Nucleo {
     const texto =
       trocas.length === 0
         ? ''
-        : textos.memoria(trocas.map((t) => ({ de: this.nome(t.chat), pergunta: t.pergunta, resposta: t.resposta })), 'inteiro');
+        : textos.memoria(
+            trocas.map((t) => ({ de: this.nome(t.chat), pergunta: t.pergunta, resposta: t.resposta })),
+            'inteiro',
+          );
     return { trocas: trocas.length, texto };
   }
 
@@ -288,7 +302,12 @@ export class Nucleo {
         const conversa = adaptador.conversaAtual();
         leitura = gerando
           ? { gerando, pergunta: null, resposta: null, conversa }
-          : { gerando, resposta: await adaptador.lerUltimaResposta(), pergunta: await adaptador.lerUltimaPergunta(), conversa };
+          : {
+              gerando,
+              resposta: await adaptador.lerUltimaResposta(),
+              pergunta: await adaptador.lerUltimaPergunta(),
+              conversa,
+            };
       } catch {
         // Leitura que falha fica pra próxima varredura; a saúde do adaptador aparece no semáforo.
         continue;
@@ -359,7 +378,11 @@ export class Nucleo {
     } finally {
       this.anexando.delete(id);
     }
-    this.memoria.anexou(id, trocas.map((t) => t.id), como === 'inteiro');
+    this.memoria.anexou(
+      id,
+      trocas.map((t) => t.id),
+      como === 'inteiro',
+    );
     this.avisar();
     return { ok: true, valor: { trocas: trocas.length, tokens: estimarTokens(conteudo) } };
   }
@@ -433,7 +456,9 @@ export class Nucleo {
     }
     // Entre dois chats, só passa por linha ativa: pausar para de repassar nos dois sentidos.
     if (envio.origem !== null && !this.estado.linhaAtiva(envio.origem, envio.destino)) {
-      return erro(`A linha entre ${this.nome(envio.origem)} e ${this.nome(envio.destino)} está pausada; o envio continua na fila.`);
+      return erro(
+        `A linha entre ${this.nome(envio.origem)} e ${this.nome(envio.destino)} está pausada; o envio continua na fila.`,
+      );
     }
 
     this.enviando.add(id);
@@ -549,7 +574,9 @@ export class Nucleo {
         return;
       case 'revogar-marcas-entre':
         this.revogar(
-          (r) => (r.principal === efeito.a && r.destino === efeito.b) || (r.principal === efeito.b && r.destino === efeito.a),
+          (r) =>
+            (r.principal === efeito.a && r.destino === efeito.b) ||
+            (r.principal === efeito.b && r.destino === efeito.a),
         );
         return;
       case 'descartar-envios':

@@ -2,7 +2,12 @@
 // import/export, e dentro de uma função pra não colidir com os nomes da mesa (ui.ts), que compila
 // junto. Os tipos espelham src/janela/ipc.ts e src/janela/mesa.ts.
 (() => {
-  interface LadosUi { cima: boolean; baixo: boolean; esquerda: boolean; direita: boolean }
+  interface LadosUi {
+    cima: boolean;
+    baixo: boolean;
+    esquerda: boolean;
+    direita: boolean;
+  }
   interface EstadoUi {
     rotulo: string;
     ia: string;
@@ -40,7 +45,8 @@
     const cantoD = x >= w - CANTO;
     const cantoC = y < CANTO;
     const cantoB = y >= h - CANTO;
-    if ((cantoE || cantoD) && (cantoC || cantoB)) return { esquerda: cantoE, direita: cantoD, cima: cantoC, baixo: cantoB };
+    if ((cantoE || cantoD) && (cantoC || cantoB))
+      return { esquerda: cantoE, direita: cantoD, cima: cantoC, baixo: cantoB };
     const l = { esquerda: x < perto, direita: x >= w - perto, cima: y < perto, baixo: y >= h - perto };
     if (l.esquerda || l.direita || l.cima || l.baixo) return l;
     if (y < medidas.alturaTitulo) return { esquerda: false, direita: false, cima: false, baixo: false };
@@ -117,7 +123,8 @@
     }
   });
 
-  for (const fim of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) document.body.addEventListener(fim, terminar);
+  for (const fim of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+    document.body.addEventListener(fim, terminar);
 
   // O "⋯" abre ali mesmo, na barra de título, as ações que não precisam ficar à vista. Escolher uma fecha.
   let menuAberto = false;
@@ -188,7 +195,8 @@
     } else document.body.title = '';
     mostrarSe('mestre', e.mestre);
     mostrarSe('modo', e.grupo !== null);
-    for (const b of document.querySelectorAll<HTMLButtonElement>('#modo button')) b.classList.toggle('ativo', b.dataset['modo'] === e.grupo?.modo);
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#modo button'))
+      b.classList.toggle('ativo', b.dataset['modo'] === e.grupo?.modo);
     // Os plugues das linhas, na borda virada pro outro chat (o cabo sai dali, pela mesa).
     const plugues = document.getElementById('plugues');
     if (plugues) {
@@ -205,12 +213,17 @@
     const max = document.getElementById('maximizar');
     if (max) {
       max.textContent = e.maximizado ? '❐' : '▢';
-      max.title = e.maximizado ? 'Restaurar o tamanho (ou dois cliques na barra de título)' : 'Maximizar: ocupar a janela toda (ou dois cliques na barra de título)';
+      max.title = e.maximizado
+        ? 'Restaurar o tamanho (ou dois cliques na barra de título)'
+        : 'Maximizar: ocupar a janela toda (ou dois cliques na barra de título)';
     }
     mostrarSe('acoes', menuAberto);
     mostrarSe('mais', e.ligacao === 'nenhum')?.classList.toggle('ativo', menuAberto);
     mostrarSe('cancelar', e.ligacao === 'origem');
-    const aqui = mostrarSe('ligar-aqui', e.ligacao === 'pode-receber' || e.ligacao === 'ja-ligado') as HTMLButtonElement | null;
+    const aqui = mostrarSe(
+      'ligar-aqui',
+      e.ligacao === 'pode-receber' || e.ligacao === 'ja-ligado',
+    ) as HTMLButtonElement | null;
     if (aqui) {
       aqui.disabled = e.ligacao === 'ja-ligado';
       aqui.textContent = e.ligacao === 'ja-ligado' ? 'já ligado' : 'ligar aqui';
