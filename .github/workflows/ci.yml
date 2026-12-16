@@ -1,0 +1,49 @@
+name: CI
+
+# Roda em todo PR e em todo push na main, pra a main nunca ficar vermelha sem a gente ver.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Menor privilégio: o job só lê o código. Sem permissão de escrita, um passo comprometido não mexe no repo.
+permissions:
+  contents: read
+
+# Um push novo no mesmo PR cancela a rodada antiga, pra não gastar minutos à toa.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Typecheck e testes não abrem o Electron, então não precisa baixar o binário dele (~100 MB).
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # O job não dá push, então não deixa o token salvo na config do git.
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          # O mesmo major do @types/node do package.json.
+          node-version: 22
+          cache: npm
+
+      # npm ci instala exatamente o que está no package-lock.json (npm install pode mudar versões).
+      - run: npm ci
+
+      # Biome em modo CI: lint e formatação, só lê, não corrige. Falha se algum .ts estiver fora do padrão.
+      - name: Lint e formatação
+        run: npm run check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # O npm test já faz o build antes. O test:electron fica de fora (precisa de tela virtual).
+      - name: Testes
+        run: npm test
