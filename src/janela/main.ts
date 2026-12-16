@@ -1,5 +1,6 @@
 import { app, BaseWindow, clipboard, ipcMain, Menu, screen, session, shell, View, WebContentsView } from 'electron';
 import type { IpcMainInvokeEvent, Session, WebContents } from 'electron';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,6 +45,7 @@ import { ALTURA_TITULO, BORDA, Mesa, areaDaPagina, type ChatArrumado, type ChatI
 import { opcoesDaBarra, opcoesDoPainel, PARTICAO_BARRA, PARTICAO_IAS } from './opcoes';
 import { descreverLuz, INTERVALO_SEMAFORO_MS, Semaforo } from './semaforo';
 import type { FonteDoPainel } from './semaforo';
+import { escolherNavegador, type EscolhaDeNavegador } from './navegador';
 import { decidirAbertura, SITES } from './sites';
 import { comTempoLimite, relogioReal } from './tempo';
 import { RESPOSTA_ESPERADA, testarAdaptador } from './teste-adaptadores';
@@ -169,6 +171,54 @@ function configurarSessaoDaBarra(ses: Session): void {
   });
 }
 
+// ---------- navegador externo (links que saem dos chats) ----------
+
+/** Checa se um executável está no PATH (ou é um caminho absoluto executável). */
+function existeNoPath(comando: string): boolean {
+  try {
+    execFileSync('which', [comando], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Decidido uma vez por sessão (o PATH não muda enquanto o app roda). */
+let escolhaDoNavegador: EscolhaDeNavegador | null = null;
+
+function navegadorExterno(): EscolhaDeNavegador {
+  if (escolhaDoNavegador === null) {
+    escolhaDoNavegador = escolherNavegador(process.env['JANELA_NAVEGADOR'], existeNoPath);
+    const onde = escolhaDoNavegador.tipo === 'comando' ? escolhaDoNavegador.comando : 'navegador do sistema';
+    log('navegador externo:', onde, '-', escolhaDoNavegador.motivo);
+  }
+  return escolhaDoNavegador;
+}
+
+/**
+ * Abre um link externo no Edge (ou no comando da config), caindo pro navegador do sistema se não houver
+ * comando ou o spawn falhar. A url já é https validada (decidirAbertura) e vai como um argumento só do
+ * spawn (sem shell), então não há injeção de comando.
+ */
+function abrirExterno(url: string): void {
+  const escolha = navegadorExterno();
+  if (escolha.tipo === 'sistema') {
+    void shell.openExternal(url);
+    return;
+  }
+  try {
+    const filho = spawn(escolha.comando, [url], { detached: true, stdio: 'ignore' });
+    filho.once('error', (e) => {
+      log('navegador externo falhou, caindo pro do sistema:', mensagemDe(e));
+      void shell.openExternal(url);
+    });
+    filho.unref();
+  } catch (e) {
+    log('navegador externo falhou, caindo pro do sistema:', mensagemDe(e));
+    void shell.openExternal(url);
+  }
+}
+
 // ---------- páginas ----------
 
 function instrumentar(wc: WebContents, rotulo: string): void {
@@ -182,7 +232,7 @@ function instrumentar(wc: WebContents, rotulo: string): void {
         overrideBrowserWindowOptions: { width: 520, height: 720, webPreferences: opcoesDoPainel() },
       };
     }
-    if (dec.acao === 'externo') void shell.openExternal(d.url);
+    if (dec.acao === 'externo') abrirExterno(d.url);
     return { action: 'deny' };
   });
   wc.on('did-create-window', (filha) => instrumentar(filha.webContents, `${rotulo}/popup`));
