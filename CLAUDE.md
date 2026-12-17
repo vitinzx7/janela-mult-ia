@@ -157,7 +157,7 @@ A próxima onda só começa depois do meu merge na anterior. No máximo 3 thread
 - Nada logado: nenhuma thread testa com as minhas contas. O que depende do site real vira lista de testes no PR.
 - Onde este arquivo ou o plano diz que eu decido, a thread para e pergunta antes de seguir.
 - Todo PR traz: o que mudou, por quê, o que rodou (`npm run check`, `npm run typecheck` e `npm test`, os mesmos do CI), a lista de testes logados pra mim e as decisões pendentes.
-- Commits: Conventional Commits em português (`feat(nucleo): ...`, `docs: ...`), curtos, um por mudança lógica. Autor: eu, com o mesmo nome e e-mail dos commits da `main`. Sem `Co-Authored-By` e sem `Claude-Session`.
+- Commits: Conventional Commits em português (`feat(nucleo): ...`, `docs: ...`), um por mudança lógica. Título curto e um corpo breve (2 ou 3 linhas: o que mudou e por quê), que é o que aparece no "Extended description" do squash. Autor: eu, com o mesmo nome e e-mail dos commits da `main`. Sem `Co-Authored-By` e sem `Claude-Session`.
 - Merge: eu faço, com squash, e escrevo a mensagem final (ADR 0004).
 - Continua valendo: antes de mudar a arquitetura, pergunta.
 
