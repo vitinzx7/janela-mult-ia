@@ -8,6 +8,7 @@ import {
   scriptEstaGerando,
   scriptFocarCaixa,
   scriptLerUltimaMensagem,
+  scriptOpcoesDeForca,
 } from '../src/adaptadores/scripts';
 
 interface ElFalso {
@@ -123,6 +124,32 @@ test('caixa: acha a primeira visível; focar também foca', () => {
 test('seletor com aspas e barras passa inteiro (JSON.stringify)', () => {
   const s = 'div[contenteditable="true"][data-x="a\\"b"]';
   assert.equal(rodar(scriptAcharCaixa([s]), { [s]: [{}] }), s);
+});
+
+test('nível de raciocínio: lê só opções visíveis, estado marcado e botão do submenu', () => {
+  const seletor =
+    '[role="menuitemradio"], [role="option"], [role="radio"], [role="menuitem"], button, [role="button"], [role="combobox"]';
+  const elemento = (texto: string, checado: boolean) => ({
+    innerText: texto,
+    getAttribute: (nome: string) => (nome === 'aria-checked' && checado ? 'true' : null),
+    getBoundingClientRect: () => ({ left: 1, top: 2, width: 4, height: 6 }),
+  });
+  const r = JSON.parse(
+    JSON.stringify(
+      rodar(scriptOpcoesDeForca(), {
+        [seletor]: [
+          elemento('Médio', true),
+          elemento('Thinking level: High', false),
+          elemento('texto da conversa', false),
+        ],
+      }),
+    ),
+  ) as { niveis: { rotulo: string; marcada: boolean }[]; acionadores: { rotulo: string }[] };
+  assert.deepEqual(r.niveis, [
+    { rotulo: 'Médio', marcada: true, centro: { x: 3, y: 5 } },
+    { rotulo: 'Thinking level: High', marcada: false, centro: { x: 3, y: 5 } },
+  ]);
+  assert.deepEqual(r.acionadores, [{ rotulo: 'Thinking level: High', marcada: false, centro: { x: 3, y: 5 } }]);
 });
 
 test('contar: quantos elementos cada candidato acha', () => {

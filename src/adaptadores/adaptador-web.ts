@@ -18,6 +18,7 @@ import {
   scriptLimparCaixa,
   scriptOlharAnexo,
   scriptRaioX,
+  scriptOpcoesDeForca,
   type JeitoDeAnexar,
   type ResumoDaColheita,
 } from './scripts';
@@ -97,6 +98,8 @@ export interface AdaptadorDoSite extends Adaptador, MedidorDeAnexo {
    * modelo (o do ChatGPT é sempre "Select ChatGPT model"), abrindo de novo e vendo qual opção ficou marcada.
    */
   escolherModelo(nome: string): Promise<ModeloEscolhido>;
+  /** Ajusta e confirma o nível de raciocínio no Gemini. */
+  escolherForca(nome: string): Promise<ForcaEscolhida>;
 }
 
 export interface ModelosDoChat {
@@ -114,10 +117,45 @@ export interface ModeloEscolhido {
   readonly confirmado: boolean;
 }
 
+export interface ForcaEscolhida {
+  /** O que o seletor de modelo mostrava após a tentativa. */
+  readonly botao: string;
+  /** O nível solicitado apareceu marcado quando a janela reabriu o seletor. */
+  readonly confirmado: boolean;
+}
+
 interface OpcaoDeModelo {
   readonly rotulo: string;
   readonly marcada: boolean;
   readonly centro: { readonly x: number; readonly y: number };
+}
+
+interface OpcaoDeForca {
+  readonly rotulo: string;
+  readonly marcada: boolean;
+  readonly centro: { readonly x: number; readonly y: number };
+}
+
+interface ControlesDeForca {
+  readonly niveis: readonly OpcaoDeForca[];
+  readonly acionadores: readonly OpcaoDeForca[];
+}
+
+type NivelDeRaciocinio = 'baixo' | 'medio' | 'alto';
+
+function nivelDeRaciocinio(nome: string): NivelDeRaciocinio | null {
+  const normalizado = nome
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const palavras = normalizado.match(/[a-z0-9]+/g) ?? [];
+  const niveis = new Set<NivelDeRaciocinio>();
+  for (const palavra of palavras) {
+    if (palavra === 'low' || palavra === 'baixo' || palavra === 'baixa') niveis.add('baixo');
+    if (palavra === 'medium' || palavra === 'medio' || palavra === 'media') niveis.add('medio');
+    if (palavra === 'high' || palavra === 'alto' || palavra === 'alta') niveis.add('alto');
+  }
+  return niveis.size === 1 ? ([...niveis][0] ?? null) : null;
 }
 
 export interface MedidaDoSeletorDeModelo {
@@ -347,6 +385,36 @@ export class AdaptadorWeb implements AdaptadorDoSite {
     return { botao, confirmado: lido.atual === alvo.rotulo };
   }
 
+  async escolherForca(nome: string): Promise<ForcaEscolhida> {
+    if (this.ia !== 'gemini')
+      throw new ErroElemento('força', this.ia, 'a janela só ajusta o nível de raciocínio do Gemini');
+    const nivel = nivelDeRaciocinio(nome);
+    if (nivel === null) throw new ErroElemento('força', this.ia, `não reconheci o nível "${nome}"`);
+
+    await this.abrirSeletorDeModelo();
+    try {
+      let opcoes = await this.abrirOpcoesDeForca(nivel);
+      let alvo = opcoes.find((o) => nivelDeRaciocinio(o.rotulo) === nivel);
+      if (alvo === undefined)
+        throw new ErroElemento('força', this.ia, `não achei o nível "${nome}" no seletor de raciocínio`);
+      if (!alvo.marcada) {
+        await this.pagina.clicar(alvo.centro.x, alvo.centro.y);
+        await this.relogio.esperar(800);
+      }
+      await this.fecharMenuDeForca();
+
+      await this.abrirSeletorDeModelo();
+      opcoes = await this.abrirOpcoesDeForca(nivel);
+      alvo = opcoes.find((o) => nivelDeRaciocinio(o.rotulo) === nivel && o.marcada);
+      await this.fecharMenuDeForca();
+      const botao = (await this.botaoDoModelo())?.rotulo ?? '';
+      return { botao, confirmado: alvo !== undefined };
+    } catch (e) {
+      await this.fecharMenuDeForca();
+      throw e;
+    }
+  }
+
   private async botaoDoModelo(): Promise<{ rotulo: string; centro: { x: number; y: number } } | null> {
     const b = (await this.pagina.executar(scriptBotaoDoModelo(this.site.seletorDeModelo))) as {
       rotulo?: unknown;
@@ -374,6 +442,40 @@ export class AdaptadorWeb implements AdaptadorDoSite {
         ? [{ rotulo: x.rotulo, marcada: x.marcada === true, centro: { x: x.centro.x, y: x.centro.y } }]
         : [];
     });
+  }
+
+  private async controlesDeForca(): Promise<ControlesDeForca> {
+    const r = (await this.pagina.executar(scriptOpcoesDeForca())) as {
+      niveis?: unknown;
+      acionadores?: unknown;
+    } | null;
+    const ler = (bruto: unknown): OpcaoDeForca[] => {
+      if (!Array.isArray(bruto)) return [];
+      return bruto.flatMap((o: unknown) => {
+        const x = o as Partial<OpcaoDeForca> | null;
+        return typeof x?.rotulo === 'string' && typeof x.centro?.x === 'number' && typeof x.centro.y === 'number'
+          ? [{ rotulo: x.rotulo, marcada: x.marcada === true, centro: { x: x.centro.x, y: x.centro.y } }]
+          : [];
+      });
+    };
+    return { niveis: ler(r?.niveis), acionadores: ler(r?.acionadores) };
+  }
+
+  private async abrirOpcoesDeForca(nivel: NivelDeRaciocinio): Promise<readonly OpcaoDeForca[]> {
+    let controles = await this.controlesDeForca();
+    if (controles.niveis.some((o) => nivelDeRaciocinio(o.rotulo) === nivel)) return controles.niveis;
+    if (controles.acionadores.length !== 1) return controles.niveis;
+    const acionador = controles.acionadores[0];
+    if (acionador === undefined) return controles.niveis;
+    await this.pagina.clicar(acionador.centro.x, acionador.centro.y);
+    await this.relogio.esperar(300);
+    controles = await this.controlesDeForca();
+    return controles.niveis;
+  }
+
+  private async fecharMenuDeForca(): Promise<void> {
+    await this.pagina.teclar('Escape');
+    await this.relogio.esperar(300);
   }
 
   /** Fecha o menu se ele ainda estiver aberto (Esc). */

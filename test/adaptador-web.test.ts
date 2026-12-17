@@ -204,3 +204,70 @@ test('seletoresDeResposta: a mensagem e, quando há, o conteúdo dentro dela', (
     '.n',
   ]);
 });
+
+test('escolherForca no Gemini clica no nível pedido e confirma a opção marcada ao reabrir', async () => {
+  const { pagina, ad } = montar('gemini');
+  let leituras = 0;
+  pagina.responder = (tipo) => {
+    if (tipo === 'botao-modelo') return { rotulo: 'Gemini Pro', centro: { x: 10, y: 20 } };
+    if (tipo === 'opcoes-forca') {
+      const marcada = leituras++ > 0;
+      return {
+        niveis: [{ rotulo: 'Low', marcada, centro: { x: 30, y: 40 } }],
+        acionadores: [],
+      };
+    }
+    return [];
+  };
+
+  const r = await ad.escolherForca('baixo');
+  assert.deepEqual(r, { botao: 'Gemini Pro', confirmado: true });
+  assert.ok(pagina.chamadas.includes('clique:30,40'), 'clicou na opção do nível baixo');
+  assert.ok(pagina.chamadas.includes('tecla:Escape'), 'fechou o seletor antes de confirmar');
+});
+
+test('escolherForca abre o controle de raciocínio e não confirma uma opção que continua desmarcada', async () => {
+  const { pagina, ad } = montar('gemini');
+  let leitura = 0;
+  pagina.responder = (tipo) => {
+    if (tipo === 'botao-modelo') return { rotulo: 'Gemini Pro', centro: { x: 10, y: 20 } };
+    if (tipo === 'opcoes-forca') {
+      leitura++;
+      return leitura === 1
+        ? {
+            niveis: [{ rotulo: 'High', marcada: true, centro: { x: 30, y: 40 } }],
+            acionadores: [{ rotulo: 'Thinking level: High', marcada: true, centro: { x: 50, y: 60 } }],
+          }
+        : {
+            niveis: [
+              { rotulo: 'Low', marcada: false, centro: { x: 30, y: 40 } },
+              { rotulo: 'High', marcada: true, centro: { x: 70, y: 80 } },
+            ],
+            acionadores: [],
+          };
+    }
+    return [];
+  };
+
+  const r = await ad.escolherForca('baixa');
+  assert.equal(r.confirmado, false);
+  assert.ok(pagina.chamadas.includes('clique:50,60'), 'abriu o submenu de raciocínio');
+  assert.ok(pagina.chamadas.includes('clique:30,40'), 'tentou aplicar o nível baixo');
+  assert.equal(pagina.chamadas.includes('tecla:Enter'), false, 'não enviou mensagem');
+});
+
+test('escolherForca recusa um nível desconhecido antes de mexer no seletor', async () => {
+  const { pagina, ad } = montar('gemini');
+  await assert.rejects(ad.escolherForca('ultra'), /força \(gemini\).*não reconheci/);
+  assert.deepEqual(pagina.chamadas, []);
+});
+
+test('escolherForca fecha o seletor e falha fechado quando o nível pedido não aparece', async () => {
+  const { pagina, ad } = montar('gemini');
+  pagina.responder = (tipo) =>
+    tipo === 'botao-modelo' ? { rotulo: 'Gemini Pro', centro: { x: 10, y: 20 } } : { niveis: [], acionadores: [] };
+
+  await assert.rejects(ad.escolherForca('baixo'), /não achei o nível "baixo"/);
+  assert.ok(pagina.chamadas.includes('tecla:Escape'), 'fechou o seletor que não tinha o nível solicitado');
+  assert.equal(pagina.chamadas.includes('tecla:Enter'), false, 'não enviou mensagem');
+});

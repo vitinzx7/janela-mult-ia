@@ -579,3 +579,32 @@ export function scriptOpcoesDeModelo(): string {
       .slice(0, 40);
   })()`;
 }
+
+/** Opções visíveis do nível de raciocínio e controles que abrem o submenu dele. Nunca lê texto da conversa. */
+export function scriptOpcoesDeForca(): string {
+  return `(() => { /*opcoes-forca*/
+    ${VISIVEL}
+    ${ROTULO_CURTO}
+    const normalizar = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const niveisConhecidos = new Set(['low', 'baixo', 'baixa', 'medium', 'medio', 'media', 'high', 'alto', 'alta']);
+    const elementos = [...document.querySelectorAll('[role="menuitemradio"], [role="option"], [role="radio"], [role="menuitem"], button, [role="button"], [role="combobox"]')].filter(visivel);
+    const niveis = [];
+    const acionadores = [];
+    for (const el of elementos) {
+      const rotulo = rotuloCurto(el);
+      if (!rotulo || rotulo.includes('@')) continue;
+      const palavras = normalizar(rotulo).match(/[a-z0-9]+/g) || [];
+      const encontrados = [...new Set(palavras.filter((p) => niveisConhecidos.has(p)))];
+      const r = el.getBoundingClientRect();
+      const item = {
+        rotulo,
+        marcada: el.getAttribute('aria-checked') === 'true' || el.getAttribute('data-state') === 'checked'
+          || el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-pressed') === 'true',
+        centro: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
+      };
+      if (encontrados.length === 1) niveis.push(item);
+      if (/thinking|reasoning|racioc|nivel de pensamento|nivel de raciocinio/.test(normalizar(rotulo))) acionadores.push(item);
+    }
+    return { niveis: niveis.slice(0, 12), acionadores: acionadores.slice(0, 4) };
+  })()`;
+}
