@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lista de tarefas · Tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<div class="cena">
+<aside class="notas">
+<a href="index.html">← índice do design</a>
+<h1>Lista de tarefas</h1>
+<p class="telas">Mockup estático, dados falsos. Nada aqui fala com as IAs.</p>
+<div class="telas"><a href="lista.html" aria-current="page">Lista</a><a href="nova.html">Nova tarefa</a><a href="boletim.html">Boletim</a><a href="fila.html">Fila</a><a href="coordenador.html">Coordenador</a><a href="vazio.html">Vazia</a><a href="erro.html">Erros</a></div>
+
+<h2>O que esta tela resolve</h2>
+<ul>
+<li>Bater o olho e saber <b>quem precisa de você</b>: travou e aguardando vêm primeiro, depois rodando, fila e prontas.</li>
+<li>Estado é sempre <b>ícone + texto</b> (▶ ✎ ⚠ ✓ ◷), nunca só cor. A cor só reforça.</li>
+<li>Uma tarefa não precisa do chat aberto: "chat fechado" mostra o último estado visto e a hora.</li>
+<li>A faixa de cima mostra o limite da fila (2 rodando) e leva pra tela da fila.</li>
+<li>Em cada cartão: IA e modelo (selo neutro), força, quantas trocas, e o que importa agora.</li>
+</ul>
+<h2>Em aberto</h2>
+<div class="aberto">"Travou" ocupa vaga da fila? No desenho ele <b>não</b> ocupa (a IA parou de gerar), pra uma tarefa travada não segurar a fila. A G decide.</div>
+</aside>
+<div class="painel" aria-label="Painel (como ficaria ao lado da mesa)">
+<header class="topo">
+<nav class="abas" aria-label="Abas do painel">
+<button type="button">Aprovação <span class="contagem espera" title="2 esperando o seu OK">2</span></button>
+<button type="button" class="ativa" aria-current="page">Tarefas <span class="contagem" title="6 tarefas">6</span></button>
+<button type="button">⚙ Config</button>
+</nav>
+<button class="fechar" type="button" title="Fechar (reabre pela barra de cima)">×</button>
+</header>
+
+<a class="resumo" href="fila.html" style="text-decoration:none;color:inherit">
+<span class="grande">2 de 2 rodando</span><span class="tag">1 na fila</span><span class="espaco"></span><span style="color:var(--acento-forte);font-size:12px">ver fila →</span>
+</a>
+<a class="faixa" href="coordenador.html" style="text-decoration:none;color:inherit">
+<span class="selo-cracha">Coordenador</span>
+<span class="ia"><span class="selo" title="Claude">CLA</span>Claude</span><span class="espaco"></span><span style="color:var(--apagado);font-size:12px">só age quando você pede →</span>
+</a>
+<div class="filtros" role="group" aria-label="Filtro">
+<button type="button" class="ativo">Todas 6</button>
+<button type="button">Precisam de você 2</button>
+<button type="button">Rodando 2</button>
+<button type="button">Na fila 1</button>
+<button type="button">Prontas 1</button>
+</div>
+
+
+<a class="tarefa travou" href="boletim.html">
+<div class="linha1"><span class="titulo">Revisar o README da v2</span><span class="estado travou "><span class="icone" aria-hidden="true">⚠︎</span>Travou</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="Gemini">GEM</span>Gemini</span><span>Pro · alta</span><span>troca 2</span><span class="chat-fechado"><span aria-hidden="true">▣</span> chat aberto</span></div>
+<div class="detalhe alerta">Sem texto novo há 6 min (limite: 5 min).</div>
+<div class="rodape"><span>visto agora</span></div>
+</a>
+
+<a class="tarefa aguardando" href="boletim.html">
+<div class="linha1"><span class="titulo">Escrever os testes do boletim</span><span class="estado aguardando "><span class="icone" aria-hidden="true">✎︎</span>Aguardando você</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="Claude">CLA</span>Claude</span><span>Sonnet 5.5 · média</span><span>troca 3</span><span class="chat-fechado"><span aria-hidden="true">▣</span> chat aberto</span></div>
+<div class="detalhe espera">A IA terminou e a vez é sua, desde 14:02.</div>
+<div class="rodape"><span>boletim atual (troca 3)</span></div>
+</a>
+
+<a class="tarefa rodando" href="boletim.html">
+<div class="linha1"><span class="titulo">Refatorar o adaptador do Gemini</span><span class="estado rodando "><span class="icone" aria-hidden="true">▶︎</span>Rodando</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="Claude">CLA</span>Claude</span><span>Opus 5.5 · alta</span><span>troca 4</span><span class="chat-fechado"><span aria-hidden="true">▣</span> chat aberto</span></div>
+<div class="detalhe ">Gerando há 1 min 20 s · pensando…</div>
+<div class="rodape"><span>sem boletim ainda</span></div>
+</a>
+
+<a class="tarefa rodando" href="boletim.html">
+<div class="linha1"><span class="titulo">Estudar WPA3 e SAE pro lab de Wi-Fi</span><span class="estado rodando "><span class="icone" aria-hidden="true">▶︎</span>Rodando</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="ChatGPT">GPT</span>ChatGPT</span><span>Think · alta</span><span>troca 6</span><span class="chat-fechado"><span aria-hidden="true">▣</span> chat aberto</span></div>
+<div class="detalhe ">Gerando há 24 s.</div>
+<div class="rodape"><span class="tag espera"><span aria-hidden="true">!</span> boletim desatualizado: feito na troca 4 de 6</span></div>
+</a>
+
+<a class="tarefa fila" href="boletim.html">
+<div class="linha1"><span class="titulo">Comparar bcrypt e argon2</span><span class="estado fila "><span class="icone" aria-hidden="true">◷︎</span>Na fila</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="ChatGPT">GPT</span>ChatGPT</span><span>Think · média</span><span>sem trocas</span><span class="chat-fechado"><span aria-hidden="true">▢</span> chat fechado</span></div>
+<div class="detalhe ">Esperando vaga: 1º da fila.</div>
+<div class="rodape"><span>o pedido já está escrito</span></div>
+</a>
+
+<a class="tarefa pronta" href="boletim.html">
+<div class="linha1"><span class="titulo">Resumir o artigo do MITRE ATT&amp;CK</span><span class="estado pronta "><span class="icone" aria-hidden="true">✓︎</span>Pronta</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="Claude">CLA</span>Claude</span><span>Sonnet 5.5 · baixa</span><span>troca 5</span><span class="chat-fechado"><span aria-hidden="true">▢</span> chat fechado</span></div>
+<div class="detalhe ">Você marcou como pronta ontem, 18:40.</div>
+<div class="rodape"><span>boletim atual (troca 5 de 5)</span></div>
+</a>
+
+<div class="rodape-fixo">
+<div class="botoes"><a class="botao primario" href="nova.html">+ Nova tarefa</a></div>
+</div>
+</div>
+</div>
+</body>
+</html>

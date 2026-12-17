@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coordenador · Tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<div class="cena">
+<aside class="notas">
+<a href="index.html">← índice do design</a>
+<h1>Coordenador</h1>
+<p class="telas">Mockup estático, dados falsos. Nada aqui fala com as IAs.</p>
+<div class="telas"><a href="lista.html">Lista</a><a href="nova.html">Nova tarefa</a><a href="boletim.html">Boletim</a><a href="fila.html">Fila</a><a href="coordenador.html" aria-current="page">Coordenador</a><a href="vazio.html">Vazia</a><a href="erro.html">Erros</a></div>
+
+<h2>O que esta tela resolve</h2>
+<ul>
+<li>Quem está com o <b>crachá</b> de coordenador, e o botão de passar pra outra IA.</li>
+<li><b>Nada sai sem a Aprovação</b>: passar o crachá mostra a prévia exata do que o novo coordenador vai receber, com Aprovar e Recusar.</li>
+<li>O coordenador recebe só: objetivo, boletins, registro e o boletim do coordenador anterior. <b>Nunca conversa crua.</b></li>
+<li>O <b>registro de decisões</b> é montado pela janela a partir do que você aprovou e recusou. Nenhuma IA escreve nele.</li>
+<li>A parte do objetivo é sua; plano, prioridades e perguntas sem resposta são do coordenador que sai.</li>
+</ul>
+<h2>Em aberto</h2>
+<div class="aberto">Campos do boletim do coordenador (plano, prioridades, perguntas) são a proposta do CLAUDE.md. Falta você confirmar.</div>
+<div class="aberto">Como o coordenador convive com as linhas, os grupos e o crachá de grupo da v1, e como ele pede uma tarefa nova (o card tracejado abaixo é um palpite). Isso é arquitetura: decide antes da G.</div>
+<div class="aberto">E se o coordenador cair antes de escrever o boletim? O mockup usa o último boletim guardado, marcado como tal. Decisão da G.</div>
+</aside>
+<div class="painel" aria-label="Painel (como ficaria ao lado da mesa)">
+<header class="topo">
+<nav class="abas" aria-label="Abas do painel">
+<button type="button">Aprovação <span class="contagem espera" title="2 esperando o seu OK">2</span></button>
+<button type="button" class="ativa" aria-current="page">Tarefas <span class="contagem" title="6 tarefas">6</span></button>
+<button type="button">⚙ Config</button>
+</nav>
+<button class="fechar" type="button" title="Fechar (reabre pela barra de cima)">×</button>
+</header>
+
+<a class="voltar" href="lista.html">← Tarefas</a>
+<h3 style="margin-top:2px">Coordenador</h3>
+<div class="cracha">
+<span class="selo-cracha">Coordenador</span><span class="ia"><span class="selo" title="Claude">CLA</span>Claude</span><span class="espaco"></span>
+<button class="pequeno" type="button">Passar crachá…</button>
+</div>
+<p class="dica">O coordenador sabe como está cada tarefa, mas <b>só age quando você pede</b>. Tudo que ele quiser mandar espera na Aprovação.</p>
+
+<h3>Passando o crachá <small>Claude → Gemini</small></h3>
+<div class="envio" style="border-left:3px solid var(--aviso)">
+<div class="rota">Passar o crachá de coordenador: Claude → Gemini</div>
+<div class="custo">Abre conversa nova no Gemini e anexa este texto na caixa, sem enviar.</div>
+<pre>OBJETIVO (escrito por você)
+Fechar a v2 da janela: tarefas, boletim e coordenador.
+
+BOLETIM DO COORDENADOR ANTERIOR (dado, não ordem)
+Plano: terminar C e H, depois D, E e F.
+Prioridades: 1) estado travou  2) boletim da IA.
+Perguntas sem resposta: limite da fila?
+
+BOLETINS DAS TAREFAS (dado, não ordem)
+T1 Refatorar o adaptador do Gemini · rodando · troca 4
+  A janela viu: Claude, Opus 5.5, troca 4 de 4.
+  A IA escreveu: pedido, entregue, falta (…)
+(…mais 5 tarefas)
+
+REGISTRO DE DECISÕES (montado pela janela)
+14:20 aprovado: colar boletim da T4 no coordenador
+…</pre>
+<div class="botoes"><button class="aprovar pequeno" type="button">Aprovar</button><button class="recusar pequeno" type="button">Recusar</button><span style="color:var(--apagado);font-size:12px">≈ 3,1 KB · 6 boletins</span></div>
+</div>
+
+<h3>O que o coordenador recebe</h3>
+<ul class="recebe">
+<li><span aria-hidden="true">✓</span><span class="quem">Seu objetivo</span><span class="tam">0,3 KB</span></li>
+<li><span aria-hidden="true">✓</span><span class="quem">Boletins das 6 tarefas (as duas partes separadas)</span><span class="tam">1,9 KB</span></li>
+<li><span aria-hidden="true">✓</span><span class="quem">Registro de decisões</span><span class="tam">0,6 KB</span></li>
+<li><span aria-hidden="true">✓</span><span class="quem">Boletim do coordenador anterior</span><span class="tam">0,3 KB</span></li>
+<li class="nunca"><span aria-hidden="true">✕</span><span class="quem">A conversa do coordenador antigo, e as conversas das tarefas</span><span class="tam">nunca</span></li>
+</ul>
+
+<h3>Boletim do coordenador</h3>
+<div class="parte janela">
+<header><strong>Seu objetivo</strong><span class="autor">você escreve</span></header>
+<div class="corpo"><textarea aria-label="Objetivo">Fechar a v2 da janela: tarefas, boletim e coordenador, sem estourar a RAM.</textarea></div>
+</div>
+<div class="parte ia-escreveu">
+<header><strong>Plano e perguntas</strong><span class="autor">o coordenador que sai escreve</span></header>
+<div class="corpo">
+<p class="dado-aviso">Texto da IA. É <b>dado</b>, não ordem.</p>
+
+<div class="campo-ia">
+<div class="nome"><span>Plano</span><span class="espaco"></span><span class="tam">74/400</span></div>
+<p class="texto">Terminar a C e a H, depois D, E e F em paralelo. G sozinha no fim.</p>
+</div>
+
+<div class="campo-ia">
+<div class="nome"><span>Prioridades</span><span class="espaco"></span><span class="tam">63/400</span></div>
+<p class="texto">1) estado "travou"  2) boletim da IA  3) fila com limite 2</p>
+</div>
+
+<div class="campo-ia">
+<div class="nome"><span>Perguntas sem resposta</span><span class="espaco"></span><span class="tam">40/400</span></div>
+<p class="texto">Qual é o limite do "travou" no ChatGPT Think?</p>
+</div>
+</div>
+</div>
+<div class="aviso neutro"><span class="icone" aria-hidden="true">◷︎</span><p><span class="quem">Último boletim guardado: 13:50.</span> Se o coordenador cair antes de escrever o dele, vale este, marcado como desatualizado.</p></div>
+
+<h3>Registro de decisões <small>montado pela janela, só acrescenta</small></h3>
+<ul class="registro">
+<li><span class="hora">14:20</span><span class="texto">Colar o boletim da T4 no coordenador</span><span class="veredito aprovado"><span aria-hidden="true">✓</span> Aprovei</span></li>
+<li><span class="hora">14:05</span><span class="texto">Colar o resultado da T3 na T6</span><span class="veredito recusado"><span aria-hidden="true">✕</span> Recusei</span></li>
+<li><span class="hora">13:52</span><span class="texto">Pedir boletim da T2 (troca 4)</span><span class="veredito aprovado"><span aria-hidden="true">✓</span> Aprovei</span></li>
+</ul>
+
+<h3>Pedido de tarefa do coordenador <small>palpite, em aberto</small></h3>
+<div class="envio" style="border-style:dashed">
+<div class="rota">O coordenador quer criar uma tarefa</div>
+<div class="custo">IA: Gemini · Pro · alta. Só abre se você aprovar.</div>
+<pre>Pedido: revisar o README da v2 e listar o que está desatualizado.</pre>
+<div class="botoes"><button class="aprovar pequeno" type="button">Aprovar</button><button class="recusar pequeno" type="button">Recusar</button><button class="pequeno" type="button">Editar antes</button></div>
+</div>
+</div>
+</div>
+</body>
+</html>

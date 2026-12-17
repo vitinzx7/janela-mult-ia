@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Criar tarefa · Tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<div class="cena">
+<aside class="notas">
+<a href="index.html">← índice do design</a>
+<h1>Criar tarefa</h1>
+<p class="telas">Mockup estático, dados falsos. Nada aqui fala com as IAs.</p>
+<div class="telas"><a href="lista.html">Lista</a><a href="nova.html" aria-current="page">Nova tarefa</a><a href="boletim.html">Boletim</a><a href="fila.html">Fila</a><a href="coordenador.html">Coordenador</a><a href="vazio.html">Vazia</a><a href="erro.html">Erros</a></div>
+
+<h2>O que esta tela resolve</h2>
+<ul>
+<li>Cinco escolhas: <b>IA</b>, <b>modelo</b>, <b>força</b>, <b>pedido</b> e <b>entradas</b>. Criar abre uma conversa nova naquela IA.</li>
+<li>O pedido é o que <b>você digita</b>: sai direto, sem Aprovação (digitar e enviar já é o seu OK).</li>
+<li>O que a <b>janela</b> acrescentar por conta própria (um boletim de outra tarefa como entrada) vai pra Aprovação antes de colar.</li>
+<li>O rodapé diz o que vai acontecer: abre agora ou entra na fila, e quanta RAM isso custa.</li>
+</ul>
+<h2>Em aberto</h2>
+<div class="aberto">As opções de modelo e de força variam por site e mudam com o tempo. No mockup estão as do Claude; a lista real vem do adaptador (medida logada, na D ou na F).</div>
+</aside>
+<div class="painel" aria-label="Painel (como ficaria ao lado da mesa)">
+<header class="topo">
+<nav class="abas" aria-label="Abas do painel">
+<button type="button">Aprovação <span class="contagem espera" title="2 esperando o seu OK">2</span></button>
+<button type="button" class="ativa" aria-current="page">Tarefas <span class="contagem" title="6 tarefas">6</span></button>
+<button type="button">⚙ Config</button>
+</nav>
+<button class="fechar" type="button" title="Fechar (reabre pela barra de cima)">×</button>
+</header>
+
+<a class="voltar" href="lista.html">← Tarefas</a>
+<h3 style="margin-top:2px">Nova tarefa</h3>
+<form onsubmit="return false">
+<div class="campo">
+<span class="rotulo">IA</span>
+<div class="segmentos" role="group" aria-label="IA">
+<button type="button" class="ativo">Claude</button><button type="button">ChatGPT</button><button type="button">Gemini</button>
+</div>
+</div>
+<div class="campo">
+<label for="modelo">Modelo</label>
+<select id="modelo"><option>Opus 5.5</option><option selected>Sonnet 5.5</option><option>Haiku 5.5</option></select>
+</div>
+<div class="campo">
+<span class="rotulo">Força</span>
+<div class="segmentos" role="group" aria-label="Força">
+<button type="button">Baixa</button><button type="button">Média</button><button type="button" class="ativo">Alta</button><button type="button">Máxima</button>
+</div>
+<p class="ajuda">As opções mudam por IA. Mais força gasta mais do seu plano.</p>
+</div>
+<div class="campo">
+<label for="pedido">Pedido</label>
+<textarea id="pedido" placeholder="O que essa tarefa precisa entregar?">Escrever os testes do boletim da tarefa usando o adaptador falso e o relógio falso. Cobrir: estado desatualizado, histórico que só acrescenta e corte de campo.</textarea>
+</div>
+<div class="campo">
+<span class="rotulo">Entradas <small style="font-weight:400">(opcional)</small></span>
+<div class="pilulas">
+<span class="tag">Boletim de outra tarefa ▾</span>
+<span class="tag">Texto de apoio</span>
+</div>
+<p class="ajuda">Um boletim entra como <b>dado</b>, entre delimitadores, e passa pela Aprovação antes de colar. Imagem e arquivo continuam na mão: anexe no chat depois de aberto.</p>
+</div>
+<div class="aviso neutro">
+<span class="icone" aria-hidden="true">◷︎</span>
+<p><span class="quem">Vai entrar na fila.</span> Já tem 2 tarefas rodando (limite: 2). Quando uma parar de gerar, esta abre sozinha. Cada chat aberto pesa uns 300 MB.</p>
+</div>
+<div class="rodape-fixo">
+<p>O pedido sai como você digitou. O que a janela acrescentar passa pela Aprovação.</p>
+<div class="botoes"><button class="primario" type="button">Criar tarefa</button><a class="botao" href="lista.html">Cancelar</a></div>
+</div>
+</form>
+</div>
+</div>
+</body>
+</html>
