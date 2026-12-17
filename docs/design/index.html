@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design da tela de tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<main class="indice">
+<h1>Design da tela de tarefas</h1>
+<p>Mockup estático da v2, com dados falsos. Abre direto no navegador, sem build. Tarefas é uma aba do painel, ao lado de Aprovação e Config. Nada aqui fala com as IAs.</p>
+
+<h2>Telas</h2>
+<table>
+<tr><th>Tela</th><th>O que cobre</th></tr>
+<tr><td><a href="lista.html">Lista de tarefas</a></td><td>Os cinco estados (ícone + texto), chat aberto ou fechado, boletim desatualizado, faixa da fila e do coordenador.</td></tr>
+<tr><td><a href="nova.html">Criar tarefa</a></td><td>IA, modelo, força, pedido e entradas. Diz se abre agora ou entra na fila.</td></tr>
+<tr><td><a href="boletim.html">Boletim da tarefa</a></td><td>"A janela viu" e "A IA escreveu" separados, desatualizado, discordância (vale a janela), corte e histórico que só acrescenta.</td></tr>
+<tr><td><a href="fila.html">Fila</a></td><td>Vagas, posição de quem espera, limite editável e a RAM estimada.</td></tr>
+<tr><td><a href="coordenador.html">Coordenador</a></td><td>Crachá, passar com prévia na Aprovação, o que ele recebe, boletim dele e registro de decisões.</td></tr>
+<tr><td><a href="vazio.html">Tela vazia</a></td><td>Primeira vez, sem tarefas.</td></tr>
+<tr><td><a href="erro.html">Erros</a></td><td>Adaptador não achou o elemento, boletim não veio, boletim cortado, login caiu, lista que não carrega.</td></tr>
+</table>
+
+<h2>A paleta</h2>
+<p>Decidido: vale só pra tela de tarefas. Fica em <code>paleta-tarefas.css</code>, carregada depois do <code>src/interface/tokens.css</code>, que não foi mexido. Um tom por função, todos com brilho parecido.</p>
+<div class="paleta">
+<div class="amostra"><div class="cor" style="background:var(--acento)"></div><b>Lilás</b><span>seleção, botão principal, rodando</span></div>
+<div class="amostra"><div class="cor" style="background:var(--aviso)"></div><b>Areia</b><span>é a sua vez: aguardando, Aprovação, desatualizado</span></div>
+<div class="amostra"><div class="cor" style="background:var(--erro)"></div><b>Rosa</b><span>problema: travou, erro, recusado</span></div>
+<div class="amostra"><div class="cor" style="background:var(--ok)"></div><b>Sálvia</b><span>deu certo: pronta, aprovado</span></div>
+<div class="amostra"><div class="cor" style="background:var(--neutro)"></div><b>Cinza</b><span>neutro: na fila, chat fechado</span></div>
+</div>
+<p>As três IAs não têm cor própria aqui: cada uma é um selo neutro de três letras (CLA, GPT, GEM). A cor fica só pros estados, pra nunca haver duas coisas disputando o mesmo tom.</p>
+
+<h2>Estados</h2>
+<p style="display:flex;flex-wrap:wrap;gap:8px">
+<span class="estado rodando"><span class="icone" aria-hidden="true">▶&#xFE0E;</span>Rodando</span>
+<span class="estado aguardando"><span class="icone" aria-hidden="true">✎&#xFE0E;</span>Aguardando você</span>
+<span class="estado travou"><span class="icone" aria-hidden="true">⚠&#xFE0E;</span>Travou</span>
+<span class="estado pronta"><span class="icone" aria-hidden="true">✓&#xFE0E;</span>Pronta</span>
+<span class="estado fila"><span class="icone" aria-hidden="true">◷&#xFE0E;</span>Na fila</span>
+</p>
+
+<h2>Decisões que tomei no desenho (pra você confirmar)</h2>
+<ul>
+<li>Tarefas é uma aba do painel (o canvas "direção A" não estava acessível).</li>
+<li>O painel fica com 460 px em vez dos de hoje, por causa dos boletins. É um número de mockup.</li>
+<li>Travou não ocupa vaga da fila (a G decide).</li>
+<li>O pedido que você digita na criação sai direto; um boletim de outra tarefa anexado como entrada passa pela Aprovação.</li>
+<li>O contador da aba Aprovação passa a ser areia (é a "sua vez"), e não o laranja de hoje.</li>
+</ul>
+
+<h2>Se a paleta virar a do app inteiro</h2>
+<p>Hoje fica de fora: <code>--claude</code>, <code>--chatgpt</code> e <code>--gemini</code> (a mesa e as molduras usam as três), <code>--memoria</code> e <code>--mestre</code>. Esses precisariam de decisão própria, porque são as cores de identificação dos chats na mesa.</p>
+</main>
+</body>
+</html>
