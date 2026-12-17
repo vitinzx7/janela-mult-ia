@@ -10,9 +10,12 @@ import type { ModelosDoChat } from '../adaptadores/adaptador-web';
 import { EscondedorDeBoletim } from '../adaptadores/esconder-boletim';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
 import { SITES_WEB } from '../adaptadores/seletores';
+import { LIMITE_DO_OBJETIVO } from '../nucleo/coordenacao';
+import { LIMITE_POR_CAMPO_DO_COORDENADOR } from '../nucleo/coordenador';
 import { Nucleo, type AnexoDaMemoria } from '../nucleo/nucleo';
+import { LIMITE_POR_CAMPO } from '../nucleo/tarefas';
 import { IAS } from '../nucleo/tipos';
-import type { IaId, Modo, Resultado } from '../nucleo/tipos';
+import type { IaId, Modo, Resultado, Tarefa, TarefaId } from '../nucleo/tipos';
 import {
   CANAL_COMANDO,
   CANAL_ESTADO,
@@ -22,23 +25,31 @@ import {
   CANAL_PAINEL_COMANDO,
   CANAL_PAINEL_ESTADO,
   CANAL_PAINEL_PEDIR_ESTADO,
+  CANAL_PAINEL_TAREFAS,
   CANAL_PEDIR_ESTADO,
   remetenteValido,
+  tarefaNaTela,
+  tituloDaTarefa,
   validarComandoDaMesa,
   validarComandoDaMoldura,
+  validarComandoDeTarefas,
   validarComandoDoPainel,
 } from './ipc';
 import type {
   AbaDoPainel,
   AcaoDoChat,
+  AvisoDaTarefa,
   ChatNoPainel,
   ComandoDaMesa,
   ComandoDaMoldura,
+  ComandoDeTarefas,
   ComandoDoPainel,
+  CoordenadorNaTela,
   EstadoDaMesa,
   EstadoDaMoldura,
   EstadoDoPainel,
   PapelNaLigacao,
+  TarefasNaTela,
 } from './ipc';
 import { escreverArrumacao, lerArrumacao, VERSAO_DA_ARRUMACAO, type Arrumacao } from './arrumacao';
 import { CORES_DOS_GRUPOS, coresDosGrupos } from './cores';
@@ -48,7 +59,7 @@ import { opcoesDaBarra, opcoesDoPainel, PARTICAO_BARRA, PARTICAO_IAS } from './o
 import { descreverLuz, INTERVALO_SEMAFORO_MS, Semaforo } from './semaforo';
 import type { FonteDoPainel } from './semaforo';
 import { escolherNavegador, type EscolhaDeNavegador } from './navegador';
-import { decidirAbertura, SITES } from './sites';
+import { decidirAbertura, enderecoDaConversa, SITES } from './sites';
 import { comTempoLimite, relogioReal } from './tempo';
 import { RESPOSTA_ESPERADA, testarAdaptador } from './teste-adaptadores';
 import type { ResultadoDoPasso } from './teste-adaptadores';
@@ -64,6 +75,12 @@ const LARGURA_PAINEL = 400;
 /** De quanto em quanto tempo a janela lê a última resposta de cada mestre, procurando blocos. */
 const INTERVALO_VARREDURA_MS = 2000;
 const TEMPO_DO_AVISO_MS = 15_000;
+/** De quanto em quanto tempo a janela olha os chats das tarefas (ADR 0002: poucos segundos) e chama a fila. */
+const INTERVALO_TAREFAS_MS = 3000;
+/** Quanto a janela espera o site da tarefa nova carregar e mostrar a caixa antes de desistir (tenta de novo depois). */
+const TEMPO_PRA_ABRIR_TAREFA_MS = 45_000;
+/** Quantas decisões do registro a tela mostra (as mais novas). */
+const DECISOES_NA_TELA = 20;
 /** O texto da memória vai pro painel a cada mudança: acima disso, só o fim (o anexo leva tudo). */
 const LIMITE_DO_TEXTO_DA_MEMORIA = 50_000;
 const SMOKE = process.env['JANELA_SMOKE'] === '1';
@@ -96,6 +113,10 @@ interface ChatVivo {
    * aqui; sem marca registrada, ele não esconde nada.
    */
   esconderBoletim: EscondedorDeBoletim | null;
+  /** As marcas que este chat já mandou esconder (as que faltam vêm da coordenação). */
+  readonly marcasEscondidas: Set<string>;
+  /** A tarefa pra qual a janela abriu este chat (null num chat da mesa comum). Não é salvo na arrumação. */
+  readonly tarefa: TarefaId | null;
   teste: ResultadoDoPasso[];
   /** O jeito que o último teste do anexo achou (null = ainda não testado). */
   anexo: string | null;
@@ -123,6 +144,7 @@ let aviso: string | null = null;
 let limparAviso: ReturnType<typeof setTimeout> | null = null;
 let pendentesVistos = 0;
 let varrendo = false;
+let olhandoTarefas = false;
 let testando = false;
 /** A caixa de comparar: se está mandando agora e quantos envios já deram certo (a caixa se esvazia a cada um). */
 const compararAgora = { enviando: false, enviados: 0 };
@@ -301,8 +323,15 @@ function urlDoSite(ia: IaId): string {
   return SITES.find((s) => s.ia === ia)?.url ?? 'about:blank';
 }
 
-/** Abre um chat novo da IA, ou reabre um salvo (mesmo número e lugar). Devolve o id, ou null sem janela. */
-function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
+/**
+ * Abre um chat novo da IA, ou reabre um salvo (mesmo número e lugar). Devolve o id, ou null sem janela. Num chat
+ * de tarefa, `tarefa` diz qual e `url` é a conversa dela (sem url, abre conversa nova no site).
+ */
+function abrirChat(
+  ia: IaId,
+  salvo?: ChatArrumado,
+  deTarefa?: { readonly tarefa: TarefaId; readonly url?: string },
+): ChatId | null {
   if (janela === null) return null;
   const c = salvo === undefined ? mesa.adicionar(ia) : mesa.restaurar(salvo);
   const caixa = new View();
@@ -321,6 +350,8 @@ function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
     fonte: null,
     doSite: null,
     esconderBoletim: null,
+    marcasEscondidas: new Set(),
+    tarefa: deTarefa?.tarefa ?? null,
     teste: [],
     anexo: null,
     modelos: null,
@@ -365,7 +396,8 @@ function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
 
   janela.contentView.addChildView(caixa);
   aplicarQuadro(c.id);
-  void wc.loadURL(urlDoSite(ia)).catch((e: unknown) => log(c.id, 'loadURL falhou:', String(e)));
+  const url = BLANK ? 'about:blank' : (deTarefa?.url ?? urlDoSite(ia));
+  void wc.loadURL(url).catch((e: unknown) => log(c.id, 'loadURL falhou:', String(e)));
   log(c.id, 'aberto em', JSON.stringify(c.quadro));
   enviarEstado();
   return c.id;
@@ -453,6 +485,8 @@ async function varrer(): Promise<void> {
   try {
     await nucleo.varrerMestres();
     if (!testando) {
+      // O coordenador pediu tarefa nova num bloco: cada uma vai pra Aprovação.
+      for (const recado of await nucleo.coordenacao.varrerCoordenador()) avisar(recado);
       const antes = nucleo.trocasGuardadas();
       for (const a of await nucleo.varrerMemoria()) avisarDoAnexo(a.chat, a.resultado);
       const depois = nucleo.trocasGuardadas();
@@ -465,6 +499,283 @@ async function varrer(): Promise<void> {
   } finally {
     varrendo = false;
   }
+}
+
+// ---------- tarefas e coordenador (v2) ----------
+
+/** Chat de tarefa, o coordenador e quem vai receber o crachá ficam fora das linhas. */
+const foraDasLinhas = (id: ChatId): boolean => vivos.get(id)?.tarefa != null || nucleo.coordenacao.foraDasLinhas(id);
+
+/**
+ * Uma passada pelas tarefas: o vigia lê os chats abertos, os chats que esperavam a IA parar fecham, e a fila
+ * chama quem cabe nas vagas. Uma passada de cada vez.
+ */
+async function olharTarefas(): Promise<void> {
+  if (olhandoTarefas || testando) return;
+  olhandoTarefas = true;
+  try {
+    const p = await nucleo.coordenacao.olhar();
+    for (const e of p.olhada.erros) log(`tarefa ${e.tarefa}: leitura falhou (${e.erro})`);
+    for (const m of p.olhada.mudancas) log(`tarefa ${m.tarefa}: ${m.de} -> ${m.para}`);
+    for (const chat of p.fechar) fecharChat(chat);
+    for (const recado of p.recados) avisar(recado);
+    comecarDaFila();
+    if (p.olhada.mudancas.length > 0 || p.fechar.length > 0) enviarEstado();
+  } catch (e) {
+    log('olhar as tarefas falhou:', mensagemDe(e));
+  } finally {
+    olhandoTarefas = false;
+  }
+}
+
+/** Abre o chat de cada tarefa que a fila chamou (vaga livre). */
+function comecarDaFila(): void {
+  for (const t of nucleo.coordenacao.chamarDaFila()) void comecarTarefa(t);
+}
+
+/** A caixa do site apareceu (a página carregou e está logada). */
+async function saudavel(v: ChatVivo): Promise<boolean> {
+  if (!v.carregou || v.doSite === null) return false;
+  try {
+    return (await comTempoLimite(v.doSite.checarSaude(), relogioReal, 4000, `saude(${v.id})`)).ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Começa uma tarefa: chat novo na IA dela, escolhe o modelo (se o site deixar) e o núcleo escreve e envia o
+ * pedido. Se o site não carregar, o chat fecha e a tarefa volta pra fila (tenta de novo depois). Sem conseguir
+ * escolher o modelo, o pedido fica escrito na caixa, sem enviar: a vez é do Vitin.
+ */
+async function comecarTarefa(t: Tarefa): Promise<void> {
+  const titulo = tituloDaTarefa(t.pedidoInicial);
+  const chat = abrirChat(t.ia, undefined, { tarefa: t.id });
+  const v = chat === null ? undefined : vivos.get(chat);
+  if (chat === null || v === undefined) {
+    nucleo.coordenacao.desistir(t.id);
+    return;
+  }
+  log(`tarefa ${t.id}: abrindo em ${chat}`);
+  const pronto = await ate(() => saudavel(v), TEMPO_PRA_ABRIR_TAREFA_MS);
+  if (!vivos.has(chat)) {
+    nucleo.coordenacao.desistir(t.id);
+    return;
+  }
+  if (!pronto) {
+    const luz = semaforo.luz(chat);
+    const login = luz.faltando.includes('login') ? ' Parece que o login caiu: entre no site num chat da mesa.' : '';
+    avisar(
+      `Não consegui abrir a tarefa "${titulo}" no ${NOME[t.ia]}: o site não ficou pronto.${login} Ela volta pra fila e a janela tenta de novo daqui a pouco.`,
+    );
+    nucleo.coordenacao.desistir(t.id);
+    fecharChat(chat);
+    return;
+  }
+  let enviar = true;
+  if (t.modelo !== '' && v.doSite !== null) {
+    mexendoNoModelo.add(chat);
+    try {
+      const r = await comTempoLimite(v.doSite.escolherModelo(t.modelo), relogioReal, 20_000, `escolherModelo(${chat})`);
+      enviar = r.confirmado;
+    } catch (e) {
+      log(`tarefa ${t.id}: não consegui escolher o modelo: ${mensagemDe(e)}`);
+      enviar = false;
+    } finally {
+      mexendoNoModelo.delete(chat);
+    }
+  }
+  const r = await nucleo.coordenacao.comecar(t.id, chat, { enviar });
+  if (!r.ok) {
+    avisar(`${r.erro} A tarefa volta pra fila.`);
+    fecharChat(chat);
+    return;
+  }
+  const forca = t.forca === '' ? '' : ` A força (${t.forca}) a janela ainda não escolhe: confira no site.`;
+  avisar(
+    enviar
+      ? `Tarefa "${titulo}" começou em ${v.rotulo}.${forca}`
+      : `Tarefa "${titulo}" aberta em ${v.rotulo}, mas não consegui escolher o modelo "${t.modelo}": o pedido está escrito na caixa, sem enviar. Confira o modelo e envie.`,
+  );
+  enviarEstado();
+}
+
+/** Abre (ou traz pra frente) o chat da tarefa, na conversa dela. */
+function abrirChatDaTarefa(id: TarefaId): Resultado<void> {
+  const ok: Resultado<void> = { ok: true, valor: undefined };
+  const aberto = nucleo.coordenacao.chatDe(id);
+  if (aberto !== null) {
+    const v = vivos.get(aberto);
+    if (v !== undefined) executarAcaoDoChat(v, 'mostrar');
+    trazerPraFrente(aberto);
+    return ok;
+  }
+  const t = nucleo.coordenacao.tarefas.pegar(id);
+  if (t === undefined) return { ok: false, erro: 'Essa tarefa não existe.' };
+  if (t.estado === 'na-fila')
+    return { ok: false, erro: 'A tarefa ainda está na fila: ela abre sozinha quando começar.' };
+  const url = t.endereco === null ? null : enderecoDaConversa(t.ia, t.endereco);
+  if (url === null) return { ok: false, erro: 'A janela ainda não viu o endereço da conversa desta tarefa.' };
+  const chat = abrirChat(t.ia, undefined, { tarefa: id, url });
+  if (chat === null) return { ok: false, erro: 'A janela não está aberta.' };
+  const r = nucleo.coordenacao.chatAbriu(id, chat);
+  if (!r.ok) {
+    fecharChat(chat);
+    return r;
+  }
+  return ok;
+}
+
+/** Fecha o chat da tarefa (libera RAM). Gerando, só fecha quando a IA parar. */
+function fecharChatDaTarefa(id: TarefaId): Resultado<void> {
+  const r = nucleo.coordenacao.pedirFechar(id);
+  if (!r.ok) return r;
+  const chat = nucleo.coordenacao.chatDe(id);
+  if (r.valor === 'agora' && chat !== null) setImmediate(() => fecharChat(chat));
+  if (r.valor === 'quando-parar')
+    avisar('A IA desta tarefa ainda está gerando (ou falta o boletim chegar): o chat fecha sozinho quando ela parar.');
+  return { ok: true, valor: undefined };
+}
+
+/** Manda cada chat esconder os blocos de boletim que a janela pediu pra ele (só as marcas que ainda não mandou). */
+function sincronizarEsconder(): void {
+  for (const v of vivos.values()) {
+    const esconder = v.esconderBoletim;
+    if (esconder === null) continue;
+    for (const marca of nucleo.coordenacao.marcasParaEsconder(v.id)) {
+      if (v.marcasEscondidas.has(marca)) continue;
+      v.marcasEscondidas.add(marca);
+      void esconder.registrar(marca).catch((e: unknown) => log(v.id, 'esconder boletim falhou:', mensagemDe(e)));
+    }
+  }
+}
+
+function executarDeTarefas(c: ComandoDeTarefas): Resultado<void> {
+  const feito: Resultado<void> = { ok: true, valor: undefined };
+  const coord = nucleo.coordenacao;
+  switch (c.tipo) {
+    case 'criar': {
+      const r = coord.criarTarefa({ ia: c.ia, modelo: c.modelo, forca: c.forca, pedido: c.pedido });
+      if (!r.ok) return r;
+      comecarDaFila();
+      if (r.valor.estado === 'na-fila' && !coord.fila.estaComecando(r.valor.id))
+        avisar(`Tarefa criada na fila: já tem ${coord.fila.limite} rodando. Ela abre sozinha quando uma parar.`);
+      return feito;
+    }
+    case 'abrir-chat':
+      return abrirChatDaTarefa(c.id);
+    case 'fechar-chat':
+      return fecharChatDaTarefa(c.id);
+    case 'marcar-pronta': {
+      const r = coord.marcarPronta(c.id);
+      if (!r.ok) return r;
+      avisar(r.valor);
+      return feito;
+    }
+    case 'pedir-boletim': {
+      const r = coord.pedirBoletim(c.id);
+      if (!r.ok) return r;
+      avisar('Pedido de boletim na Aprovação: aprove, e a janela manda pra IA da tarefa.');
+      return feito;
+    }
+    case 'definir-objetivo':
+      return coord.definirObjetivo(c.texto);
+    case 'passar-cracha': {
+      if (!vivos.has(c.chat)) return { ok: false, erro: 'Esse chat não está aberto.' };
+      if (vivos.get(c.chat)?.tarefa != null) return { ok: false, erro: 'Chat de tarefa não pode ser o coordenador.' };
+      const r = coord.passarCracha(c.chat);
+      if (!r.ok) return r;
+      avisar(r.valor);
+      return feito;
+    }
+    case 'atualizar-coordenador': {
+      const r = coord.atualizarCoordenador();
+      if (!r.ok) return r;
+      avisar(r.valor);
+      return feito;
+    }
+    default:
+      return c satisfies never;
+  }
+}
+
+/** Os avisos de uma tarefa: o semáforo do chat dela (login, elemento do site) e o boletim que não veio. */
+function avisosDaTarefa(id: TarefaId): AvisoDaTarefa[] {
+  const avisos: AvisoDaTarefa[] = [];
+  const chat = nucleo.coordenacao.chatDe(id);
+  const luz = chat === null ? null : semaforo.luz(chat);
+  if (luz?.cor === 'vermelha') {
+    if (luz.faltando.includes('login')) avisos.push({ tipo: 'login', detalhe: null });
+    const resto = luz.faltando.filter((f) => f !== 'login');
+    if (resto.length > 0) avisos.push({ tipo: 'adaptador', detalhe: resto.join(', ') });
+  }
+  const ausente = nucleo.coordenacao.boletimAusente(id);
+  if (ausente !== null) avisos.push({ tipo: 'boletim-ausente', detalhe: ausente });
+  return avisos;
+}
+
+function coordenadorNaTela(): CoordenadorNaTela {
+  const coord = nucleo.coordenacao;
+  const s = coord.situacaoDoCoordenador();
+  const ultimo = s.boletins.at(-1);
+  const decisoes = nucleo.decisoes();
+  const nomeDe = (id: ChatId | null): string | null => (id === null ? null : nucleo.nome(id));
+  return {
+    chat: s.chat === null ? null : { id: s.chat, rotulo: nucleo.nome(s.chat), ia: vivos.get(s.chat)?.ia ?? 'claude' },
+    objetivo: s.objetivo,
+    limiteDoObjetivo: LIMITE_DO_OBJETIVO,
+    limiteDoCampo: LIMITE_POR_CAMPO_DO_COORDENADOR,
+    ultimoBoletim:
+      ultimo === undefined
+        ? null
+        : { numero: ultimo.numero, feitoEm: ultimo.feitoEm, por: ultimo.por, coordenador: { ...ultimo.coordenador } },
+    troca: s.troca === null ? null : { de: nomeDe(s.troca.de), para: nucleo.nome(s.troca.para), fase: s.troca.fase },
+    temNovidade: s.temNovidade,
+    candidatos: [...vivos.values()]
+      .filter(
+        (v) =>
+          v.tarefa === null &&
+          coord.tarefaDoChat(v.id) === null &&
+          v.id !== s.chat &&
+          !nucleo.foto().linhas.some((l) => l.a === v.id || l.b === v.id),
+      )
+      .map((v) => ({ id: v.id, rotulo: v.rotulo })),
+    registro: decisoes
+      .slice(-DECISOES_NA_TELA)
+      .reverse()
+      .map((d) => ({ numero: d.numero, em: d.em, decisao: d.decisao, oQue: d.oQue })),
+    decisoes: decisoes.length,
+  };
+}
+
+/** A aba Tarefas: as tarefas do núcleo, a fila, o que dá pra escolher na criação e o coordenador. */
+function tarefasNaTela(): TarefasNaTela {
+  const coord = nucleo.coordenacao;
+  const todas = coord.tarefas.todas();
+  const posicoes = coord.fila.posicoes(todas);
+  return {
+    agora: Date.now(),
+    limite: coord.fila.limite,
+    limiteDoCampo: LIMITE_POR_CAMPO,
+    // Os modelos que a janela já leu do seletor de algum chat da IA; vazio = ainda não leu (a tela pede pra digitar).
+    opcoes: SITES.map((s) => ({
+      ia: s.ia,
+      nome: s.nome,
+      modelos: [...new Set([...vivos.values()].filter((v) => v.ia === s.ia).flatMap((v) => v.modelo?.opcoes ?? []))],
+      forcas: [],
+    })),
+    tarefas: todas.map((t) =>
+      tarefaNaTela(t, coord.tarefas.boletins(t.id), {
+        posicaoNaFila: posicoes.get(t.id) ?? null,
+        avisos: avisosDaTarefa(t.id),
+        cortados: coord.cortados(t.id),
+        boletimPedido: coord.boletimPendente(t.id),
+        fechaQuandoParar: coord.vaiFecharQuandoParar(t.id),
+      }),
+    ),
+    erro: null,
+    coordenador: coordenadorNaTela(),
+  };
 }
 
 // ---------- teste dos adaptadores ----------
@@ -720,7 +1031,8 @@ function arrumacaoDeAgora(): Arrumacao | null {
   return {
     versao: VERSAO_DA_ARRUMACAO,
     janela: { width: normal.width, height: normal.height, maximizada: janela.isMaximized() },
-    chats: mesa.arrumacao(),
+    // Chat de tarefa não volta como chat comum: as tarefas ficam só na memória (fechar a janela apaga).
+    chats: mesa.arrumacao().filter((c) => vivos.get(`${c.ia}-${c.numero}`)?.tarefa == null),
     linhas: foto.linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado })),
     memoriaUnica: foto.grupos
       .filter((g) => g.modo === 'memoria-unica')
@@ -951,9 +1263,12 @@ function chatNoPainel(v: ChatVivo): ChatNoPainel {
     lendoChatCompleto: lendoConversa.has(v.id),
     modelo: v.modelo,
     mexendoNoModelo: mexendoNoModelo.has(v.id),
-    podeLigarCom: [...vivos.values()]
-      .filter((o) => o.id !== v.id && !ligadoDireto(o.id))
-      .map((o) => ({ id: o.id, rotulo: o.rotulo })),
+    // Chat de tarefa e o coordenador ficam fora das linhas (decidido pelo Vitin em 17/12).
+    podeLigarCom: foraDasLinhas(v.id)
+      ? []
+      : [...vivos.values()]
+          .filter((o) => o.id !== v.id && !ligadoDireto(o.id) && !foraDasLinhas(o.id))
+          .map((o) => ({ id: o.id, rotulo: o.rotulo })),
   };
 }
 
@@ -992,6 +1307,7 @@ function estadoDoPainel(): EstadoDoPainel {
       memoria: memoriaNoPainel(g.chats[0] ?? ''),
     })),
     aviso,
+    tarefas: tarefasNaTela(),
     modoDaJanela: nucleo.foto().modo,
     destinosDoComparar: nucleo.destinatariosDoComparar().map((id) => nucleo.nome(id)),
     testando,
@@ -1012,6 +1328,7 @@ function enviarEstadoDaMesa(): void {
 }
 
 function enviarEstado(): void {
+  sincronizarEsconder();
   atualizarCores();
   agendarSalvar();
   enviarEstadoDaMesa();
@@ -1164,10 +1481,17 @@ function executarAcaoDoChat(v: ChatVivo, acao: AcaoDoChat): void {
     case 'maximizar':
       maximizarChat(v.id);
       return;
-    case 'fechar':
+    case 'fechar': {
+      // Chat de tarefa gerando não fecha na hora: fecha quando a IA parar.
+      const tarefa = nucleo.coordenacao.tarefaDoChat(v.id);
+      if (tarefa !== null) {
+        fecharChatDaTarefa(tarefa);
+        return;
+      }
       // Responde ao IPC antes de destruir a página (a da moldura, se foi ela que pediu).
       setImmediate(() => fecharChat(v.id));
       return;
+    }
     case 'cracha':
       void nucleo.passarCracha(v.id).then(avisarSeErro);
       return;
@@ -1336,6 +1660,18 @@ function registrarIpc(): void {
     }
     executarDoPainel(c);
     return true;
+  });
+  ipcMain.handle(CANAL_PAINEL_TAREFAS, (ev, bruto: unknown) => {
+    if (!remetenteDoPainel(ev)) throw new Error('remetente não autorizado');
+    const c = validarComandoDeTarefas(bruto);
+    if (!c) {
+      log('comando inválido da aba Tarefas ignorado');
+      return false;
+    }
+    // true = feito (ou em andamento); um texto = por que não deu (a tela mostra).
+    const r = executarDeTarefas(c);
+    enviarEstado();
+    return r.ok ? true : r.erro;
   });
   ipcMain.handle(CANAL_MOLDURA_PEDIR_ESTADO, (ev) => {
     const v = chatDaMoldura(ev);
@@ -1522,4 +1858,5 @@ void app.whenReady().then(() => {
   }
   setInterval(() => void semaforo.ciclo(), INTERVALO_SEMAFORO_MS);
   setInterval(() => void varrer(), INTERVALO_VARREDURA_MS);
+  setInterval(() => void olharTarefas(), INTERVALO_TAREFAS_MS);
 });

@@ -94,7 +94,7 @@ Vistos de fora, por polling local nos chats carregados, reaproveitando o `vigiar
 - **na fila**: criada, esperando vaga (ver "Fila de tarefas").
 - **rodando**: a IA está gerando. Conta o "pensando" do raciocínio, se houver seletor medido.
 - **aguardando**: a IA parou e a vez é minha.
-- **travou**: rodando sem texto novo além de um limite configurável.
+- **travou**: rodando sem texto novo além de um limite configurável (5 min, decidido em 17/12; por IA em `limiteTravouPorIaMs`).
 - **pronta**: só eu marco. Se eu escrevo numa tarefa pronta, ela volta pra rodando.
 - Chat fechado não é vigiado: a tarefa guarda o último estado visto.
 - Na tela, estado é sempre ícone + texto, nunca só cor.
@@ -123,11 +123,17 @@ Vistos de fora, por polling local nos chats carregados, reaproveitando o `vigiar
 ### Coordenador
 - Recebe só: o meu objetivo, os boletins das tarefas, o registro de decisões e o boletim do coordenador anterior. Vai anexado do jeito que a memória única já anexa (arquivo na caixa, sem enviar).
 - **Registro de decisões**: a janela monta a partir da Aprovação (o que eu aprovei e recusei). Quem escreve é a janela, não uma IA.
-- **Boletim do coordenador**: o objetivo, escrito por mim, mais plano, prioridades e perguntas sem resposta, escritos pelo coordenador que sai, na hora de passar o crachá. Esses campos são a proposta do plano: falta eu confirmar.
-- **Troca de crachá**: o novo coordenador recebe objetivo, boletim do anterior, registro e boletins das tarefas, com prévia na Aprovação. Nunca a conversa do antigo.
+- **Fora das linhas** (decidido em 17/12, ADR 0007): o coordenador e os chats de tarefa não entram em linhas nem em grupos da v1. O coordenador tem crachá próprio, um por janela, separado do crachá de grupo. Só recebe o crachá um chat aberto, sem linha e que não é de tarefa.
+- **Pedir tarefa nova**: o coordenador escreve um bloco `[[TAREFA K7Q2]]` ... `[[FIM K7Q2]]` com `ia:`, `modelo:`, `força:` e `pedido:` (o código vale enquanto aquele chat tiver o crachá). A janela lê só a última resposta dele; cada bloco vira um item na Aprovação e a tarefa só é criada com o meu OK. Formato proposto na G: falta eu aprovar.
+- **Boletim do coordenador**: o objetivo, escrito por mim, mais plano, prioridades e perguntas sem resposta, escritos pelo coordenador que sai, na hora de passar o crachá. Vem no mesmo bloco do boletim da tarefa (`[[BOLETIM X]]`), com os campos `plano:`, `prioridades:` e `perguntas:` (400 caracteres cada, 1000 no total). Esses campos são a proposta do plano: falta eu confirmar.
+- **Troca de crachá**: a janela pede o boletim ao coordenador que sai (Aprovação), espera a resposta e monta o pacote do novo: objetivo, boletim do anterior, registro e boletins das tarefas. O pacote também passa pela Aprovação e vai num arquivo anexado na caixa, numa conversa nova, sem enviar. Nunca a conversa do antigo.
+- **Coordenador que cai** (decidido em 17/12): se o que sai não escrever o boletim (recusei o pedido, o chat fechou ou ele respondeu sem o bloco), o novo recebe o último boletim guardado, marcado como guardado, mais as decisões do registro que vieram depois dele.
+- **Atualizar**: um botão na aba Tarefas manda pro coordenador atual só o que mudou desde o último pacote (boletins novos e decisões), também anexado e pela Aprovação.
+- Por enquanto tarefas, boletins e registro ficam só na RAM, como a memória única: fechar a janela apaga.
 
 ### Fila de tarefas
-- Limite de tarefas rodando ao mesmo tempo (sugestão: 2). Passou do limite, a tarefa nova fica na fila.
+- Limite de 2 tarefas rodando ao mesmo tempo (decidido em 17/12). Rodando e travou ocupam vaga (travou ainda está gerando no site). Passou do limite, a tarefa nova fica na fila e abre sozinha quando vagar.
+- Se a tarefa não conseguir abrir (o site não carregou, o login caiu), ela volta pra fila e a janela tenta de novo em 30 s, dobrando a espera a cada falha seguida, até 10 min.
 - Chat rodando não é descarregado; só depois que para de gerar.
 - Não é a fila de aprovação (`fila.ts`). No código, as duas não podem virar a mesma coisa.
 
@@ -141,7 +147,7 @@ Vistos de fora, por polling local nos chats carregados, reaproveitando o `vigiar
 Nas minhas palavras: "o designer das cores precisam ser melhores e suave e em tons unicos e padroes porque voce colocou tudo laranja e azul ficou estranho."
 - Na prática: paleta suave, poucos tons, e sempre o mesmo tom pra mesma função. Nada de acentos fortes disputando a tela (o laranja com o azul de hoje).
 - Estado nunca só por cor: ícone + texto.
-- Em aberto: se a paleta nova vale pro app inteiro (muda o `tokens.css`) ou só pra tela de tarefas.
+- Decidido em 17/12: a paleta nova vale só pra tela de tarefas por enquanto (em `painel.css`, presa em `#pagina-tarefas`). O `tokens.css` do resto do app não mudou.
 
 ### Ordem de construção da v2
 A próxima onda só começa depois do meu merge na anterior. No máximo 3 threads ao mesmo tempo.
@@ -165,12 +171,9 @@ A próxima onda só começa depois do meu merge na anterior. No máximo 3 thread
 | O quê | Até quando |
 |---|---|
 | Campos da parte da janela no boletim (a C propõe) | na C |
-| Limite do "travou" (depende de medir o raciocínio de cada site, logado) | na D |
-| Paleta nova: app inteiro ou só a tela de tarefas | na H |
-| Campos do boletim do coordenador | antes da G |
-| Como o coordenador e as tarefas convivem com linhas, grupos e o crachá de grupo da v1, e como o coordenador pede uma tarefa nova | antes da G |
-| O que acontece se o coordenador cair antes de escrever o boletim dele | na G |
-| Limite da fila | na G |
+| Campos do boletim do coordenador (a G propõe plano, prioridades e perguntas) | no PR da G |
+| Formato do bloco `[[TAREFA]]` (a G propõe ia, modelo, força e pedido) | no PR da G |
+| Tarefas, boletins e registro salvos em disco ou só na RAM | depois do teste logado (onda 5) |
 
 ## Referência
 llm-god (github.com/czhou578/llm-god): estudar como ele monta os painéis e escreve nas páginas. Não copiar código, porque a licença não está clara. O núcleo dele é outro: manda a mesma pergunta pra todas. O layout lado a lado dele também não é o nosso.

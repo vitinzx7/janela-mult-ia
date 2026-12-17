@@ -110,7 +110,29 @@ export type Efeito =
 
 // ---------- Fila de aprovação ----------
 
-export type TipoEnvio = 'instrucao' | 'pedir-contexto' | 'contexto' | 'pedido' | 'resultado';
+/** Os envios do delegar (v1). */
+export type TipoEnvioDoDelegar = 'instrucao' | 'pedir-contexto' | 'contexto' | 'pedido' | 'resultado';
+
+/**
+ * Os envios da v2 (tarefas e coordenador). Também esperam o OK do Vitin, mas nem todos escrevem e enviam:
+ * - boletim: pede o boletim à IA da tarefa (escreve e envia no chat da tarefa).
+ * - boletim-do-coordenador: pede o boletim ao coordenador que vai passar o crachá (escreve e envia).
+ * - pacote-do-coordenador: anexa o arquivo do coordenador na caixa dele, sem enviar.
+ * - tarefa-nova: o coordenador pediu uma tarefa; aprovar cria a tarefa (não escreve em chat nenhum).
+ */
+export type TipoEnvioDaV2 = 'boletim' | 'boletim-do-coordenador' | 'pacote-do-coordenador' | 'tarefa-nova';
+export const TIPOS_DE_ENVIO_DA_V2: readonly TipoEnvioDaV2[] = [
+  'boletim',
+  'boletim-do-coordenador',
+  'pacote-do-coordenador',
+  'tarefa-nova',
+];
+
+export type TipoEnvio = TipoEnvioDoDelegar | TipoEnvioDaV2;
+
+export function ehEnvioDaV2(tipo: TipoEnvio): tipo is TipoEnvioDaV2 {
+  return (TIPOS_DE_ENVIO_DA_V2 as readonly string[]).includes(tipo);
+}
 
 /** Algo que a janela quer mandar por conta própria e que espera o OK do Vitin. */
 export interface EnvioPendente {
@@ -215,4 +237,31 @@ export interface Boletim {
   /** O que a janela via quando o boletim foi feito. */
   readonly janela: ParteDaJanela;
   readonly ia: ParteDaIa;
+}
+
+// ---------- v2: coordenador ----------
+
+/**
+ * A parte do boletim do coordenador que o coordenador que sai escreve, na hora de passar o crachá. É dado, não
+ * ordem. Proposta da thread G (17/12), falta o Vitin confirmar.
+ */
+export interface ParteDoCoordenador {
+  /** O plano daqui pra frente. */
+  readonly plano: string;
+  /** O que vem primeiro. */
+  readonly prioridades: string;
+  /** As perguntas que ainda não têm resposta. */
+  readonly perguntas: string;
+}
+
+/** Um boletim do coordenador. O histórico só acrescenta. O objetivo não vai aqui: é do Vitin e fica à parte. */
+export interface BoletimDoCoordenador {
+  /** 1, 2, 3... na ordem em que foram feitos. */
+  readonly numero: number;
+  readonly feitoEm: number;
+  /** O nome do chat que escreveu ("Claude 1"). */
+  readonly por: string;
+  readonly coordenador: ParteDoCoordenador;
+  /** A última decisão do registro que já existia quando ele escreveu. */
+  readonly registroAte: number;
 }

@@ -127,8 +127,34 @@
         return `Pedido: ${e.origem ?? '?'} → ${e.destino}`;
       case 'resultado':
         return `Resposta: ${e.origem ?? '?'} → ${e.destino}`;
+      case 'boletim':
+        return `Pedido de boletim pra tarefa em ${e.destino}`;
+      case 'boletim-do-coordenador':
+        return `Pedido de boletim pro coordenador ${e.destino} (troca de crachá)`;
+      case 'pacote-do-coordenador':
+        return `Pacote do coordenador pra ${e.destino}`;
+      case 'tarefa-nova':
+        return `O coordenador ${e.origem ?? e.destino} quer criar uma tarefa`;
       default:
         return `${e.tipo} → ${e.destino}`;
+    }
+  }
+
+  /** O que acontece ao aprovar: a maioria cola e envia; o pacote do coordenador só anexa; a tarefa nova só é criada. */
+  function comoVai(e: EnvioUi): { custo: string; dica: string } {
+    switch (e.tipo) {
+      case 'pacote-do-coordenador':
+        return {
+          custo: `~${e.tokens} tokens; vai anexado na caixa de ${e.destino}, sem enviar:`,
+          dica: `Anexa na caixa de ${e.destino}, sem enviar`,
+        };
+      case 'tarefa-nova':
+        return {
+          custo: 'Nada é enviado: aprovando, a janela cria esta tarefa (pode cair na fila).',
+          dica: 'Cria a tarefa',
+        };
+      default:
+        return { custo: `~${e.tokens} tokens; vai colado assim:`, dica: `Cola e envia em ${e.destino}` };
     }
   }
 
@@ -206,19 +232,11 @@
         ? [el('p', 'Nada esperando o seu OK.', 'vazio')]
         : estado.pendentes.map((e) => {
             const card = el('div', '', 'envio');
-            card.append(
-              el('div', rota(e), 'rota'),
-              el('div', `~${e.tokens} tokens; vai colado assim:`, 'custo'),
-              el('pre', e.texto),
-            );
+            const como = comoVai(e);
+            card.append(el('div', rota(e), 'rota'), el('div', como.custo, 'custo'), el('pre', e.texto));
             const bs = el('div', '', 'botoes');
             bs.append(
-              botao(
-                'Aprovar',
-                'aprovar',
-                () => void api.comando({ tipo: 'aprovar', id: e.id }),
-                `Cola e envia em ${e.destino}`,
-              ),
+              botao('Aprovar', 'aprovar', () => void api.comando({ tipo: 'aprovar', id: e.id }), como.dica),
               botao('Recusar', 'recusar', () => void api.comando({ tipo: 'recusar', id: e.id })),
             );
             card.append(bs);

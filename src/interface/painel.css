@@ -220,3 +220,30 @@ body.tarefas #aviso { background: color-mix(in srgb, var(--aviso) 12%, transpare
 #pagina-tarefas .campo input[type='text'] { width: 100%; }
 #pagina-tarefas .antigo p { margin: 2px 0; }
 #pagina-tarefas .rodape-fixo { z-index: 1; }
+
+/* Coordenador (v2): a faixa na lista e a tela dele, como em docs/design/coordenador.html. */
+#pagina-tarefas .faixa { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; margin: 0 0 10px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+#pagina-tarefas .faixa:hover { background: var(--superficie-3); border-color: var(--borda-forte); }
+#pagina-tarefas .faixa:focus-visible { outline: none; box-shadow: var(--foco); }
+#pagina-tarefas .faixa > * { white-space: nowrap; }
+#pagina-tarefas .faixa .espaco,
+#pagina-tarefas .cracha .espaco { flex: 1; }
+#pagina-tarefas .nota { color: var(--apagado); font-size: 12px; }
+#pagina-tarefas .cracha { display: flex; align-items: center; gap: 10px; padding: 10px; margin: 0 0 10px; background: var(--superficie-2); border: 1px solid var(--borda-forte); border-radius: var(--raio); }
+#pagina-tarefas .selo-cracha { padding: 1px 8px; border: 1px solid var(--texto); border-radius: var(--raio-pequeno); font-weight: 650; font-size: 12px; white-space: nowrap; }
+#pagina-tarefas .campo .botoes select { flex: 1; min-width: 0; }
+#pagina-tarefas .recebe { margin: 0; padding: 0; list-style: none; }
+#pagina-tarefas .recebe li { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid var(--borda); }
+#pagina-tarefas .recebe li:first-child { border-top: 0; }
+#pagina-tarefas .recebe .quem { flex: 1; }
+#pagina-tarefas .recebe .tam { color: var(--apagado); font: var(--mono); }
+#pagina-tarefas .recebe .nunca { color: var(--erro-texto); }
+#pagina-tarefas .parte .corpo .botoes { margin: 6px 0 0; }
+#pagina-tarefas .registro { margin: 0; padding: 0; list-style: none; }
+#pagina-tarefas .registro li { display: flex; gap: 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--borda); }
+#pagina-tarefas .registro li:first-child { border-top: 0; }
+#pagina-tarefas .registro .hora { color: var(--apagado); font: var(--mono); flex: none; }
+#pagina-tarefas .registro .texto { flex: 1; min-width: 0; word-break: break-word; }
+#pagina-tarefas .registro .veredito { font-weight: 650; flex: none; }
+#pagina-tarefas .registro .aprovado { color: var(--ok-texto); }
+#pagina-tarefas .registro .recusado { color: var(--erro-texto); }

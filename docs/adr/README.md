@@ -20,5 +20,6 @@ entender o porquê sem reler a conversa inteira.
 | [0004](0004-squash-merge.md) | PR da v2 entra na `main` com squash | Aceito |
 | [0005](0005-nome-boletim.md) | O resumo da tarefa se chama boletim | Aceito |
 | [0006](0006-campos-do-boletim.md) | A parte da IA no boletim: pedido, entregue, falta | Aceito |
+| [0007](0007-coordenador-fora-das-linhas.md) | O coordenador fica fora das linhas e pede tarefa por bloco | Aceito |
 
 Formato inspirado no de Michael Nygard. Busca: *architecture decision record*, *ADR Nygard*, adr.github.io.
