@@ -2,6 +2,7 @@
 // blocos de cada mestre viram envios na fila e cada OK do Vitin vira escrita no chat de destino.
 // Na memória única, as trocas de cada chat são guardadas e o que falta vai anexado no chat clicado.
 import { randomUUID } from 'node:crypto';
+import { Coordenacao, type OpcoesCoordenacao } from './coordenacao';
 import { estimarTokens } from './custo';
 import { Estado } from './estado';
 import { FilaDeAprovacao } from './fila';
@@ -21,6 +22,7 @@ import type {
   Relogio,
   Resultado,
 } from './tipos';
+import { ehEnvioDaV2 } from './tipos';
 import { vigiarAteTerminar, type OpcoesVigia } from './vigia';
 
 type TipoMarca = 'pedido' | 'contexto' | 'pronto';
@@ -42,6 +44,8 @@ export interface OpcoesNucleo {
   readonly gerarId?: () => string;
   /** O que vai no nome de cada arquivo da memória única (memoria-<isto>.txt); tem que mudar a cada um. */
   readonly sufixoDeArquivo?: () => string;
+  /** A v2: tarefas, fila de tarefas e coordenador. */
+  readonly coordenacao?: OpcoesCoordenacao;
 }
 
 /** O que foi anexado no chat clicado: quantas trocas e os tokens estimados (0 trocas = nada a anexar). */
@@ -111,6 +115,13 @@ export class Nucleo {
   private readonly sufixoDeArquivo: () => string;
   /** O que o Vitin aprovou e recusou na Aprovação. Quem escreve é a janela (v2: vai pro coordenador). */
   private readonly registro = new RegistroDeDecisoes();
+  /** As marcas que a v2 emitiu (boletins, coordenador): nenhuma marca se repete, nem entre o delegar e a v2. */
+  private readonly marcasDaV2 = new Set<string>();
+  /**
+   * A v2: tarefas, fila de tarefas, boletins e coordenador. Os envios dela passam pela mesma Aprovação; quem
+   * os põe na fila é ela, pela porta que o núcleo dá.
+   */
+  readonly coordenacao: Coordenacao;
 
   constructor(opcoes: OpcoesNucleo) {
     this.relogio = opcoes.relogio;
@@ -118,6 +129,28 @@ export class Nucleo {
     this.sortear = opcoes.sortear;
     this.fila = new FilaDeAprovacao(opcoes.gerarId);
     this.sufixoDeArquivo = opcoes.sufixoDeArquivo ?? (() => randomUUID().slice(0, 8));
+    this.coordenacao = new Coordenacao(
+      {
+        relogio: this.relogio,
+        adaptador: (chat) => (this.estado.aberto(chat) ? this.adaptadores.get(chat) : undefined),
+        nome: (chat) => this.nome(chat),
+        enfileirar: (dados) => this.fila.adicionar(dados),
+        tirarDaFila: (id) => {
+          if (!this.enviando.has(id)) this.fila.remover(id);
+        },
+        marcaNova: () => {
+          const marca = gerarMarca(new Set([...this.marcas.keys(), ...this.marcasDaV2]), this.sortear);
+          this.marcasDaV2.add(marca);
+          return marca;
+        },
+        avisar: () => this.avisar(),
+        registro: this.registro,
+        temLinha: (chat) => this.estado.foto().linhas.some((l) => l.a === chat || l.b === chat),
+        sufixoDeArquivo: () => this.sufixoDeArquivo(),
+        ...(opcoes.opcoesVigia === undefined ? {} : { opcoesVigia: opcoes.opcoesVigia }),
+      },
+      opcoes.coordenacao,
+    );
   }
 
   foto(): FotoDoEstado {
@@ -148,6 +181,7 @@ export class Nucleo {
   /** Resolve quando nenhum vigia está rodando. */
   async ocioso(): Promise<void> {
     while (this.vigias.size > 0) await Promise.all(this.vigias);
+    await this.coordenacao.ocioso();
   }
 
   async abrirChat(id: ChatId, nome: string, adaptador: Adaptador): Promise<Resultado<void>> {
@@ -160,6 +194,7 @@ export class Nucleo {
 
   async fecharChat(id: ChatId): Promise<Resultado<void>> {
     const r = await this.aplicar(this.estado.fecharChat(id));
+    this.coordenacao.chatFechou(id);
     this.adaptadores.delete(id);
     this.memoria.esquecer(id);
     this.observador.esquecer(id);
@@ -170,7 +205,12 @@ export class Nucleo {
   }
 
   /** `de` é de onde a linha saiu: se os dois grupos têm mestre, fica o de `de`. */
-  ligar(de: ChatId, para: ChatId): Promise<Resultado<void>> {
+  async ligar(de: ChatId, para: ChatId): Promise<Resultado<void>> {
+    // Decidido pelo Vitin (17/12): chat de tarefa e o coordenador ficam fora das linhas e dos grupos.
+    for (const id of [de, para]) {
+      if (this.coordenacao.foraDasLinhas(id))
+        return erro(`${this.nome(id)} é ${this.coordenacao.papel(id)}: fica fora das linhas.`);
+    }
     // Linha sem a conversa nova de quem entrou não vale: desfaz e a próxima tentativa abre de novo.
     return this.aplicar(this.estado.ligar(de, para), () => this.estado.desligar(de, para));
   }
@@ -458,6 +498,7 @@ export class Nucleo {
     const envio = this.fila.pegar(id);
     if (envio === undefined) return erro('Esse envio não está na fila.');
     if (this.enviando.has(id)) return erro('Esse envio já está sendo mandado.');
+    if (ehEnvioDaV2(envio.tipo)) return this.aprovarDaV2(envio);
     const adaptador = this.adaptadores.get(envio.destino);
     if (!this.estado.aberto(envio.destino) || adaptador === undefined) {
       return erro(`${this.nome(envio.destino)} está fechado; o envio continua na fila.`);
@@ -491,12 +532,33 @@ export class Nucleo {
     return OK;
   }
 
+  /** Os envios da v2 fazem o que a coordenação diz (enviar, anexar ou criar tarefa); o registro anota igual. */
+  private async aprovarDaV2(envio: EnvioPendente): Promise<Resultado<void>> {
+    // Antes: depois de aprovado, a coordenação já esqueceu de quem era o envio.
+    const oQue = this.descrever(envio);
+    this.enviando.add(envio.id);
+    let r: Resultado<void>;
+    try {
+      r = await this.coordenacao.aprovar(envio);
+    } finally {
+      this.enviando.delete(envio.id);
+    }
+    if (!r.ok) return r;
+    this.fila.remover(envio.id);
+    this.coordenacao.decisaoAnotada(envio, this.registro.anotar('aprovado', oQue, this.relogio.agora()).numero);
+    this.avisar();
+    return OK;
+  }
+
   rejeitar(id: string): Resultado<void> {
     if (this.enviando.has(id)) return erro('Esse envio está sendo mandado agora.');
     const envio = this.fila.remover(id);
     if (envio === undefined) return erro('Esse envio não está na fila.');
-    this.anotar('recusado', envio);
-    if (envio.tipo === 'pedido' || envio.tipo === 'resultado') {
+    const anotada = this.anotar('recusado', envio);
+    if (ehEnvioDaV2(envio.tipo)) {
+      this.coordenacao.decisaoAnotada(envio, anotada.numero);
+      this.coordenacao.recusado(envio);
+    } else if (envio.tipo === 'pedido' || envio.tipo === 'resultado') {
       // Recusado, o mestre fica sem código válido pra esse destino: vai um novo, que também pode ser recusado.
       const mestre = envio.tipo === 'pedido' ? envio.origem : envio.destino;
       const alvo = envio.tipo === 'pedido' ? envio.destino : envio.origem;
@@ -637,7 +699,7 @@ export class Nucleo {
   }
 
   private emitirMarca(tipo: TipoMarca, principal: ChatId, destino: ChatId): string {
-    const marca = gerarMarca(new Set(this.marcas.keys()), this.sortear);
+    const marca = gerarMarca(new Set([...this.marcas.keys(), ...this.marcasDaV2]), this.sortear);
     this.marcas.set(marca, { tipo, principal, destino, situacao: 'emitida' });
     return marca;
   }
@@ -687,12 +749,13 @@ export class Nucleo {
   }
 
   /** Anota a decisão do Vitin no registro, com o que o envio era (nunca o texto dele). */
-  private anotar(decisao: Decisao, envio: EnvioPendente): void {
-    this.registro.anotar(decisao, this.descrever(envio), this.relogio.agora());
+  private anotar(decisao: Decisao, envio: EnvioPendente): DecisaoRegistrada {
+    return this.registro.anotar(decisao, this.descrever(envio), this.relogio.agora());
   }
 
   /** O que o envio é, nas palavras da janela: o tipo e entre quais chats. */
   private descrever(envio: EnvioPendente): string {
+    if (ehEnvioDaV2(envio.tipo)) return this.coordenacao.descrever(envio);
     const destino = this.nome(envio.destino);
     const origem = envio.origem === null ? 'a janela' : this.nome(envio.origem);
     const sobre = envio.sobre === null ? null : this.nome(envio.sobre);

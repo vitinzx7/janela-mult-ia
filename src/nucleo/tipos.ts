@@ -110,7 +110,30 @@ export type Efeito =
 
 // ---------- Fila de aprovação ----------
 
-export type TipoEnvio = 'instrucao' | 'pedir-contexto' | 'contexto' | 'pedido' | 'resultado';
+/** Os envios do delegar (v1). */
+export type TipoEnvioDoDelegar = 'instrucao' | 'pedir-contexto' | 'contexto' | 'pedido' | 'resultado';
+
+/**
+ * Os envios da v2 (tarefas e coordenador). Também esperam o OK do Vitin, mas nem todos escrevem e enviam:
+ * - boletim: pede o boletim à IA da tarefa (escreve e envia no chat da tarefa).
+ * - boletim-do-coordenador: pede o boletim ao coordenador que vai passar o crachá (escreve e envia).
+ * - pacote-do-coordenador: anexa o arquivo do coordenador na caixa dele, sem enviar.
+ * - tarefa-nova: o coordenador pediu uma tarefa; aprovar cria a tarefa (não escreve em chat nenhum).
+ */
+export type TipoEnvioDaV2 = 'boletim' | 'boletim-do-coordenador' | 'pacote-do-coordenador' | 'tarefa-nova';
+export const TIPOS_DE_ENVIO_DA_V2: readonly TipoEnvioDaV2[] = [
+  'boletim',
+  'boletim-do-coordenador',
+  'pacote-do-coordenador',
+  'tarefa-nova',
+];
+
+export type TipoEnvio = TipoEnvioDoDelegar | TipoEnvioDaV2;
+
+export function ehEnvioDaV2(tipo: TipoEnvio): tipo is TipoEnvioDaV2 {
+  return (TIPOS_DE_ENVIO_DA_V2 as readonly string[]).includes(tipo);
+}
+
 /** Algo que a janela quer mandar por conta própria e que espera o OK do Vitin. */
 export interface EnvioPendente {
   readonly id: string;
