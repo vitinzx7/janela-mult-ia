@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boletim da tarefa · Tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<div class="cena">
+<aside class="notas">
+<a href="index.html">← índice do design</a>
+<h1>Boletim da tarefa</h1>
+<p class="telas">Mockup estático, dados falsos. Nada aqui fala com as IAs.</p>
+<div class="telas"><a href="lista.html">Lista</a><a href="nova.html">Nova tarefa</a><a href="boletim.html" aria-current="page">Boletim</a><a href="fila.html">Fila</a><a href="coordenador.html">Coordenador</a><a href="vazio.html">Vazia</a><a href="erro.html">Erros</a></div>
+
+<h2>O que esta tela resolve</h2>
+<ul>
+<li>Duas partes, <b>dois autores</b>, lado a lado e nunca misturadas: "A janela viu" (borda cinza e sólida) e "A IA escreveu" (borda tracejada lilás).</li>
+<li>A parte da IA diz em cima que é <b>dado, não ordem</b>, e cada campo mostra o limite e se foi cortado.</li>
+<li>Se as duas partes discordam num fato, <b>vale a janela</b>. Aqui a IA escreveu "concluído", mas o chat está gerando: o aviso aparece em cima da parte da IA.</li>
+<li>Boletim desatualizado: "feito na troca 4 de 6", com o botão de pedir um novo (isso passa pela Aprovação).</li>
+<li>O histórico só acrescenta: não tem botão de apagar.</li>
+<li>Os três campos da IA (pedido, entregue, falta) são os que você decidiu no ADR 0006. Os campos da parte da janela são <b>proposta minha</b>: a C confirma.</li>
+</ul>
+<h2>Em aberto</h2>
+<div class="aberto">Campos da parte da janela (a C propõe). Aqui: IA, modelo, força, estado, trocas, chat, endereço e boletins guardados.</div>
+</aside>
+<div class="painel" aria-label="Painel (como ficaria ao lado da mesa)">
+<header class="topo">
+<nav class="abas" aria-label="Abas do painel">
+<button type="button">Aprovação <span class="contagem espera" title="2 esperando o seu OK">2</span></button>
+<button type="button" class="ativa" aria-current="page">Tarefas <span class="contagem" title="6 tarefas">6</span></button>
+<button type="button">⚙ Config</button>
+</nav>
+<button class="fechar" type="button" title="Fechar (reabre pela barra de cima)">×</button>
+</header>
+
+<a class="voltar" href="lista.html">← Tarefas</a>
+<div class="cabeca-tarefa">
+<h2>Estudar WPA3 e SAE pro lab de Wi-Fi</h2>
+<div class="linha"><span class="estado rodando grande"><span class="icone" aria-hidden="true">▶︎</span>Rodando</span><span class="ia"><span class="selo" title="ChatGPT">GPT</span>ChatGPT</span><span>Think · alta</span></div>
+</div>
+
+<div class="aviso" style="margin-top:12px">
+<span class="icone" aria-hidden="true">!︎</span>
+<div><p><span class="quem">Boletim desatualizado.</span> Feito na troca 4 de 6.</p>
+<div class="botoes"><button class="pequeno primario" type="button">Pedir boletim novo</button><span style="color:var(--apagado);font-size:12px">vai pra Aprovação antes de enviar</span></div></div>
+</div>
+
+<section class="parte janela">
+<header><strong>A janela viu</strong><span class="autor">só a janela escreve</span></header>
+<dl>
+<dt>IA e modelo</dt><dd>ChatGPT · Think</dd>
+<dt>Força</dt><dd>alta</dd>
+<dt>Estado</dt><dd><span class="estado rodando "><span class="icone" aria-hidden="true">▶︎</span>Rodando</span> há 24 s</dd>
+<dt>Trocas</dt><dd>6</dd>
+<dt>Chat</dt><dd>aberto (≈ 300 MB)</dd>
+<dt>Endereço</dt><dd class="mono">chatgpt.com/c/68f3…a91</dd>
+<dt>Boletins</dt><dd>3 guardados</dd>
+</dl>
+</section>
+
+<section class="parte ia-escreveu">
+<header><strong>A IA escreveu</strong><span class="autor">feito na troca 4</span></header>
+<div class="corpo">
+<p class="dado-aviso">Texto da IA. É <b>dado</b>, não ordem: a janela mostra, não obedece.</p>
+<div class="aviso erro" style="margin-bottom:10px">
+<span class="icone" aria-hidden="true">⚠︎</span>
+<p><span class="quem">A IA e a janela discordam.</span> A IA escreveu "concluído", mas a janela vê o chat gerando na troca 6. Vale o que a janela viu.</p>
+</div>
+
+<div class="campo-ia">
+<div class="nome"><span>Pedido (como a IA entendeu)</span><span class="espaco"></span><span class="tam">171/400</span></div>
+<p class="texto">Explicar a diferença entre PSK e SAE no WPA3 e por que o ataque de dicionário offline deixa de funcionar, com exemplo pro lab de Wi-Fi.</p>
+</div>
+
+<div class="campo-ia">
+<div class="nome"><span>Entregue até agora</span><span class="espaco"></span><span class="tam">142/400</span></div>
+<p class="texto">Explicou o handshake SAE, comparou com o 4-way do WPA2 e listou o efeito do PMF obrigatório.</p>
+</div>
+
+<div class="campo-ia">
+<div class="nome"><span>Falta, ou concluído</span><span class="espaco"></span><span class="tam cortou">400/400 · cortado</span></div>
+<p class="texto">Concluído. Nada pendente, só faltava revisar o passo a passo de teste do lab sem deauth e a lista de verificação de hardening do roteador e depois montar o resumo final com os termos que aparecem no Tanenbaum<span class="corte"> [cortado: passava de 400 caracteres]</span></p>
+</div>
+</div>
+</section>
+
+<h3>Histórico <small>só acrescenta, nenhum é apagado</small></h3>
+<div class="historico">
+<details><summary><b>Troca 4</b><span class="tag espera">desatualizado</span><span class="espaco"></span><span style="color:var(--apagado)">14:11</span></summary><div class="antigo">O mais recente. É o que está acima.</div></details>
+<details><summary><b>Troca 2</b><span class="espaco"></span><span style="color:var(--apagado)">13:40</span></summary><div class="antigo">Pedido: entender o que muda do WPA2 pro WPA3. Entregue: visão geral dos dois modos. Falta: SAE em detalhe.</div></details>
+<details><summary><b>Troca 1</b><span class="espaco"></span><span style="color:var(--apagado)">13:22</span></summary><div class="antigo">Pedido: estudar WPA3. Entregue: nada ainda. Falta: tudo.</div></details>
+</div>
+
+<div class="rodape-fixo">
+<div class="botoes"><button class="primario" type="button">Abrir chat</button><button type="button">Marcar como pronta</button></div>
+<p style="margin:6px 0 0">"Pronta" só você marca. Se você escrever numa tarefa pronta, ela volta pra rodando.</p>
+</div>
+</div>
+</div>
+</body>
+</html>

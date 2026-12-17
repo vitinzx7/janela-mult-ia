@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tela vazia · Tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<div class="cena">
+<aside class="notas">
+<a href="index.html">← índice do design</a>
+<h1>Tela vazia</h1>
+<p class="telas">Mockup estático, dados falsos. Nada aqui fala com as IAs.</p>
+<div class="telas"><a href="lista.html">Lista</a><a href="nova.html">Nova tarefa</a><a href="boletim.html">Boletim</a><a href="fila.html">Fila</a><a href="coordenador.html">Coordenador</a><a href="vazio.html" aria-current="page">Vazia</a><a href="erro.html">Erros</a></div>
+
+<h2>O que esta tela resolve</h2>
+<ul>
+<li>Primeira vez que você abre a aba, sem nenhuma tarefa.</li>
+<li>Explica em três passos o que é uma tarefa e o que a janela faz sozinha e o que não faz.</li>
+<li>Um botão só: criar a primeira tarefa.</li>
+</ul>
+</aside>
+<div class="painel" aria-label="Painel (como ficaria ao lado da mesa)">
+<header class="topo">
+<nav class="abas" aria-label="Abas do painel">
+<button type="button">Aprovação <span class="contagem espera" title="2 esperando o seu OK">2</span></button>
+<button type="button" class="ativa" aria-current="page">Tarefas <span class="contagem" title="6 tarefas">6</span></button>
+<button type="button">⚙ Config</button>
+</nav>
+<button class="fechar" type="button" title="Fechar (reabre pela barra de cima)">×</button>
+</header>
+
+<div class="central">
+<div class="grande-icone" aria-hidden="true">▢︎</div>
+<h2>Nenhuma tarefa ainda</h2>
+<p>Uma tarefa é um chat novo numa IA que você escolhe, com um pedido e um boletim do que ela entendeu e entregou.</p>
+<a class="botao primario" href="nova.html">Criar a primeira tarefa</a>
+<ol class="como">
+<li>Você escolhe a IA, o modelo e a força, e escreve o pedido.</li>
+<li>A janela abre uma conversa nova e acompanha de fora se está rodando, esperando você ou travada.</li>
+<li>Quando você marca como pronta, ela pede um boletim à IA, com a sua aprovação.</li>
+</ol>
+</div>
+</div>
+</div>
+</body>
+</html>

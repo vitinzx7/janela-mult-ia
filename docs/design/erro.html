@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erros · Tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<div class="cena">
+<aside class="notas">
+<a href="index.html">← índice do design</a>
+<h1>Erros</h1>
+<p class="telas">Mockup estático, dados falsos. Nada aqui fala com as IAs.</p>
+<div class="telas"><a href="lista.html">Lista</a><a href="nova.html">Nova tarefa</a><a href="boletim.html">Boletim</a><a href="fila.html">Fila</a><a href="coordenador.html">Coordenador</a><a href="vazio.html">Vazia</a><a href="erro.html" aria-current="page">Erros</a></div>
+
+<h2>O que esta tela resolve</h2>
+<p>Os erros que a janela consegue ver de fora. Todos dizem <b>o que aconteceu, o que continua valendo e o que fazer</b>, sem culpar você.</p>
+<ul>
+<li><b>Adaptador não achou o elemento</b> (o site mudou): é o semáforo vermelho da v1, agora no cartão da tarefa.</li>
+<li><b>Boletim não veio</b>: a IA não devolveu o bloco com a marca. Nada é inventado; fica o boletim anterior.</li>
+<li><b>Boletim cortado</b>: passou do tamanho máximo; a janela diz que cortou.</li>
+<li><b>Login caiu</b>: o chat da tarefa pede entrada de novo. A tarefa não se perde.</li>
+<li>Embaixo, a tela cheia pra quando o painel todo não consegue carregar a lista.</li>
+</ul>
+</aside>
+<div class="painel" aria-label="Painel (como ficaria ao lado da mesa)">
+<header class="topo">
+<nav class="abas" aria-label="Abas do painel">
+<button type="button">Aprovação <span class="contagem espera" title="2 esperando o seu OK">2</span></button>
+<button type="button" class="ativa" aria-current="page">Tarefas <span class="contagem" title="6 tarefas">6</span></button>
+<button type="button">⚙ Config</button>
+</nav>
+<button class="fechar" type="button" title="Fechar (reabre pela barra de cima)">×</button>
+</header>
+
+<a class="voltar" href="lista.html">← Tarefas</a>
+<h3 style="margin-top:2px">Erros dentro de uma tarefa</h3>
+
+<div class="aviso erro">
+<span class="icone" aria-hidden="true">⚠︎</span>
+<div><p><span class="quem">O Gemini mudou de layout.</span> A janela não achou a caixa de texto. O estado dessa tarefa fica como o último visto (aguardando, 14:02).</p>
+<div class="botoes"><button class="pequeno" type="button">Abrir o chat</button><button class="pequeno" type="button">Ver o semáforo</button></div></div>
+</div>
+
+<div class="aviso">
+<span class="icone" aria-hidden="true">!︎</span>
+<div><p><span class="quem">O boletim não veio.</span> A IA respondeu, mas sem o bloco com a marca. Continua valendo o boletim da troca 2 (desatualizado).</p>
+<div class="botoes"><button class="pequeno primario" type="button">Pedir de novo</button><span style="color:var(--apagado);font-size:12px">gasta uma mensagem do plano</span></div></div>
+</div>
+
+<div class="aviso">
+<span class="icone" aria-hidden="true">✂︎</span>
+<p><span class="quem">Boletim cortado.</span> O campo "Falta" passava de 400 caracteres e foi cortado. O resto continua na conversa.</p>
+</div>
+
+<div class="aviso erro">
+<span class="icone" aria-hidden="true">⚠︎</span>
+<div><p><span class="quem">O login do ChatGPT caiu.</span> A tarefa continua aqui, mas o chat precisa que você entre de novo.</p>
+<div class="botoes"><button class="pequeno primario" type="button">Entrar de novo</button></div></div>
+</div>
+
+<h3>Erro na lista inteira</h3>
+<div class="central erro" style="padding-top:20px">
+<div class="grande-icone" aria-hidden="true">⚠︎</div>
+<h2>Não consegui carregar as tarefas</h2>
+<p>Suas tarefas estão guardadas; o que falhou foi ler a lista. Nada foi apagado.</p>
+<div class="botoes" style="justify-content:center"><button class="primario" type="button">Tentar de novo</button><button type="button">Ver o detalhe</button></div>
+</div>
+</div>
+</div>
+</body>
+</html>

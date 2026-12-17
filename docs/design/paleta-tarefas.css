@@ -1,0 +1,31 @@
+/* A paleta suave da tela de tarefas. Carrega DEPOIS do src/interface/tokens.css e só troca as cores: medidas,
+   fonte e botões continuam os do tokens.css. Decidido: vale só pra tela de tarefas, o resto do app não muda.
+
+   Regra: um tom por função, sempre o mesmo, todos com brilho e saturação parecidos (nada gritando).
+     lilás   (--acento)  seleção, botão principal, "rodando" (a janela está fazendo algo)
+     areia   (--aviso)   "é a sua vez": aguardando, Aprovação pendente, boletim desatualizado
+     rosa    (--erro)    problema: travou, erro, recusado
+     sálvia  (--ok)      deu certo: pronta, aprovado
+     cinza               neutro: na fila, chat fechado, texto de apoio
+   Estado nunca é só cor: sempre ícone + texto. */
+:root {
+  --fundo: #15171a;
+  --grade: #1a1d21;
+  --superficie: #1b1e22;
+  --superficie-2: #22262b;
+  --superficie-3: #2b3036;
+  --borda: #333940;
+  --borda-forte: #4b535c;
+  --texto: #e4e6e9;
+  --apagado: #9aa1a9;
+  --neutro: #8a9199;
+
+  --acento: #a99fd0;
+  --acento-forte: #c0b8e0;
+  --sobre-acento: #17141f;
+  --aviso: #d4ba84;
+  --erro: #d39090;
+  --erro-texto: #e6b4b4;
+  --ok: #93bfa0;
+  --ok-texto: #b3d6bd;
+}

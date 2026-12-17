@@ -1,0 +1,202 @@
+/* A tela de tarefas (mockup estático). Cores e medidas: tokens.css + paleta-tarefas.css.
+   Aqui só tem o layout da aba Tarefas, do boletim, da fila e do coordenador. */
+html, body { margin: 0; min-height: 100%; background: var(--fundo); color: var(--texto); font: var(--fonte); }
+
+/* A cena: à esquerda as notas do mockup, à direita o painel como ele ficaria ao lado da mesa. */
+.cena { display: grid; grid-template-columns: minmax(260px, 1fr) 460px; min-height: 100vh; }
+.notas { padding: 24px 28px; color: var(--apagado); max-width: 560px; justify-self: end; }
+.notas h1 { margin: 0 0 4px; font-size: 18px; color: var(--texto); }
+.notas h2 { margin: 18px 0 6px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--apagado); }
+.notas p, .notas li { font-size: 13px; }
+.notas ul { padding-left: 18px; margin: 6px 0; }
+.notas a { color: var(--acento-forte); }
+.notas .telas { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.notas .telas a { padding: 3px 10px; border: 1px solid var(--borda); border-radius: 999px; text-decoration: none; color: var(--texto); background: var(--superficie); }
+.notas .telas a[aria-current] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 18%, transparent); }
+.notas .aberto { border-left: 3px solid var(--aviso); padding: 2px 0 2px 10px; margin: 8px 0; }
+
+/* O painel: a mesma largura e as mesmas bordas do painel.html de hoje, só mais largo (460 px) por causa dos boletins. */
+.painel { background: var(--superficie); border-left: 1px solid var(--borda); padding: 0 14px 0; height: 100vh; overflow-y: auto; position: sticky; top: 0; }
+.topo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 12px 0 10px; background: var(--superficie); }
+.abas { flex: 1; display: flex; gap: 4px; }
+.abas button { display: inline-flex; align-items: center; gap: 6px; background: transparent; border-color: transparent; font-weight: 650; padding: 5px 11px; }
+.abas button.ativa { background: var(--superficie-3); border-color: var(--borda-forte); box-shadow: inset 0 -2px 0 var(--acento); }
+.fechar { width: 28px; height: 26px; padding: 0; }
+.contagem { border-radius: 9px; padding: 0 7px; font-size: 11px; font-weight: 650; border: 1px solid var(--cor, var(--acento)); color: var(--cor, var(--acento-forte)); background: color-mix(in srgb, var(--cor, var(--acento)) 16%, transparent); }
+.contagem.espera { --cor: var(--aviso); }
+
+.dica { color: var(--apagado); font-size: 12px; margin: 0 0 10px; }
+.vazio-txt { color: var(--apagado); font-style: italic; }
+h3 { margin: 16px 0 6px; font-size: 11px; font-weight: 650; letter-spacing: .6px; text-transform: uppercase; color: var(--apagado); }
+h3 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+a.voltar { display: inline-block; margin: 0 0 8px; color: var(--apagado); text-decoration: none; font-size: 12px; }
+a.voltar:hover { color: var(--texto); }
+a.botao, button.primario { text-decoration: none; }
+a.botao { font: inherit; color: var(--texto); background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); padding: 4px 10px; display: inline-block; }
+a.botao:hover { background: var(--superficie-3); border-color: var(--borda-forte); }
+button.primario, a.botao.primario { background: color-mix(in srgb, var(--acento) 24%, var(--superficie-2)); border-color: color-mix(in srgb, var(--acento) 60%, transparent); }
+button.primario:hover:not(:disabled), a.botao.primario:hover { background: color-mix(in srgb, var(--acento) 34%, var(--superficie-2)); }
+button.aprovar { background: color-mix(in srgb, var(--ok) 22%, var(--superficie-2)); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+button.recusar:hover { background: color-mix(in srgb, var(--erro) 30%, var(--superficie-2)); border-color: var(--erro); }
+.pequeno { padding: 2px 9px; font-size: 12px; }
+.botoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+
+/* A barra do resumo da lista: quantas rodando, quantas na fila. */
+.resumo { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 0 0 10px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio); }
+.resumo .grande { font-weight: 650; }
+.resumo .espaco { flex: 1; }
+.resumo a { color: var(--acento-forte); font-size: 12px; }
+.filtros { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.filtros button { border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.filtros button.ativo { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 18%, transparent); }
+
+/* Estado: ícone + texto, num tom só por estado. */
+.estado { --tom: var(--neutro); display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--tom) 55%, transparent); background: color-mix(in srgb, var(--tom) 14%, transparent); color: var(--tom); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.estado .icone { font-variant-emoji: text; width: 1em; text-align: center; }
+.estado.rodando { --tom: var(--acento-forte); }
+.estado.aguardando { --tom: var(--aviso); }
+.estado.travou { --tom: var(--erro); }
+.estado.pronta { --tom: var(--ok); }
+.estado.fila { --tom: var(--neutro); }
+.estado.grande { font-size: 13px; padding: 2px 11px 2px 8px; }
+
+/* O cartão de uma tarefa. */
+.tarefa { display: block; color: inherit; text-decoration: none; margin: 0 0 8px; padding: 10px; background: var(--superficie-2); border: 1px solid var(--borda); border-left: 3px solid var(--tom-borda, var(--borda-forte)); border-radius: var(--raio); }
+.tarefa:hover { background: var(--superficie-3); border-color: var(--borda-forte); border-left-color: var(--tom-borda, var(--borda-forte)); }
+.tarefa:focus-visible { outline: none; box-shadow: var(--foco); }
+.tarefa.rodando { --tom-borda: var(--acento); }
+.tarefa.aguardando { --tom-borda: var(--aviso); }
+.tarefa.travou { --tom-borda: var(--erro); }
+.tarefa.pronta { --tom-borda: var(--ok); }
+.tarefa.fila { --tom-borda: var(--neutro); }
+.tarefa .linha1 { display: flex; align-items: center; gap: 8px; }
+.tarefa .titulo { flex: 1; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tarefa .linha2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; color: var(--apagado); font-size: 12px; }
+.tarefa .detalhe { margin-top: 6px; font-size: 12px; color: var(--texto); }
+.tarefa .detalhe.alerta { color: var(--erro-texto); }
+.tarefa .detalhe.espera { color: var(--aviso); }
+.tarefa .rodape { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--apagado); }
+
+/* A IA, sempre igual: três letras num selo neutro. A cor fica pros estados. */
+.ia { display: inline-flex; align-items: center; gap: 5px; }
+.ia .selo { display: inline-block; min-width: 24px; text-align: center; padding: 0 4px; border: 1px solid var(--borda-forte); border-radius: var(--raio-pequeno); background: var(--superficie); color: var(--texto); font: 650 10.5px/16px ui-monospace, 'DejaVu Sans Mono', monospace; letter-spacing: .3px; }
+.chat-fechado { display: inline-flex; gap: 4px; align-items: center; }
+
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--borda-forte); font-size: 11px; font-weight: 650; color: var(--apagado); }
+.tag.espera { color: var(--aviso); border-color: color-mix(in srgb, var(--aviso) 55%, transparent); background: color-mix(in srgb, var(--aviso) 12%, transparent); }
+.tag.problema { color: var(--erro-texto); border-color: color-mix(in srgb, var(--erro) 55%, transparent); background: color-mix(in srgb, var(--erro) 12%, transparent); }
+
+/* Avisos dentro do painel. */
+.aviso { display: flex; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border-radius: var(--raio-pequeno); border: 1px solid color-mix(in srgb, var(--tom) 45%, transparent); background: color-mix(in srgb, var(--tom) 11%, transparent); }
+.aviso { --tom: var(--aviso); }
+.aviso .icone { font-variant-emoji: text; color: var(--tom); flex: none; width: 1.1em; text-align: center; }
+.aviso.erro { --tom: var(--erro); }
+.aviso.ok { --tom: var(--ok); }
+.aviso.neutro { --tom: var(--neutro); }
+.aviso p { margin: 0; }
+.aviso .quem { font-weight: 650; color: var(--tom); }
+.aviso .botoes { margin: 6px 0 0; }
+
+/* Formulário. */
+.campo { margin: 0 0 12px; }
+.campo > label, .campo > .rotulo { display: block; margin: 0 0 4px; font-size: 12px; font-weight: 650; color: var(--apagado); }
+.campo .ajuda { margin: 4px 0 0; font-size: 12px; color: var(--apagado); }
+.segmentos { display: inline-flex; border: 1px solid var(--borda); border-radius: var(--raio-pequeno); overflow: hidden; }
+.segmentos button { border: 0; border-radius: 0; background: transparent; padding: 4px 12px; }
+.segmentos button + button { border-left: 1px solid var(--borda); }
+.segmentos button.ativo { background: var(--superficie-3); box-shadow: inset 0 -2px 0 var(--acento); font-weight: 650; }
+select, textarea, input[type='text'] { font: inherit; color: var(--texto); background: var(--fundo); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); padding: 5px 8px; }
+select { max-width: none; font-size: inherit; }
+textarea { width: 100%; min-height: 96px; resize: vertical; }
+textarea:focus-visible, input:focus-visible { outline: none; box-shadow: var(--foco); }
+.pilulas { display: flex; flex-wrap: wrap; gap: 6px; }
+.rodape-fixo { position: sticky; bottom: 0; margin: 14px -14px 0; padding: 10px 14px 12px; background: var(--superficie); border-top: 1px solid var(--borda); }
+.rodape-fixo p { margin: 0 0 6px; font-size: 12px; color: var(--apagado); }
+.rodape-fixo .botoes { margin: 0; }
+
+/* O boletim: duas partes, dois autores, nunca misturadas. */
+.cabeca-tarefa h2 { margin: 0 0 6px; font-size: 16px; }
+.cabeca-tarefa .linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--apagado); font-size: 12px; }
+.parte { margin: 0 0 14px; border: 1px solid var(--borda); border-radius: var(--raio); overflow: hidden; }
+.parte > header { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: var(--superficie-2); border-bottom: 1px solid var(--borda); }
+.parte > header strong { flex: 1; font-size: 13px; }
+.parte > header .autor { font-size: 11px; color: var(--apagado); }
+.parte.janela > header { box-shadow: inset 3px 0 0 var(--borda-forte); }
+.parte.ia-escreveu { border-style: dashed; border-color: var(--borda-forte); }
+.parte.ia-escreveu > header { box-shadow: inset 3px 0 0 var(--acento); }
+.parte dl { margin: 0; padding: 4px 10px 8px; display: grid; grid-template-columns: 112px 1fr; gap: 5px 10px; }
+.parte dt { color: var(--apagado); font-size: 12px; }
+.parte dd { margin: 0; word-break: break-word; }
+.parte dd.mono { font: var(--mono); }
+.parte .corpo { padding: 8px 10px 10px; }
+.campo-ia { margin: 0 0 10px; }
+.campo-ia:last-child { margin-bottom: 0; }
+.campo-ia .nome { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 650; color: var(--apagado); }
+.campo-ia .nome .espaco { flex: 1; }
+.campo-ia .nome .tam { font-weight: 400; font-family: ui-monospace, monospace; }
+.campo-ia .nome .tam.cortou { color: var(--aviso); }
+.campo-ia .texto { margin: 3px 0 0; padding: 6px 8px; background: var(--fundo); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); white-space: pre-wrap; }
+.campo-ia .texto .corte { color: var(--aviso); }
+.dado-aviso { margin: 0 0 8px; font-size: 12px; color: var(--apagado); }
+.historico details { border-top: 1px solid var(--borda); }
+.historico details:last-child { border-bottom: 1px solid var(--borda); }
+.historico summary { cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 7px 2px; list-style: none; }
+.historico summary::-webkit-details-marker { display: none; }
+.historico summary::before { content: '▸'; color: var(--apagado); width: 10px; }
+.historico details[open] > summary::before { content: '▾'; }
+.historico summary .espaco { flex: 1; }
+.historico summary:focus-visible { outline: none; box-shadow: var(--foco); border-radius: var(--raio-pequeno); }
+.historico .antigo { padding: 0 2px 8px 18px; color: var(--apagado); font-size: 12px; }
+
+/* Fila e coordenador. */
+.faixa { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin: 0 0 8px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio); }
+.faixa .espaco { flex: 1; }
+.vaga { display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin: 0 0 6px; border: 1px dashed var(--borda-forte); border-radius: var(--raio); color: var(--apagado); }
+.posicao { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--borda-forte); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 650; flex: none; }
+.cracha { display: flex; align-items: center; gap: 10px; padding: 10px; margin: 0 0 10px; background: var(--superficie-2); border: 1px solid var(--borda-forte); border-radius: var(--raio); }
+.selo-cracha { padding: 1px 8px; border: 1px solid var(--texto); border-radius: var(--raio-pequeno); font-weight: 650; font-size: 12px; }
+.cracha .espaco { flex: 1; }
+.recebe { margin: 0; padding: 0; list-style: none; }
+.recebe li { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid var(--borda); }
+.recebe li:first-child { border-top: 0; }
+.recebe .quem { flex: 1; }
+.recebe .tam { color: var(--apagado); font: var(--mono); }
+.recebe .nunca { color: var(--erro-texto); }
+.registro { margin: 0; padding: 0; list-style: none; }
+.registro li { display: flex; gap: 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--borda); }
+.registro li:first-child { border-top: 0; }
+.registro .hora { color: var(--apagado); font: var(--mono); flex: none; }
+.registro .texto { flex: 1; }
+.registro .veredito { font-weight: 650; flex: none; }
+.registro .aprovado { color: var(--ok-texto); }
+.registro .recusado { color: var(--erro-texto); }
+.envio { border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px; margin: 0 0 10px; background: var(--superficie-2); }
+.envio .rota { font-weight: 650; }
+.envio .custo { color: var(--apagado); font-size: 12px; margin-top: 2px; }
+pre { margin: 8px 0; padding: 9px; max-height: 260px; overflow: auto; background: var(--fundo); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); white-space: pre-wrap; word-break: break-word; font: var(--mono); }
+
+/* Tela vazia e tela de erro. */
+.central { text-align: center; padding: 56px 20px 20px; }
+.central .grande-icone { font-size: 34px; color: var(--neutro); font-variant-emoji: text; }
+.central.erro .grande-icone { color: var(--erro); }
+.central h2 { margin: 10px 0 6px; font-size: 16px; }
+.central p { margin: 0 auto 10px; max-width: 320px; color: var(--apagado); }
+.como { text-align: left; max-width: 340px; margin: 18px auto 0; padding: 0; list-style: none; counter-reset: passo; }
+.como li { counter-increment: passo; display: flex; gap: 10px; padding: 6px 0; color: var(--apagado); }
+.como li::before { content: counter(passo); width: 20px; height: 20px; flex: none; border: 1px solid var(--borda-forte); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 650; color: var(--texto); }
+
+/* O índice. */
+.paleta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.amostra { padding: 8px 10px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
+.amostra .cor { height: 22px; border-radius: var(--raio-pequeno); margin-bottom: 6px; }
+.amostra b { display: block; color: var(--texto); }
+.amostra span { font-size: 12px; }
+.indice { padding: 28px 32px 60px; max-width: 920px; margin: 0 auto; }
+.indice h1 { margin: 0 0 4px; }
+.indice h2 { margin: 26px 0 8px; font-size: 14px; }
+.indice p, .indice li { color: var(--apagado); }
+.indice a { color: var(--acento-forte); }
+.indice code { font: var(--mono); background: var(--superficie-2); padding: 0 5px; border-radius: var(--raio-pequeno); color: var(--texto); }
+.indice table { border-collapse: collapse; width: 100%; }
+.indice th, .indice td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--borda); vertical-align: top; }
+.indice th { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--apagado); }

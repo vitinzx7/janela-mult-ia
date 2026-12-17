@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fila de tarefas · Tarefas (mockup)</title>
+<link rel="stylesheet" href="../../src/interface/tokens.css">
+<link rel="stylesheet" href="paleta-tarefas.css">
+<link rel="stylesheet" href="tarefas.css">
+</head>
+<body>
+<div class="cena">
+<aside class="notas">
+<a href="index.html">← índice do design</a>
+<h1>Fila de tarefas</h1>
+<p class="telas">Mockup estático, dados falsos. Nada aqui fala com as IAs.</p>
+<div class="telas"><a href="lista.html">Lista</a><a href="nova.html">Nova tarefa</a><a href="boletim.html">Boletim</a><a href="fila.html" aria-current="page">Fila</a><a href="coordenador.html">Coordenador</a><a href="vazio.html">Vazia</a><a href="erro.html">Erros</a></div>
+
+<h2>O que esta tela resolve</h2>
+<ul>
+<li>Mostra as <b>vagas</b>: quantas tarefas podem rodar juntas (sugestão: 2) e quem está em cada uma.</li>
+<li>Quem está esperando tem <b>posição</b> (1º, 2º) e dá pra mudar a ordem.</li>
+<li>Chat rodando <b>não é fechado</b> pela fila: ele só é descarregado depois que para de gerar.</li>
+<li>Deixa claro, no topo, que esta fila <b>não é a Aprovação</b>. As duas ficam em abas diferentes e com nomes diferentes de propósito.</li>
+</ul>
+<h2>Em aberto</h2>
+<div class="aberto">Limite da fila (G decide). O mockup deixa o número editável; 2 é a sugestão pela RAM de 5,5 GB (cada chat ≈ 300 MB, coordenador aberto junto).</div>
+</aside>
+<div class="painel" aria-label="Painel (como ficaria ao lado da mesa)">
+<header class="topo">
+<nav class="abas" aria-label="Abas do painel">
+<button type="button">Aprovação <span class="contagem espera" title="2 esperando o seu OK">2</span></button>
+<button type="button" class="ativa" aria-current="page">Tarefas <span class="contagem" title="6 tarefas">6</span></button>
+<button type="button">⚙ Config</button>
+</nav>
+<button class="fechar" type="button" title="Fechar (reabre pela barra de cima)">×</button>
+</header>
+
+<a class="voltar" href="lista.html">← Tarefas</a>
+<h3 style="margin-top:2px">Fila de tarefas</h3>
+<p class="dica">Esta fila só decide <b>quantas tarefas rodam juntas</b>. Não tem relação com a Aprovação, que é o que espera o seu OK.</p>
+
+<div class="faixa">
+<span>Rodando ao mesmo tempo</span><span class="espaco"></span>
+<div class="segmentos" role="group" aria-label="Limite"><button type="button">1</button><button type="button" class="ativo">2</button><button type="button">3</button></div>
+</div>
+
+<h3>Vagas <small>2 de 2 ocupadas</small></h3>
+
+<a class="tarefa rodando" href="boletim.html">
+<div class="linha1"><span class="titulo">Refatorar o adaptador do Gemini</span><span class="estado rodando "><span class="icone" aria-hidden="true">▶︎</span>Rodando</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="Claude">CLA</span>Claude</span><span>Opus 5.5 · alta</span><span>troca 4</span><span class="chat-fechado"><span aria-hidden="true">▣</span> chat aberto</span></div>
+<div class="detalhe ">Gerando há 1 min 20 s. Não fecha enquanto gera.</div>
+
+</a>
+
+<a class="tarefa rodando" href="boletim.html">
+<div class="linha1"><span class="titulo">Estudar WPA3 e SAE pro lab de Wi-Fi</span><span class="estado rodando "><span class="icone" aria-hidden="true">▶︎</span>Rodando</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="ChatGPT">GPT</span>ChatGPT</span><span>Think · alta</span><span>troca 6</span><span class="chat-fechado"><span aria-hidden="true">▣</span> chat aberto</span></div>
+<div class="detalhe ">Gerando há 24 s. Não fecha enquanto gera.</div>
+
+</a>
+
+<h3>Esperando vaga <small>1</small></h3>
+<div style="display:flex;gap:8px;align-items:flex-start"><span class="posicao" style="margin-top:12px">1</span><div style="flex:1">
+
+<a class="tarefa fila" href="boletim.html">
+<div class="linha1"><span class="titulo">Comparar bcrypt e argon2</span><span class="estado fila "><span class="icone" aria-hidden="true">◷︎</span>Na fila</span></div>
+<div class="linha2"><span class="ia"><span class="selo" title="ChatGPT">GPT</span>ChatGPT</span><span>Think · média</span><span>sem trocas</span><span class="chat-fechado"><span aria-hidden="true">▢</span> chat fechado</span></div>
+<div class="detalhe ">Abre sozinha quando uma vaga liberar.</div>
+
+</a>
+<div class="botoes" style="margin-top:-2px"><button class="pequeno" type="button">Subir</button><button class="pequeno" type="button">Descer</button><button class="pequeno" type="button">Tirar da fila</button></div>
+</div></div>
+
+<div class="vaga"><span aria-hidden="true">◷</span> Nenhuma outra esperando.</div>
+
+<h3>Memória <small>estimativa</small></h3>
+<div class="faixa"><span>2 tarefas rodando + coordenador aberto</span><span class="espaco"></span><b style="font-family:ui-monospace,monospace">≈ 900 MB</b></div>
+<p class="dica">Medir de verdade é o teste logado da onda 5. O número acima é só 3 × 300 MB.</p>
+</div>
+</div>
+</body>
+</html>
