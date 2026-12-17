@@ -6,8 +6,12 @@ import type { Tarefa, TarefaId } from './tipos';
 /** Decidido pelo Vitin (17/12): 2 tarefas rodando ao mesmo tempo. Cada chat pesa uns 300 MB e a máquina tem 5,5 GB. */
 export const LIMITE_PADRAO_DA_FILA = 2;
 
-/** Começo que falhou (o site não carregou, a caixa sumiu) só tenta de novo depois disso, pra não martelar o site. */
+/**
+ * Começo que falhou (o site não carregou, o login caiu, a caixa sumiu) só tenta de novo depois disso, pra não
+ * martelar o site. A espera dobra a cada falha seguida da mesma tarefa, até ESPERA_MAXIMA_MS.
+ */
 export const ESPERA_DEPOIS_DE_FALHAR_MS = 30_000;
+export const ESPERA_MAXIMA_MS = 600_000;
 
 /**
  * Ocupa vaga quem está gerando: rodando ou travou. Travou ainda está gerando no site (o botão de parar
@@ -34,6 +38,8 @@ export class FilaDeTarefas {
   private readonly comecando = new Set<TarefaId>();
   /** Quem falhou ao começar e até quando espera pra tentar de novo. */
   private readonly esperando = new Map<TarefaId, number>();
+  /** Quantas vezes seguidas cada tarefa falhou ao começar. */
+  private readonly falhas = new Map<TarefaId, number>();
 
   constructor(readonly limite: number = LIMITE_PADRAO_DA_FILA) {
     if (!Number.isInteger(limite) || limite < 1) throw new Error(`limite da fila inválido: ${limite}`);
@@ -79,11 +85,14 @@ export class FilaDeTarefas {
   /** A tarefa começou (o pedido foi escrito): agora quem diz se ela ocupa vaga é o estado dela. */
   comecou(id: TarefaId): void {
     this.comecando.delete(id);
+    this.falhas.delete(id);
   }
 
   /** Não deu pra começar: a tarefa volta pra fila, no mesmo lugar, e só é chamada de novo depois da espera. */
   falhou(id: TarefaId, agora: number): void {
     this.comecando.delete(id);
-    this.esperando.set(id, agora + ESPERA_DEPOIS_DE_FALHAR_MS);
+    const n = (this.falhas.get(id) ?? 0) + 1;
+    this.falhas.set(id, n);
+    this.esperando.set(id, agora + Math.min(ESPERA_DEPOIS_DE_FALHAR_MS * 2 ** (n - 1), ESPERA_MAXIMA_MS));
   }
 }

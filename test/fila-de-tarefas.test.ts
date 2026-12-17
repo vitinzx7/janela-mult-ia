@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ESPERA_DEPOIS_DE_FALHAR_MS,
+  ESPERA_MAXIMA_MS,
   FilaDeTarefas,
   LIMITE_PADRAO_DA_FILA,
   ocupaVaga,
@@ -78,4 +79,21 @@ test('quem começou passa a contar pelo estado; quem falhou espera antes de ser 
   tarefas = [tarefa('t1', 'na-fila'), tarefa('t2', 'aguardando')];
   assert.deepEqual(fila.chamar(tarefas, 2000), [], 't1 ainda está na espera');
   assert.deepEqual(fila.chamar(tarefas, 1000 + ESPERA_DEPOIS_DE_FALHAR_MS), ['t1']);
+});
+
+test('a espera dobra a cada falha seguida, até o máximo, e volta ao começo quando a tarefa começa', () => {
+  const fila = new FilaDeTarefas(1);
+  const tarefas = [tarefa('t1', 'na-fila')];
+  let agora = 0;
+  assert.deepEqual(fila.chamar(tarefas, agora), ['t1']);
+  const esperas = [30_000, 60_000, 120_000, 240_000, 480_000, ESPERA_MAXIMA_MS, ESPERA_MAXIMA_MS];
+  for (const espera of esperas) {
+    fila.falhou('t1', agora);
+    assert.deepEqual(fila.chamar(tarefas, agora + espera - 1), [], `antes de ${espera}`);
+    agora += espera;
+    assert.deepEqual(fila.chamar(tarefas, agora), ['t1'], `depois de ${espera}`);
+  }
+  fila.comecou('t1');
+  fila.falhou('t1', agora);
+  assert.deepEqual(fila.chamar(tarefas, agora + ESPERA_DEPOIS_DE_FALHAR_MS), ['t1']);
 });
