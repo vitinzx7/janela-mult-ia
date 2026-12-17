@@ -108,6 +108,9 @@ export function acharTarefas(texto: string, marca: string): string[] {
     if (!ab.abre || ab.inicio < depoisDe || !sozinhaNaLinha(t, ab)) continue;
     const fe = todas.find((f) => !f.abre && f.inicio >= ab.fim);
     if (!fe || !sozinhaNaLinha(t, fe)) continue;
+    // Outra abertura antes do fechamento: este bloco ficou sem fechar (a IA errou a marca e escreveu de novo).
+    // Vale só o de dentro; senão o pedido engoliria o bloco quebrado e o texto entre os dois.
+    if (todas.some((o) => o.abre && o.inicio >= ab.fim && o.inicio < fe.inicio && sozinhaNaLinha(t, o))) continue;
     const conteudo = t.slice(ab.fim, fe.inicio).trim();
     depoisDe = fe.fim;
     if (conteudo !== '') achados.push(conteudo);
