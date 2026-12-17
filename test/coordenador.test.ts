@@ -93,3 +93,21 @@ test('acharTarefas: vários blocos na mesma resposta, só com as marcas sozinhas
   assert.deepEqual(acharBlocos(texto, new Set(['K7Q2'])), [], 'o delegar não enxerga bloco de tarefa');
   assert.equal(acharBoletim(texto, 'K7Q2'), null, 'nem o boletim');
 });
+
+test('acharTarefas: bloco com o fechamento errado não engole o bloco corrigido que vem depois', () => {
+  // Visto no teste logado (17/12): a IA fechou com [[FIM CODIGO]], pediu desculpa e escreveu o bloco de novo.
+  const texto = [
+    aberturaTarefa('JFJE'),
+    'ia: gemini',
+    'pedido: primeira versão',
+    '[[FIM CODIGO]]',
+    'Ops, a marca de fechamento saiu errada. Segue o bloco corrigido:',
+    aberturaTarefa('JFJE'),
+    'ia: gemini',
+    'pedido: versão corrigida',
+    fechamento('JFJE'),
+  ].join('\n');
+  assert.deepEqual(acharTarefas(texto, 'JFJE'), ['ia: gemini\npedido: versão corrigida']);
+  // Só a abertura, sem fechamento nenhum: nada.
+  assert.deepEqual(acharTarefas([aberturaTarefa('JFJE'), 'ia: gemini'].join('\n'), 'JFJE'), []);
+});
