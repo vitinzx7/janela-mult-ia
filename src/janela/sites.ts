@@ -13,6 +13,21 @@ export const SITES: readonly Site[] = [
   { ia: 'gemini', nome: 'Gemini', url: 'https://gemini.google.com/app' },
 ];
 
+/** Onde fica uma conversa de cada site, pelo id que o adaptador lê do endereço (seletores.ts, conversaNoEndereco). */
+const CONVERSA: Readonly<Record<IaId, string>> = {
+  claude: 'https://claude.ai/chat/',
+  chatgpt: 'https://chatgpt.com/c/',
+  gemini: 'https://gemini.google.com/app/',
+};
+
+/**
+ * O endereço pra reabrir a conversa de uma tarefa. O id veio da página (é dado): só letras, números, _ e -, senão
+ * null (nada de barra, ponto ou ? que mude o caminho).
+ */
+export function enderecoDaConversa(ia: IaId, id: string): string | null {
+  return /^[\w-]{1,128}$/.test(id) ? `${CONVERSA[ia]}${id}` : null;
+}
+
 export const DOMINIOS_DE_LOGIN: readonly string[] = [
   'accounts.google.com',
   'appleid.apple.com',

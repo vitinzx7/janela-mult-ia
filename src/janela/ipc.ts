@@ -1,5 +1,8 @@
 // Contrato entre as páginas locais (a mesa, as molduras dos chats e o painel) e o processo principal.
 // Sem electron: tudo aqui é puro e testado.
+import { podePedirBoletim } from '../nucleo/boletim';
+import { LIMITE_DO_OBJETIVO, tituloDaTarefa } from '../nucleo/coordenacao';
+import type { Decisao } from '../nucleo/registro';
 import { boletimDesatualizado } from '../nucleo/tarefas';
 import type {
   Boletim,
@@ -8,6 +11,7 @@ import type {
   Modo,
   ModoDoGrupo,
   ParteDaIa,
+  ParteDoCoordenador,
   Tarefa,
   TarefaId,
   TipoEnvio,
@@ -350,17 +354,21 @@ export interface BoletimNaTela {
 export interface TarefaNaTela extends Tarefa {
   /** A primeira linha do pedido inicial (a tarefa não tem título próprio). */
   readonly titulo: string;
-  /** 1 = a próxima a abrir; null se não está esperando vaga. */
+  /** 1 = a próxima a abrir; null se não está esperando vaga (na fila e null = a janela já está abrindo o chat). */
   readonly posicaoNaFila: number | null;
   /** Do primeiro ao último. Só acrescenta. */
   readonly boletins: readonly BoletimNaTela[];
   /** O último boletim foi feito numa troca que a tarefa já passou; null se atual ou se não há boletim. */
   readonly desatualizado: { readonly feitoNaTroca: number; readonly trocas: number } | null;
   /**
-   * O botão "pedir boletim agora" vale. Regra da thread E (podePedirBoletim, em nucleo/boletim.ts): só com a IA
-   * aguardando você e o chat aberto. Trocar pela função dela quando a E for mergeada.
+   * O botão "pedir boletim agora" vale: a regra de nucleo/boletim.ts (só com a IA aguardando você e o chat
+   * aberto) e nenhum outro pedido de boletim desta tarefa em andamento.
    */
   readonly podePedirBoletim: boolean;
+  /** Tem um pedido de boletim na Aprovação ou esperando a IA responder. */
+  readonly boletimPedido: boolean;
+  /** O Vitin mandou fechar o chat enquanto a IA gerava: fecha sozinho quando ela parar. */
+  readonly fechaQuandoParar: boolean;
   /** A IA escreveu "concluído" no último boletim, mas a janela vê a tarefa gerando: vale a janela. */
   readonly discorda: boolean;
   readonly avisos: readonly AvisoDaTarefa[];
@@ -374,10 +382,50 @@ export interface OpcoesDaIa {
   readonly forcas: readonly string[];
 }
 
+/** Uma decisão do registro, como a tela mostra. */
+export interface DecisaoNaTela {
+  readonly numero: number;
+  readonly em: number;
+  readonly decisao: Decisao;
+  readonly oQue: string;
+}
+
+/** O coordenador (decidido pelo Vitin em 17/12: fora das linhas, crachá próprio, pede tarefa por bloco). */
+export interface CoordenadorNaTela {
+  /** Quem está com o crachá de coordenador; null se ninguém. */
+  readonly chat: { readonly id: ChatId; readonly rotulo: string; readonly ia: IaId } | null;
+  /** Escrito pelo Vitin. */
+  readonly objetivo: string;
+  readonly limiteDoObjetivo: number;
+  /** O tamanho máximo de cada campo do boletim do coordenador: a tela mostra "74/400". */
+  readonly limiteDoCampo: number;
+  /** O último boletim do coordenador (texto de IA: a tela só mostra como texto puro). */
+  readonly ultimoBoletim: {
+    readonly numero: number;
+    readonly feitoEm: number;
+    readonly por: string;
+    readonly coordenador: ParteDoCoordenador;
+  } | null;
+  /** A troca de crachá em andamento, com os nomes dos chats. */
+  readonly troca: {
+    readonly de: string | null;
+    readonly para: string;
+    readonly fase: 'boletim' | 'esperando-boletim' | 'pacote';
+  } | null;
+  /** Tem coisa nova que o coordenador ainda não recebeu (o botão "atualizar" vale). */
+  readonly temNovidade: boolean;
+  /** Os chats abertos que podem receber o crachá: sem linha e que não são de tarefa. */
+  readonly candidatos: readonly { readonly id: ChatId; readonly rotulo: string }[];
+  /** As últimas decisões do registro, da mais nova pra mais antiga. */
+  readonly registro: readonly DecisaoNaTela[];
+  /** Quantas decisões o registro tem no total. */
+  readonly decisoes: number;
+}
+
 export interface TarefasNaTela {
   /** A hora em que o estado foi montado: a tela conta "há 6 min" a partir daqui. */
   readonly agora: number;
-  /** Quantas tarefas rodam ao mesmo tempo; null até a fila (thread G) existir. */
+  /** Quantas tarefas rodam ao mesmo tempo (a fila de tarefas; decidido pelo Vitin: 2). */
   readonly limite: number | null;
   /** O tamanho máximo de cada campo da parte da IA (`LIMITE_POR_CAMPO`, em nucleo/tarefas.ts): a tela mostra "171/500". */
   readonly limiteDoCampo: number;
@@ -386,6 +434,8 @@ export interface TarefasNaTela {
   readonly tarefas: readonly TarefaNaTela[];
   /** Não deu pra ler a lista: a tela mostra o erro com "tentar de novo". null = tudo bem. */
   readonly erro: string | null;
+  /** O coordenador; opcional pra tela funcionar mesmo sem ele. */
+  readonly coordenador?: CoordenadorNaTela;
 }
 
 export type ComandoDeTarefas =
@@ -403,20 +453,21 @@ export type ComandoDeTarefas =
   /** Só o Vitin marca. */
   | { readonly tipo: 'marcar-pronta'; readonly id: TarefaId }
   /** A janela escreve o pedido de boletim; ele cai na Aprovação, não sai sozinho. */
-  | { readonly tipo: 'pedir-boletim'; readonly id: TarefaId };
+  | { readonly tipo: 'pedir-boletim'; readonly id: TarefaId }
+  /** O objetivo do coordenador, escrito pelo Vitin. */
+  | { readonly tipo: 'definir-objetivo'; readonly texto: string }
+  /** Passa o crachá de coordenador pra esse chat (tudo pela Aprovação). */
+  | { readonly tipo: 'passar-cracha'; readonly chat: ChatId }
+  /** Manda pro coordenador só o que mudou (pela Aprovação). */
+  | { readonly tipo: 'atualizar-coordenador' };
 
 /** O maior pedido que a criação de tarefa aceita (a mesma medida do comparar). */
 export const LIMITE_DO_PEDIDO = 20_000;
 /** Modelo e força são o nome que o site mostra: curtos. */
 const LIMITE_DO_NOME = 100;
-const TITULO_MAXIMO = 80;
 
-/** Primeira linha com texto do pedido, em uma linha só e sem passar de 80 caracteres. */
-export function tituloDaTarefa(pedido: string): string {
-  const linha = pedido.split('\n').find((l) => l.trim() !== '') ?? '';
-  const limpa = linha.replace(/\s+/g, ' ').trim();
-  return limpa.length <= TITULO_MAXIMO ? limpa : `${limpa.slice(0, TITULO_MAXIMO - 1).trimEnd()}…`;
-}
+/** Primeira linha com texto do pedido, em uma linha só e sem passar de 80 caracteres (o mesmo do núcleo). */
+export { tituloDaTarefa };
 
 /** A IA disse que acabou ("Concluído", "concluída. Nada pendente...")? É só a opinião dela. */
 export function iaDizConcluido(falta: string): boolean {
@@ -425,6 +476,8 @@ export function iaDizConcluido(falta: string): boolean {
 
 export interface ExtrasDaTarefa {
   readonly posicaoNaFila?: number | null;
+  readonly boletimPedido?: boolean;
+  readonly fechaQuandoParar?: boolean;
   readonly avisos?: readonly AvisoDaTarefa[];
   /** Os campos cortados de cada boletim, pelo número dele. */
   readonly cortados?: Readonly<Record<number, readonly CampoDaIa[]>>;
@@ -452,7 +505,9 @@ export function tarefaNaTela(tarefa: Tarefa, boletins: readonly Boletim[], extra
       ultimo !== undefined && boletimDesatualizado(ultimo, tarefa)
         ? { feitoNaTroca: ultimo.feitoNaTroca, trocas: tarefa.trocas }
         : null,
-    podePedirBoletim: tarefa.estado === 'aguardando' && tarefa.chatAberto,
+    podePedirBoletim: podePedirBoletim(tarefa).ok && !(extras.boletimPedido ?? false),
+    boletimPedido: extras.boletimPedido ?? false,
+    fechaQuandoParar: extras.fechaQuandoParar ?? false,
     discorda: ultimo !== undefined && gerando && iaDizConcluido(ultimo.ia.falta),
     avisos: extras.avisos ?? [],
   };
@@ -629,6 +684,14 @@ export function validarComandoDeTarefas(x: unknown): ComandoDeTarefas | null {
     case 'marcar-pronta':
     case 'pedir-boletim':
       return ehIdDeTarefa(o['id']) ? { tipo: o['tipo'], id: o['id'] } : null;
+    case 'definir-objetivo': {
+      const t = o['texto'];
+      return typeof t === 'string' && t.length <= LIMITE_DO_OBJETIVO ? { tipo: 'definir-objetivo', texto: t } : null;
+    }
+    case 'passar-cracha':
+      return ehChatId(o['chat']) ? { tipo: 'passar-cracha', chat: o['chat'] } : null;
+    case 'atualizar-coordenador':
+      return { tipo: 'atualizar-coordenador' };
     default:
       return null;
   }

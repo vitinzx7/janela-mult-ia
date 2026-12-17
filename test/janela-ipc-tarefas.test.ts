@@ -11,6 +11,7 @@ import {
   validarComandoDaMesa,
   validarComandoDeTarefas,
 } from '../src/janela/ipc';
+import { LIMITE_DO_OBJETIVO } from '../src/nucleo/coordenacao';
 import { Tarefas } from '../src/nucleo/tarefas';
 import type { ParteDaIa, Tarefa } from '../src/nucleo/tipos';
 import { RelogioFalso } from './falsos/relogio-falso';
@@ -78,9 +79,40 @@ test('comando de tarefas: abrir, fechar, marcar pronta e pedir boletim só levam
     assert.equal(validarComandoDeTarefas(x), null, JSON.stringify(x));
 });
 
+test('comandos do coordenador: objetivo até o limite, crachá só pra id de chat, atualizar sem nada', () => {
+  assert.deepEqual(validarComandoDeTarefas({ tipo: 'definir-objetivo', texto: 'Fechar a v2' }), {
+    tipo: 'definir-objetivo',
+    texto: 'Fechar a v2',
+  });
+  assert.notEqual(validarComandoDeTarefas({ tipo: 'definir-objetivo', texto: '' }), null, 'apagar o objetivo vale');
+  assert.notEqual(validarComandoDeTarefas({ tipo: 'definir-objetivo', texto: 'x'.repeat(LIMITE_DO_OBJETIVO) }), null);
+  for (const texto of ['x'.repeat(LIMITE_DO_OBJETIVO + 1), 7, null, undefined])
+    assert.equal(validarComandoDeTarefas({ tipo: 'definir-objetivo', texto }), null, String(texto).slice(0, 20));
+
+  assert.deepEqual(validarComandoDeTarefas({ tipo: 'passar-cracha', chat: 'gemini-2', extra: 1 }), {
+    tipo: 'passar-cracha',
+    chat: 'gemini-2',
+  });
+  for (const chat of [undefined, '', 'gemini', 'grok-1', 'claude-0', 'claude-1 ', '../claude-1', 3])
+    assert.equal(validarComandoDeTarefas({ tipo: 'passar-cracha', chat }), null, String(chat));
+
+  assert.deepEqual(validarComandoDeTarefas({ tipo: 'atualizar-coordenador', texto: 'ignorado' }), {
+    tipo: 'atualizar-coordenador',
+  });
+});
+
 test('os comandos da aba Tarefas não entram no ComandoDoPainel da v1 (canal separado)', () => {
-  for (const tipo of ['criar', 'abrir-chat', 'fechar-chat', 'marcar-pronta', 'pedir-boletim'])
-    assert.equal(validarComandoDoPainel({ tipo, id: 't1' }), null, tipo);
+  for (const tipo of [
+    'criar',
+    'abrir-chat',
+    'fechar-chat',
+    'marcar-pronta',
+    'pedir-boletim',
+    'definir-objetivo',
+    'passar-cracha',
+    'atualizar-coordenador',
+  ])
+    assert.equal(validarComandoDoPainel({ tipo, id: 't1', chat: 'claude-1', texto: 'x' }), null, tipo);
 });
 
 test('título da tarefa: primeira linha com texto, em uma linha, até 80 caracteres', () => {
@@ -160,6 +192,22 @@ test('tarefaNaTela: IA diz "concluído" e a janela vê gerando = discorda; parad
   assert.equal(tarefaNaTela({ ...base, estado: 'aguardando' }, boletins).discorda, false);
   assert.equal(tarefaNaTela({ ...base, estado: 'pronta' }, boletins).discorda, false);
   assert.equal(tarefaNaTela(base, []).discorda, false);
+});
+
+test('tarefaNaTela: pedir boletim vale com a IA esperando e o chat aberto, e só um pedido por vez', () => {
+  const m = montar();
+  const rodando = m.tarefa();
+  assert.equal(tarefaNaTela(rodando, []).podePedirBoletim, false, 'IA gerando');
+  const parada: Tarefa = { ...rodando, estado: 'aguardando', chatAberto: true };
+  const v = tarefaNaTela(parada, []);
+  assert.equal(v.podePedirBoletim, true);
+  assert.equal(v.boletimPedido, false);
+  assert.equal(v.fechaQuandoParar, false);
+  const pedido = tarefaNaTela(parada, [], { boletimPedido: true });
+  assert.equal(pedido.podePedirBoletim, false);
+  assert.equal(pedido.boletimPedido, true);
+  assert.equal(tarefaNaTela({ ...parada, chatAberto: false }, []).podePedirBoletim, false, 'chat fechado');
+  assert.equal(tarefaNaTela(rodando, [], { fechaQuandoParar: true }).fechaQuandoParar, true);
 });
 
 test('painel.html: a aba Tarefas existe, sem script inline, e o texto de IA nunca vira HTML', () => {
