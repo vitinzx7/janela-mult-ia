@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { criarAdaptador, type AdaptadorDoSite } from '../adaptadores';
 import type { ModelosDoChat } from '../adaptadores/adaptador-web';
+import { EscondedorDeBoletim } from '../adaptadores/esconder-boletim';
 import { PaginaElectron } from '../adaptadores/pagina-electron';
+import { SITES_WEB } from '../adaptadores/seletores';
 import { Nucleo, type AnexoDaMemoria } from '../nucleo/nucleo';
 import { IAS } from '../nucleo/tipos';
 import type { IaId, Modo, Resultado } from '../nucleo/tipos';
@@ -89,6 +91,11 @@ interface ChatVivo {
   fonte: FonteDoPainel;
   /** O mesmo adaptador da fonte, com as medições do teste logado. */
   doSite: AdaptadorDoSite | null;
+  /**
+   * Esconde na tela o bloco do boletim da IA. Quem emitir o pedido de boletim (a G) chama `registrar(marca)`
+   * aqui; sem marca registrada, ele não esconde nada.
+   */
+  esconderBoletim: EscondedorDeBoletim | null;
   teste: ResultadoDoPasso[];
   /** O jeito que o último teste do anexo achou (null = ainda não testado). */
   anexo: string | null;
@@ -313,6 +320,7 @@ function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
     carregou: false,
     fonte: null,
     doSite: null,
+    esconderBoletim: null,
     teste: [],
     anexo: null,
     modelos: null,
@@ -342,6 +350,13 @@ function abrirChat(ia: IaId, salvo?: ChatArrumado): ChatId | null {
     const adaptador = criarAdaptador(ia, new PaginaElectron(wc));
     v.fonte = { adaptador };
     v.doSite = adaptador;
+    const esconder = new EscondedorDeBoletim(new PaginaElectron(wc), SITES_WEB[ia].resposta);
+    v.esconderBoletim = esconder;
+    // O mundo isolado some a cada carga de documento: reinstala em todo dom-ready.
+    wc.on(
+      'dom-ready',
+      () => void esconder.instalar().catch((e: unknown) => log(c.id, 'esconder boletim falhou:', mensagemDe(e))),
+    );
     void nucleo.abrirChat(c.id, v.rotulo, adaptador).then((r) => avisarSeErro(r));
   } catch (e) {
     v.fonte = { erro: mensagemDe(e) };
