@@ -78,3 +78,145 @@ details.memoria .botoes { margin: 4px 0 6px; }
 .resultado.falhou { color: var(--erro-texto); }
 .atalhos { margin: 4px 0 0; padding-left: 18px; color: var(--apagado); font-size: 12px; }
 .atalhos li { margin: 3px 0; }
+
+/* ===== Aba Tarefas (v2) =====
+   A paleta suave (docs/design/paleta-tarefas.css) vale SÓ nesta aba: ao entrar nela o body ganha a classe
+   "tarefas" e as variáveis abaixo trocam as cores, inclusive nas abas do topo. Nas outras abas nada muda.
+   Um tom por função: lilás = seleção/rodando, areia = é a sua vez, rosa = problema, sálvia = deu certo, cinza = neutro. */
+body.tarefas {
+  --fundo: #15171a; --grade: #1a1d21; --superficie: #1b1e22; --superficie-2: #22262b; --superficie-3: #2b3036;
+  --borda: #333940; --borda-forte: #4b535c; --texto: #e4e6e9; --apagado: #9aa1a9; --neutro: #8a9199;
+  --acento: #a99fd0; --acento-forte: #c0b8e0; --sobre-acento: #17141f;
+  --aviso: #d4ba84; --erro: #d39090; --erro-texto: #e6b4b4; --ok: #93bfa0; --ok-texto: #b3d6bd;
+}
+/* O contador da Aprovação é "a sua vez": areia, não o tom de seleção. */
+body.tarefas #n-fila { border-color: var(--aviso); color: var(--aviso); background: color-mix(in srgb, var(--aviso) 16%, transparent); }
+body.tarefas .contagem { color: var(--acento-forte); background: color-mix(in srgb, var(--acento) 16%, transparent); }
+body.tarefas #aviso { background: color-mix(in srgb, var(--aviso) 12%, transparent); }
+
+#pagina-tarefas .dica {color: var(--apagado); font-size: 12px; margin: 0 0 10px; }
+#pagina-tarefas h3 {margin: 16px 0 6px; font-size: 11px; font-weight: 650; letter-spacing: .6px; text-transform: uppercase; color: var(--apagado); }
+#pagina-tarefas h3 small {text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+#pagina-tarefas button.primario {background: color-mix(in srgb, var(--acento) 24%, var(--superficie-2)); border-color: color-mix(in srgb, var(--acento) 60%, transparent); }
+#pagina-tarefas button.primario:hover:not(:disabled) {background: color-mix(in srgb, var(--acento) 34%, var(--superficie-2)); }
+#pagina-tarefas button.aprovar {background: color-mix(in srgb, var(--ok) 22%, var(--superficie-2)); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+#pagina-tarefas button.recusar:hover {background: color-mix(in srgb, var(--erro) 30%, var(--superficie-2)); border-color: var(--erro); }
+#pagina-tarefas .pequeno {padding: 2px 9px; font-size: 12px; }
+#pagina-tarefas .botoes {display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+#pagina-tarefas .resumo {display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 0 0 10px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio); }
+#pagina-tarefas .resumo .grande {font-weight: 650; }
+#pagina-tarefas .resumo .espaco {flex: 1; }
+#pagina-tarefas .filtros {display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+#pagina-tarefas .filtros button {border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+#pagina-tarefas .filtros button.ativo {border-color: var(--acento); background: color-mix(in srgb, var(--acento) 18%, transparent); }
+#pagina-tarefas .estado {--tom: var(--neutro); display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--tom) 55%, transparent); background: color-mix(in srgb, var(--tom) 14%, transparent); color: var(--tom); font-size: 12px; font-weight: 650; white-space: nowrap; }
+#pagina-tarefas .estado .icone {font-variant-emoji: text; width: 1em; text-align: center; }
+#pagina-tarefas .estado.rodando {--tom: var(--acento-forte); }
+#pagina-tarefas .estado.aguardando {--tom: var(--aviso); }
+#pagina-tarefas .estado.travou {--tom: var(--erro); }
+#pagina-tarefas .estado.pronta {--tom: var(--ok); }
+#pagina-tarefas .estado.fila {--tom: var(--neutro); }
+#pagina-tarefas .estado.grande {font-size: 13px; padding: 2px 11px 2px 8px; }
+#pagina-tarefas .tarefa {display: block; color: inherit; text-decoration: none; margin: 0 0 8px; padding: 10px; background: var(--superficie-2); border: 1px solid var(--borda); border-left: 3px solid var(--tom-borda, var(--borda-forte)); border-radius: var(--raio); }
+#pagina-tarefas .tarefa:hover {background: var(--superficie-3); border-color: var(--borda-forte); border-left-color: var(--tom-borda, var(--borda-forte)); }
+#pagina-tarefas .tarefa:focus-visible {outline: none; box-shadow: var(--foco); }
+#pagina-tarefas .tarefa.rodando {--tom-borda: var(--acento); }
+#pagina-tarefas .tarefa.aguardando {--tom-borda: var(--aviso); }
+#pagina-tarefas .tarefa.travou {--tom-borda: var(--erro); }
+#pagina-tarefas .tarefa.pronta {--tom-borda: var(--ok); }
+#pagina-tarefas .tarefa.fila {--tom-borda: var(--neutro); }
+#pagina-tarefas .tarefa .linha1 {display: flex; align-items: center; gap: 8px; }
+#pagina-tarefas .tarefa .titulo {flex: 1; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pagina-tarefas .tarefa .linha2 {display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; color: var(--apagado); font-size: 12px; }
+#pagina-tarefas .tarefa .detalhe {margin-top: 6px; font-size: 12px; color: var(--texto); }
+#pagina-tarefas .tarefa .detalhe.alerta {color: var(--erro-texto); }
+#pagina-tarefas .tarefa .detalhe.espera {color: var(--aviso); }
+#pagina-tarefas .tarefa .rodape {display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--apagado); }
+#pagina-tarefas .ia {display: inline-flex; align-items: center; gap: 5px; }
+#pagina-tarefas .ia .selo {display: inline-block; min-width: 24px; text-align: center; padding: 0 4px; border: 1px solid var(--borda-forte); border-radius: var(--raio-pequeno); background: var(--superficie); color: var(--texto); font: 650 10.5px/16px ui-monospace, 'DejaVu Sans Mono', monospace; letter-spacing: .3px; }
+#pagina-tarefas .chat-fechado {display: inline-flex; gap: 4px; align-items: center; }
+#pagina-tarefas .tag {display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--borda-forte); font-size: 11px; font-weight: 650; color: var(--apagado); }
+#pagina-tarefas .tag.espera {color: var(--aviso); border-color: color-mix(in srgb, var(--aviso) 55%, transparent); background: color-mix(in srgb, var(--aviso) 12%, transparent); }
+#pagina-tarefas .tag.problema {color: var(--erro-texto); border-color: color-mix(in srgb, var(--erro) 55%, transparent); background: color-mix(in srgb, var(--erro) 12%, transparent); }
+#pagina-tarefas .aviso {display: flex; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border-radius: var(--raio-pequeno); border: 1px solid color-mix(in srgb, var(--tom) 45%, transparent); background: color-mix(in srgb, var(--tom) 11%, transparent); }
+#pagina-tarefas .aviso {--tom: var(--aviso); }
+#pagina-tarefas .aviso .icone {font-variant-emoji: text; color: var(--tom); flex: none; width: 1.1em; text-align: center; }
+#pagina-tarefas .aviso.erro {--tom: var(--erro); }
+#pagina-tarefas .aviso.ok {--tom: var(--ok); }
+#pagina-tarefas .aviso.neutro {--tom: var(--neutro); }
+#pagina-tarefas .aviso p {margin: 0; }
+#pagina-tarefas .aviso .quem {font-weight: 650; color: var(--tom); }
+#pagina-tarefas .aviso .botoes {margin: 6px 0 0; }
+#pagina-tarefas .campo {margin: 0 0 12px; }
+#pagina-tarefas .campo > label,
+#pagina-tarefas .campo > .rotulo {display: block; margin: 0 0 4px; font-size: 12px; font-weight: 650; color: var(--apagado); }
+#pagina-tarefas .campo .ajuda {margin: 4px 0 0; font-size: 12px; color: var(--apagado); }
+#pagina-tarefas .segmentos {display: inline-flex; border: 1px solid var(--borda); border-radius: var(--raio-pequeno); overflow: hidden; }
+#pagina-tarefas .segmentos button {border: 0; border-radius: 0; background: transparent; padding: 4px 12px; }
+#pagina-tarefas .segmentos button + button {border-left: 1px solid var(--borda); }
+#pagina-tarefas .segmentos button.ativo {background: var(--superficie-3); box-shadow: inset 0 -2px 0 var(--acento); font-weight: 650; }
+#pagina-tarefas select,
+#pagina-tarefas textarea,
+#pagina-tarefas input[type='text'] {font: inherit; color: var(--texto); background: var(--fundo); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); padding: 5px 8px; }
+#pagina-tarefas select {max-width: none; font-size: inherit; }
+#pagina-tarefas textarea {width: 100%; min-height: 96px; resize: vertical; }
+#pagina-tarefas textarea:focus-visible,
+#pagina-tarefas input:focus-visible {outline: none; box-shadow: var(--foco); }
+#pagina-tarefas .rodape-fixo {position: sticky; bottom: 0; margin: 14px -14px 0; padding: 10px 14px 12px; background: var(--superficie); border-top: 1px solid var(--borda); }
+#pagina-tarefas .rodape-fixo p {margin: 0 0 6px; font-size: 12px; color: var(--apagado); }
+#pagina-tarefas .rodape-fixo .botoes {margin: 0; }
+#pagina-tarefas .cabeca-tarefa h2 {margin: 0 0 6px; font-size: 16px; }
+#pagina-tarefas .cabeca-tarefa .linha {display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--apagado); font-size: 12px; }
+#pagina-tarefas .parte {margin: 0 0 14px; border: 1px solid var(--borda); border-radius: var(--raio); overflow: hidden; }
+#pagina-tarefas .parte > header {display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: var(--superficie-2); border-bottom: 1px solid var(--borda); }
+#pagina-tarefas .parte > header strong {flex: 1; font-size: 13px; }
+#pagina-tarefas .parte > header .autor {font-size: 11px; color: var(--apagado); }
+#pagina-tarefas .parte.janela > header {box-shadow: inset 3px 0 0 var(--borda-forte); }
+#pagina-tarefas .parte.ia-escreveu {border-style: dashed; border-color: var(--borda-forte); }
+#pagina-tarefas .parte.ia-escreveu > header {box-shadow: inset 3px 0 0 var(--acento); }
+#pagina-tarefas .parte dl {margin: 0; padding: 4px 10px 8px; display: grid; grid-template-columns: 112px 1fr; gap: 5px 10px; }
+#pagina-tarefas .parte dt {color: var(--apagado); font-size: 12px; }
+#pagina-tarefas .parte dd {margin: 0; word-break: break-word; }
+#pagina-tarefas .parte dd.mono {font: var(--mono); }
+#pagina-tarefas .parte .corpo {padding: 8px 10px 10px; }
+#pagina-tarefas .campo-ia {margin: 0 0 10px; }
+#pagina-tarefas .campo-ia:last-child {margin-bottom: 0; }
+#pagina-tarefas .campo-ia .nome {display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 650; color: var(--apagado); }
+#pagina-tarefas .campo-ia .nome .espaco {flex: 1; }
+#pagina-tarefas .campo-ia .nome .tam {font-weight: 400; font-family: ui-monospace, monospace; }
+#pagina-tarefas .campo-ia .nome .tam.cortou {color: var(--aviso); }
+#pagina-tarefas .campo-ia .texto {margin: 3px 0 0; padding: 6px 8px; background: var(--fundo); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); white-space: pre-wrap; }
+#pagina-tarefas .campo-ia .texto .corte {color: var(--aviso); }
+#pagina-tarefas .dado-aviso {margin: 0 0 8px; font-size: 12px; color: var(--apagado); }
+#pagina-tarefas .historico details {border-top: 1px solid var(--borda); }
+#pagina-tarefas .historico details:last-child {border-bottom: 1px solid var(--borda); }
+#pagina-tarefas .historico summary {cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 7px 2px; list-style: none; }
+#pagina-tarefas .historico summary::-webkit-details-marker {display: none; }
+#pagina-tarefas .historico summary::before {content: '▸'; color: var(--apagado); width: 10px; }
+#pagina-tarefas .historico details[open] > summary::before {content: '▾'; }
+#pagina-tarefas .historico summary .espaco {flex: 1; }
+#pagina-tarefas .historico summary:focus-visible {outline: none; box-shadow: var(--foco); border-radius: var(--raio-pequeno); }
+#pagina-tarefas .historico .antigo {padding: 0 2px 8px 18px; color: var(--apagado); font-size: 12px; }
+#pagina-tarefas .central {text-align: center; padding: 56px 20px 20px; }
+#pagina-tarefas .central .grande-icone {font-size: 34px; color: var(--neutro); font-variant-emoji: text; }
+#pagina-tarefas .central.erro .grande-icone {color: var(--erro); }
+#pagina-tarefas .central h2 {margin: 10px 0 6px; font-size: 16px; }
+#pagina-tarefas .central p {margin: 0 auto 10px; max-width: 320px; color: var(--apagado); }
+#pagina-tarefas .como {text-align: left; max-width: 340px; margin: 18px auto 0; padding: 0; list-style: none; counter-reset: passo; }
+#pagina-tarefas .como li {counter-increment: passo; display: flex; gap: 10px; padding: 6px 0; color: var(--apagado); }
+
+/* O que a tela precisa a mais que o mockup: o cartão e o botão de voltar são botões de verdade, não links. */
+#pagina-tarefas > .dica { margin: 0 0 12px; }
+#pagina-tarefas .tarefa { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+#pagina-tarefas .tarefa > span { display: block; }
+#pagina-tarefas .tarefa > .linha1, #pagina-tarefas .tarefa > .linha2, #pagina-tarefas .tarefa > .rodape { display: flex; }
+#pagina-tarefas button.voltar { display: inline-block; margin: 0 0 8px; padding: 0; border: 0; background: transparent; color: var(--apagado); font-size: 12px; }
+#pagina-tarefas button.voltar:hover:not(:disabled) { background: transparent; color: var(--texto); }
+#pagina-tarefas .central .botoes { justify-content: center; }
+#pagina-tarefas .detalhe-do-erro { text-align: left; }
+#pagina-tarefas .aviso > div { flex: 1; min-width: 0; }
+#pagina-tarefas .aviso .nota { color: var(--apagado); font-size: 12px; }
+#pagina-tarefas .campo > .dica-de-modelo { margin-top: 4px; }
+#pagina-tarefas .campo input[type='text'] { width: 100%; }
+#pagina-tarefas .antigo p { margin: 2px 0; }
+#pagina-tarefas .rodape-fixo { z-index: 1; }
