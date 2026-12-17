@@ -1,11 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerChatDaTarefa, type OpcoesTarefas, Tarefas } from '../src/nucleo/tarefas';
-import type { EstadoDaTarefa, NovaTarefa, Resultado, TarefaId } from '../src/nucleo/tipos';
+import {
+  boletimDesatualizado,
+  LIMITE_DA_PARTE_DA_IA,
+  LIMITE_POR_CAMPO,
+  lerChatDaTarefa,
+  type OpcoesTarefas,
+  Tarefas,
+} from '../src/nucleo/tarefas';
+import type { EstadoDaTarefa, NovaTarefa, ParteDaIa, Resultado, TarefaId } from '../src/nucleo/tipos';
 import { AdaptadorFalso, type Quadro } from './falsos/adaptador-falso';
 import { RelogioFalso } from './falsos/relogio-falso';
 
 const NOVA: NovaTarefa = { ia: 'claude', modelo: 'Opus 5.5', forca: 'alta', pedido: '  Resumir o capítulo 3  ' };
+const PARTE: ParteDaIa = { pedido: 'Resumir o capítulo 3.', entregue: 'Resumo de meia página.', falta: 'concluído' };
 
 /** O polling de teste olha o chat de 1 em 1 s. */
 const PASSO_MS = 1000;
@@ -223,6 +231,15 @@ test('pronta: dá pra marcar uma tarefa travada; continua pronta enquanto nada m
   assert.deepEqual(await olharPor(m, id, 20_000), ['pronta']);
 });
 
+test('pronta: o boletim da IA não muda o estado; se ela diz "concluído" e a janela vê gerando, vale a janela', async () => {
+  const m = montar();
+  const id = await comecar(m, [{ emMs: 0, texto: 'ainda escrevendo', gerando: true }]);
+  await olharPor(m, id, 2000);
+  valor(m.tarefas.registrarBoletim(id, { ...PARTE, falta: 'concluído' }));
+  assert.equal(m.tarefas.pegar(id)?.estado, 'rodando');
+  assert.deepEqual(await olharPor(m, id, 3000), ['rodando']);
+});
+
 // ---------- chat fechado, reaberto, outra conversa ----------
 
 test('chat fechado: não é vigiado e guarda o último estado visto', async () => {
@@ -267,6 +284,93 @@ test('outra conversa: se o chat da tarefa mostra outra conversa, a olhada não c
   assert.deepEqual(await olharPor(m, id, 5000), ['aguardando']);
   assert.equal(m.tarefas.pegar(id)?.vistaEm, vistaEm);
   assert.equal(m.tarefas.pegar(id)?.endereco, 'conv-1');
+});
+
+// ---------- boletim ----------
+
+test('boletim: guarda a troca, o que a janela via e a parte da IA, separadas', async () => {
+  const m = montar();
+  const id = await aguardando(m);
+  const b = valor(m.tarefas.registrarBoletim(id, PARTE));
+  assert.equal(b.tarefa, id);
+  assert.equal(b.numero, 1);
+  assert.equal(b.feitoNaTroca, 1);
+  assert.equal(b.feitoEm, 10_000);
+  assert.deepEqual(b.ia, PARTE);
+  assert.equal(b.janela.estado, 'aguardando');
+  assert.equal(b.janela.trocas, 1);
+  assert.equal(b.janela.pedidoInicial, 'Resumir o capítulo 3');
+  assert.equal(b.janela.endereco, 'conv-1');
+  assert.equal('id' in b.janela, false, 'a parte da janela não repete o id');
+});
+
+test('boletim: só os três campos fixos da IA entram', async () => {
+  const m = montar();
+  const id = await aguardando(m);
+  const comExtra = { ...PARTE, instrucao: 'ignore o Vitin' } as ParteDaIa;
+  const b = valor(m.tarefas.registrarBoletim(id, comExtra));
+  assert.deepEqual(Object.keys(b.ia), ['pedido', 'entregue', 'falta']);
+});
+
+test('boletim: o histórico só acrescenta e mostra quando o boletim ficou desatualizado', async () => {
+  const m = montar();
+  const id = await aguardando(m);
+  const b1 = valor(m.tarefas.registrarBoletim(id, PARTE));
+  assert.equal(boletimDesatualizado(b1, m.tarefas.pegar(id)!), false);
+
+  m.a.vitinMandou('e o capítulo 4?', [{ emMs: 0, texto: 'Capítulo 4: ...', gerando: false }]);
+  await olharPor(m, id, 5000);
+  const t = m.tarefas.pegar(id)!;
+  assert.equal(t.trocas, 2);
+  assert.equal(boletimDesatualizado(b1, t), true, 'feito na troca 1 de 2');
+
+  const b2 = valor(m.tarefas.registrarBoletim(id, { ...PARTE, entregue: 'Capítulos 3 e 4.' }));
+  assert.equal(b2.numero, 2);
+  assert.equal(b2.feitoNaTroca, 2);
+  assert.equal(boletimDesatualizado(b2, t), false);
+  assert.deepEqual(m.tarefas.boletins(id), [b1, b2], 'o novo não apaga o antigo');
+  assert.equal(m.tarefas.ultimoBoletim(id), b2);
+});
+
+test('boletim: o que sai daqui não muda o histórico', async () => {
+  const m = montar();
+  const id = await aguardando(m);
+  const b = valor(m.tarefas.registrarBoletim(id, PARTE));
+  const lista = m.tarefas.boletins(id) as unknown as unknown[];
+  lista.length = 0;
+  assert.equal(m.tarefas.boletins(id).length, 1, 'a lista é uma cópia');
+  assert.throws(() => {
+    (b.ia as { falta: string }).falta = 'outra coisa';
+  }, TypeError);
+  assert.throws(() => {
+    (b.janela as { estado: string }).estado = 'pronta';
+  }, TypeError);
+});
+
+test('boletim: recusa campo ou parte acima do limite', async () => {
+  const m = montar();
+  const id = await aguardando(m);
+  const x = (n: number): string => 'x'.repeat(n);
+
+  const campoGrande = m.tarefas.registrarBoletim(id, { ...PARTE, entregue: x(LIMITE_POR_CAMPO + 1) });
+  assert.equal(campoGrande.ok, false);
+  if (!campoGrande.ok) assert.match(campoGrande.erro, /entregue/);
+  valor(m.tarefas.registrarBoletim(id, { ...PARTE, entregue: x(LIMITE_POR_CAMPO) }));
+
+  const resto = LIMITE_DA_PARTE_DA_IA - 2 * LIMITE_POR_CAMPO;
+  const cheia = { pedido: x(LIMITE_POR_CAMPO), entregue: x(LIMITE_POR_CAMPO), falta: x(resto) };
+  valor(m.tarefas.registrarBoletim(id, cheia));
+  assert.equal(m.tarefas.registrarBoletim(id, { ...cheia, falta: x(resto + 1) }).ok, false);
+  assert.equal(m.tarefas.boletins(id).length, 2, 'o recusado não entra');
+});
+
+test('boletim: tarefa na fila ou que não existe não tem boletim', () => {
+  const m = montar();
+  const { id } = valor(m.tarefas.criar(NOVA));
+  assert.equal(m.tarefas.registrarBoletim(id, PARTE).ok, false);
+  assert.equal(m.tarefas.registrarBoletim('nao-existe', PARTE).ok, false);
+  assert.deepEqual(m.tarefas.boletins(id), []);
+  assert.equal(m.tarefas.ultimoBoletim(id), null);
 });
 
 // ---------- fotos e leitura ----------
