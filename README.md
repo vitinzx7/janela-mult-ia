@@ -4,6 +4,22 @@ App pessoal em Electron + TypeScript que junta os chats web do Claude, do ChatGP
 janela só, cada um com o login do dono e sem API. O briefing completo (decisões, arquitetura,
 protocolo e segurança) está em [CLAUDE.md](CLAUDE.md).
 
+## Aviso: termos de uso
+
+A janela escreve e lê os chats por programa, como um robô faria. Funciona, mas vai contra os termos de uso dos
+sites (conferido em 16/12/2026; termos mudam, confira os links):
+
+- **OpenAI** ([Termos de Uso](https://www.openai.com/policies/terms-of-use/), em vigor desde 01/01/2026): proíbe
+  extrair dados ou respostas de forma automática ou programática.
+- **Anthropic** ([Termos do consumidor](https://www.anthropic.com/legal/consumer-terms), seção 3, em vigor desde
+  08/10/2025): proíbe acessar os serviços por meios automatizados, como bot ou script, a não ser pela API ou com
+  permissão.
+- **Google** ([Termos de Serviço](https://policies.google.com/terms), em vigor desde 30/07/2026): proíbe usar meios
+  automatizados pra acessar conteúdo desrespeitando as instruções pra robôs das páginas (ex.: `robots.txt`). Não foi
+  conferido se a janela cai nisso.
+
+Pra uso pessoal, o risco é a conta ser suspensa ou banida. Esse risco é de quem usa.
+
 ## Como usar (o dia a dia)
 
 **Abrir**: "Janela Multi-IA" no menu de aplicativos (instalado por `scripts/instalar-atalho.sh`; pra tirar,
@@ -60,6 +76,22 @@ jogar fora.
   todos os passos.
 - O Gemini contacta google-analytics, googletagmanager e doubleclick; o Claude carrega hCaptcha.
   É rastreamento dos próprios sites; bloquear ou não fica pra decidir.
+
+## v2: coordenador e tarefas (em construção)
+
+O que a v2 vai fazer, em cima de tudo que a v1 já faz:
+
+- **Tarefas**: uma lista, como a do Projects do Claude Code. Cada tarefa é um chat novo na IA que você escolher
+  (modelo e força), com um estado à vista: na fila, rodando, aguardando, travou ou pronta.
+- **Clicar e entrar**: o chat da tarefa só abre quando você clica. Fechado, não gasta RAM, e a tarefa continua na lista.
+- **Boletim**: quando você marca a tarefa como pronta, a janela pede à IA da tarefa um resumo curto, com campos
+  fixos (com o seu OK na Aprovação), e junta com o que ela mesma viu (IA, modelo, estado, trocas). As duas partes
+  aparecem separadas.
+- **Coordenador**: qualquer uma das IAs, trocável como o crachá. Recebe só os boletins, o registro do que você
+  aprovou e recusou e o boletim do coordenador anterior; nunca as conversas inteiras. Não faz nada sem o seu OK.
+
+Constrói em ondas, uma thread por PR, em branches `v2/<letra>-<nome>`. O contrato está no
+[CLAUDE.md](CLAUDE.md) ("v2: coordenador e tarefas") e o porquê das decisões em [docs/adr/](docs/adr/README.md).
 
 ## Rodar
 

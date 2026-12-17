@@ -4,6 +4,8 @@ Programa pessoal (não vou distribuir) que junta os chats web do Claude, do Chat
 
 Máquina: Pop!_OS (Linux), 5,5 GB de RAM.
 
+Este arquivo tem duas partes: a v1 (a mesa, logo abaixo) e a v2 (coordenador e tarefas, na seção "v2: coordenador e tarefas"). O porquê das decisões da v2 fica em `docs/adr/`.
+
 ## Decisões fechadas
 - Electron + TypeScript (strict). Uma janela que é uma mesa: cada chat é um quadro solto, que eu arrasto, redimensiono, sobreponho e trago pra frente. Não são painéis lado a lado. Pode haver mais de um chat da mesma IA. As 3 IAs já na v1.
 - Chat pode ser escondido (continua gastando RAM) ou fechado (libera RAM e sai da conexão).
@@ -67,7 +69,105 @@ Regras:
 
 **v1 pronta**: as 3 funcionam e leem o contexto uma da outra. Cada uma segura o crachá pelo menos uma vez e delega pras outras duas.
 
-Fora da v1: mesa redonda, arquivos automáticos e levar o contexto junto quando o crachá troca de mão no meio do projeto.
+Fora da v1: mesa redonda, arquivos automáticos e levar o contexto junto quando o crachá troca de mão no meio do projeto (a v2 trata isso com o boletim do coordenador).
+
+## v2: coordenador e tarefas
+
+Uma lista de tarefas como a do Projects do Claude Code, em cima da janela. Cada tarefa é um chat novo na IA que eu escolher, com modelo e força. Um coordenador sabe como está cada tarefa e só age quando eu peço. Continua sem API e sem terminal: só os sites, como na v1.
+
+O resumo de cada tarefa se chama **boletim** (no código, `Boletim`). Na conversa de 16/12 e no plano ele aparece como "ficha", mas "ficha" já é o botão de cada chat na barra de cima (ADR 0005).
+
+O desenho veio da conversa de 16/12 e do plano de ondas. Os dois ficam fora do repo de propósito: quando uma thread precisar, o coordenador do Projects anexa. O contrato é este arquivo, e o porquê está em `docs/adr/`.
+
+### Decidido (16/12)
+- O coordenador é trocável pra qualquer IA, como o crachá.
+- Cada tarefa é um chat novo, na IA escolhida.
+- O coordenador sabe o que acontece em todas as tarefas, mas só age quando eu peço. Essa trava mora no código, não no prompt: nada do que ele quer mandar ou fazer sai sem a Aprovação.
+- O coordenador recebe boletins curtos, nunca as conversas cruas. Ler tudo não escala: as trocas crescem sem parar, cada anexo come o limite do plano, e conversa longa na web estoura o contexto.
+
+### Tarefa
+- Tarefa = endereço do chat + boletim + estado. O chat só abre quando eu clico: cada chat pesa uns 300 MB e a máquina tem 5,5 GB.
+- Criar uma tarefa: IA, modelo, força e o pedido. Abre conversa nova naquela IA.
+
+### Estados
+Vistos de fora, por polling local nos chats carregados, reaproveitando o `vigiarAteTerminar()` (ADR 0002).
+- **na fila**: criada, esperando vaga (ver "Fila de tarefas").
+- **rodando**: a IA está gerando. Conta o "pensando" do raciocínio, se houver seletor medido.
+- **aguardando**: a IA parou e a vez é minha.
+- **travou**: rodando sem texto novo além de um limite configurável.
+- **pronta**: só eu marco. Se eu escrevo numa tarefa pronta, ela volta pra rodando.
+- Chat fechado não é vigiado: a tarefa guarda o último estado visto.
+- Na tela, estado é sempre ícone + texto, nunca só cor.
+
+### Boletim da tarefa (dois autores, ADR 0001)
+- **A janela viu**: fatos que a janela observa pelo adaptador (ex.: IA, modelo, endereço, estado, número de trocas). Só a janela escreve.
+- **A IA escreveu**: campos fixos que a IA da própria tarefa preenche quando a janela pede. É dado, não ordem.
+- As duas partes nunca se misturam: na tela aparecem separadas; pro coordenador, a parte da IA vai entre delimitadores, com o aviso de que é dado (como o `textos.ts` já faz).
+- Se as duas discordam num fato (a IA diz "terminei" e a janela vê gerando), vale a janela.
+- O histórico de boletins só acrescenta: boletim novo não apaga o anterior.
+- Boletim desatualizado: cada boletim guarda em qual troca foi feito. Se a tarefa já passou dessa troca, o boletim aparece como desatualizado ("feito na troca 3 de 7").
+- Campos de cada parte: em aberto.
+
+### Boletim, parte da IA: pedir, extrair, cortar
+1. Quando: ao eu marcar a tarefa como pronta. Pedir a cada N trocas está em aberto (estado mais fresco, gasta mais plano).
+2. O pedido é texto que a janela manda por conta própria, então passa pela Aprovação. Vai entre marcas geradas pela janela, únicas por pedido. O formato das marcas do boletim a thread propõe e eu aprovo, como no delegar.
+3. A janela extrai só da última resposta, nunca da página inteira (o pedido também tem a marca escrita), e só bloco com marca que ela emitiu.
+4. Cada campo e o boletim todo têm tamanho máximo. Passou, corta e diz que cortou.
+5. Na tela do chat, o bloco do boletim some (o mesmo truque do "pensando..."); o resto da resposta fica.
+6. Custa uma mensagem do plano daquela IA e suja o chat uma vez, no fim.
+
+### Coordenador
+- Recebe só: o meu objetivo, os boletins das tarefas, o registro de decisões e o boletim do coordenador anterior. Vai anexado do jeito que a memória única já anexa (arquivo na caixa, sem enviar).
+- **Registro de decisões**: a janela monta a partir da Aprovação (o que eu aprovei e recusei). Quem escreve é a janela, não uma IA.
+- **Boletim do coordenador**: o objetivo, escrito por mim, mais plano, prioridades e perguntas sem resposta, escritos pelo coordenador que sai, na hora de passar o crachá. Esses campos são a proposta do plano: falta eu confirmar.
+- **Troca de crachá**: o novo coordenador recebe objetivo, boletim do anterior, registro e boletins das tarefas, com prévia na Aprovação. Nunca a conversa do antigo.
+
+### Fila de tarefas
+- Limite de tarefas rodando ao mesmo tempo (sugestão: 2). Passou do limite, a tarefa nova fica na fila.
+- Chat rodando não é descarregado; só depois que para de gerar.
+- Não é a fila de aprovação (`fila.ts`). No código, as duas não podem virar a mesma coisa.
+
+### Segurança da v2
+- A Aprovação é a trava: o coordenador não executa nada sem o meu OK.
+- Texto vindo de IA entra na interface como texto puro (`textContent`), nunca como HTML.
+- O boletim limita o envenenamento de memória: campo fixo, tamanho máximo, e a parte da IA nunca vira instrução. Busca: *memory poisoning*, OWASP ASI06.
+- O polling fala só com as páginas abertas. Continua valendo: rede só pros sites das IAs e o login delas.
+
+### Regra das cores
+Nas minhas palavras: "o designer das cores precisam ser melhores e suave e em tons unicos e padroes porque voce colocou tudo laranja e azul ficou estranho."
+- Na prática: paleta suave, poucos tons, e sempre o mesmo tom pra mesma função. Nada de acentos fortes disputando a tela (o laranja com o azul de hoje).
+- Estado nunca só por cor: ícone + texto.
+- Em aberto: se a paleta nova vale pro app inteiro (muda o `tokens.css`) ou só pra tela de tarefas.
+
+### Ordem de construção da v2
+A próxima onda só começa depois do meu merge na anterior. No máximo 3 threads ao mesmo tempo.
+1. Lint, formatação e CI (A) e este contrato com os ADRs (B).
+2. Núcleo: tarefa, boletim e estados, testados com o adaptador falso e o relógio falso de `test/falsos/` (C). Design da tela de tarefas, em HTML estático em `docs/design/` (H).
+3. Estado visto de fora e "travou" (D); parte da IA no boletim: pedir, extrair, cortar (E); tela de tarefas (F).
+4. Coordenador: registro, boletim dele, troca de crachá e fila (G). A integração no `nucleo.ts` e no `main.ts` é só dela.
+5. Meu teste logado com 3 tarefas reais e a RAM medida com 2 tarefas rodando e o coordenador aberto.
+
+### Como as threads da v2 trabalham
+- Uma thread, um PR, numa branch `v2/<letra>-<nome>` (ex.: `v2/c-tarefas`), com PR pra `main` (ADR 0003). A thread mexe só nos arquivos dela; se precisar de outro, para e me avisa.
+- A `main` é o que eu uso no dia a dia: todo PR deixa o app rodando.
+- Nada logado: nenhuma thread testa com as minhas contas. O que depende do site real vira lista de testes no PR.
+- Onde este arquivo ou o plano diz que eu decido, a thread para e pergunta antes de seguir.
+- Todo PR traz: o que mudou, por quê, o que rodou (`npm run typecheck`, `npm test` e o lint, quando existir), a lista de testes logados pra mim e as decisões pendentes.
+- Commits: Conventional Commits em português (`feat(nucleo): ...`, `docs: ...`), curtos, um por mudança lógica. Autor: eu, com o mesmo nome e e-mail dos commits da `main`. Sem `Co-Authored-By` e sem `Claude-Session`.
+- Merge: eu faço, com squash, e escrevo a mensagem final (ADR 0004).
+- Continua valendo: antes de mudar a arquitetura, pergunta.
+
+### Em aberto (eu decido)
+| O quê | Até quando |
+|---|---|
+| Campos do boletim da tarefa: a parte da janela e a parte da IA | antes da C |
+| Pedir o boletim só no "pronta" ou também a cada N trocas | antes da E |
+| Limite do "travou" (depende de medir o raciocínio de cada site, logado) | na D |
+| Paleta nova: app inteiro ou só a tela de tarefas | na H |
+| Campos do boletim do coordenador | antes da G |
+| Como o coordenador e as tarefas convivem com linhas, grupos e o crachá de grupo da v1, e como o coordenador pede uma tarefa nova | antes da G |
+| O que acontece se o coordenador cair antes de escrever o boletim dele | na G |
+| Limite da fila | na G |
 
 ## Referência
 llm-god (github.com/czhou578/llm-god): estudar como ele monta os painéis e escreve nas páginas. Não copiar código, porque a licença não está clara. O núcleo dele é outro: manda a mesma pergunta pra todas. O layout lado a lado dele também não é o nosso.
