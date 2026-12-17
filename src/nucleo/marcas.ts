@@ -24,6 +24,8 @@ export const aberturaPedido = (m: string): string => `[[PEDIDO ${m}]]`;
 export const aberturaContexto = (m: string): string => `[[CONTEXTO ${m}]]`;
 export const fechamento = (m: string): string => `[[FIM ${m}]]`;
 export const pronto = (m: string): string => `[[PRONTO ${m}]]`;
+/** Abre o bloco do boletim da tarefa (v2). Fecha com o mesmo `fechamento`. */
+export const aberturaBoletim = (m: string): string => `[[BOLETIM ${m}]]`;
 
 export function normalizar(texto: string): string {
   return texto.replace(/[\u200B\u200C\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ');
@@ -44,8 +46,12 @@ interface Ficha {
   readonly fim: number;
 }
 
-function fichas(texto: string, marcasValidas: ReadonlySet<string>): Ficha[] {
-  const re = new RegExp(`\\[\\[\\s*(PEDIDO|CONTEXTO|FIM)\\s+(${MARCA_REGEX})\\s*\\]\\]`, 'gi');
+/** Palavras que abrem um bloco. O delegar e o boletim nunca se enxergam: cada um procura só as dele. */
+const ABRE_DELEGAR = 'PEDIDO|CONTEXTO';
+const ABRE_BOLETIM = 'BOLETIM';
+
+function fichas(texto: string, marcasValidas: ReadonlySet<string>, abre: string): Ficha[] {
+  const re = new RegExp(`\\[\\[\\s*(${abre}|FIM)\\s+(${MARCA_REGEX})\\s*\\]\\]`, 'gi');
   const achadas: Ficha[] = [];
   for (const m of texto.matchAll(re)) {
     const palavra = (m[1] ?? '').toUpperCase();
@@ -74,8 +80,20 @@ function sozinhaNaLinha(texto: string, f: Ficha): boolean {
  * tem abertura e fechamento sozinhos na linha. Se nenhum ou mais de um tiver, vale o último.
  */
 export function acharBlocos(texto: string, marcasValidas: ReadonlySet<string>): BlocoAchado[] {
+  return blocos(texto, marcasValidas, ABRE_DELEGAR);
+}
+
+/**
+ * O bloco do boletim com a marca que a janela emitiu pra este pedido, ou null. Mesmas regras do delegar
+ * (citação das marcas numa frase, marca sozinha na linha); bloco de pedido ou contexto não conta.
+ */
+export function acharBoletim(texto: string, marca: string): string | null {
+  return blocos(texto, new Set([marca.toUpperCase()]), ABRE_BOLETIM)[0]?.conteudo ?? null;
+}
+
+function blocos(texto: string, marcasValidas: ReadonlySet<string>, abre: string): BlocoAchado[] {
   const t = normalizar(texto);
-  const todas = fichas(t, marcasValidas);
+  const todas = fichas(t, marcasValidas, abre);
   const porMarca = new Map<string, { ab: Ficha; fe: Ficha; conteudo: string }[]>();
   for (const ab of todas) {
     if (!ab.abre) continue;

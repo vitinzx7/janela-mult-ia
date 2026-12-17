@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   ALFABETO_MARCA,
   TAMANHO_MARCA,
+  aberturaBoletim,
   aberturaContexto,
   aberturaPedido,
   acharBlocos,
+  acharBoletim,
   fechamento,
   gerarMarca,
   normalizar,
@@ -25,6 +27,7 @@ test('formato proposto (único teste que fixa o literal)', () => {
   assert.equal(aberturaContexto(K), '[[CONTEXTO K7Q2]]');
   assert.equal(fechamento(K), '[[FIM K7Q2]]');
   assert.equal(pronto(R), '[[PRONTO R8W4]]');
+  assert.equal(aberturaBoletim(K), '[[BOLETIM K7Q2]]');
 });
 
 test('gerarMarca: tamanho e alfabeto, sem 0/O/1/I/L', () => {
@@ -117,4 +120,16 @@ test('removerPronto tira a marca do fim e faz trim; sem marca só faz trim', () 
   assert.equal(removerPronto(`  linha 1\nlinha 2 ${pronto(R)}.\n\n`, R), 'linha 1\nlinha 2');
   assert.equal(removerPronto(`${pronto(R)}`, R), '');
   assert.equal(removerPronto(`cita ${pronto(R)} no meio\nfim `, R), `cita ${pronto(R)} no meio\nfim`);
+});
+
+test('acharBoletim: acha o bloco do boletim com a marca, tolerando a renderização', () => {
+  assert.equal(acharBoletim(`${aberturaBoletim(K)}\nfalta: nada\n${fechamento(K)}`, K), 'falta: nada');
+  assert.equal(acharBoletim('[[ boletim k7q2 ]]\nx\n[[FIM K7Q2]]', 'k7q2'), 'x');
+  assert.equal(acharBoletim(`${aberturaBoletim(K)}\nx\n${fechamento(K)}`, J), null);
+});
+
+test('delegar e boletim não se enxergam: cada um só acha os blocos dele', () => {
+  const doBoletim = `${aberturaBoletim(K)}\nx\n${fechamento(K)}`;
+  assert.deepEqual(acharBlocos(doBoletim, validas), []);
+  assert.equal(acharBoletim(bloco(K, 'x'), K), null);
 });
