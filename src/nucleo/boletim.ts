@@ -90,42 +90,61 @@ export interface BoletimExtraido {
 export function extrairBoletim(ultimaResposta: string, marca: string): Resultado<BoletimExtraido> {
   const bloco = acharBoletim(limparInvisiveis(ultimaResposta), marca);
   if (bloco === null) return erro(`A resposta não trouxe o bloco do boletim com o código ${marca}.`);
-  const bruto = lerCampos(bloco);
-  const faltando = CAMPOS_DA_IA.filter((c) => bruto[c] === '');
-  if (faltando.length === CAMPOS_DA_IA.length)
+  const r = cortarCampos(lerCampos(bloco, CAMPOS_DA_IA), CAMPOS_DA_IA, LIMITE_POR_CAMPO, LIMITE_DA_PARTE_DA_IA);
+  if (r.faltando.length === CAMPOS_DA_IA.length)
     return erro('O bloco do boletim veio sem os campos pedido, entregue e falta.');
-
-  const limites = repartir(
-    {
-      pedido: Math.min(bruto.pedido.length, LIMITE_POR_CAMPO),
-      entregue: Math.min(bruto.entregue.length, LIMITE_POR_CAMPO),
-      falta: Math.min(bruto.falta.length, LIMITE_POR_CAMPO),
-    },
-    LIMITE_DA_PARTE_DA_IA,
-  );
-  const parte: ParteDaIa = {
-    pedido: cortar(bruto.pedido, limites.pedido),
-    entregue: cortar(bruto.entregue, limites.entregue),
-    falta: cortar(bruto.falta, limites.falta),
-  };
-  const cortados = CAMPOS_DA_IA.filter((c) => parte[c] !== bruto[c]);
-  return ok({ parte, cortados, faltando });
+  return ok(r);
 }
 
-/** Linha que começa um campo: "pedido: ...". Tolera caixa, marcador de lista e o negrito do markdown cru. */
-const ROTULO = /^[\s>*_#•-]*(pedido|entregue|falta)[\s*_]*:[\s*_]*/i;
+/** Os campos lidos de um bloco, já cortados pra caber nos limites (vale pro boletim da tarefa e do coordenador). */
+export interface CamposCortados<C extends string> {
+  readonly parte: Readonly<Record<C, string>>;
+  /** Campos que passaram do tamanho: foram cortados e terminam com AVISO_DE_CORTE. */
+  readonly cortados: readonly C[];
+  /** Campos que a IA não escreveu ou deixou vazios. Ficam vazios. */
+  readonly faltando: readonly C[];
+}
+
+/** Corta cada campo no limite dele e todos juntos no limite total, sem tirar de quem cabe. */
+export function cortarCampos<C extends string>(
+  bruto: Readonly<Record<C, string>>,
+  campos: readonly C[],
+  limitePorCampo: number,
+  limiteTotal: number,
+): CamposCortados<C> {
+  const tamanhos = {} as Record<C, number>;
+  for (const c of campos) tamanhos[c] = Math.min(bruto[c].length, limitePorCampo);
+  const limites = repartir(tamanhos, campos, limiteTotal);
+  const parte = {} as Record<C, string>;
+  for (const c of campos) parte[c] = cortar(bruto[c], limites[c]);
+  return {
+    parte,
+    cortados: campos.filter((c) => parte[c] !== bruto[c]),
+    faltando: campos.filter((c) => bruto[c] === ''),
+  };
+}
+
+/** Linha que começa um campo: "nome: ...". Tolera caixa, acento, marcador de lista e o negrito do markdown cru. */
+const ROTULO = /^[\s>*_#•-]*(\p{L}+)[\s*_]*:[\s*_]*/u;
+
+/** "Força" e "forca" são o mesmo rótulo: sem acento e em minúsculas. */
+const semAcento = (texto: string): string => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /**
  * Cada campo vai do rótulo dele até o próximo rótulo. O que vem antes do primeiro rótulo fica de fora. Campo
  * repetido: vale o primeiro, e o texto do repetido fica de fora (a IA não reescreve um campo no meio do bloco).
+ * Uma linha com outro rótulo qualquer ("nota: ...") continua o campo de antes. Os nomes em `campos` vão sem
+ * acento e em minúsculas.
  */
-function lerCampos(bloco: string): Record<CampoDaIa, string> {
-  const linhas: Record<CampoDaIa, string[]> = { pedido: [], entregue: [], falta: [] };
-  const vistos = new Set<CampoDaIa>();
-  let atual: CampoDaIa | null = null;
+export function lerCampos<C extends string>(bloco: string, campos: readonly C[]): Record<C, string> {
+  const linhas = {} as Record<C, string[]>;
+  for (const c of campos) linhas[c] = [];
+  const vistos = new Set<C>();
+  let atual: C | null = null;
   for (const linha of bloco.split('\n')) {
     const m = ROTULO.exec(linha);
-    const campo = m === null ? undefined : CAMPOS_DA_IA.find((c) => c === m[1]?.toLowerCase());
+    const rotulo = m === null ? '' : semAcento(m[1] ?? '');
+    const campo = campos.find((c) => c === rotulo);
     if (m === null || campo === undefined) {
       if (atual !== null) linhas[atual].push(linha);
       continue;
@@ -134,7 +153,9 @@ function lerCampos(bloco: string): Record<CampoDaIa, string> {
     vistos.add(campo);
     if (atual !== null) linhas[atual].push(linha.slice(m[0].length));
   }
-  return { pedido: juntar(linhas.pedido), entregue: juntar(linhas.entregue), falta: juntar(linhas.falta) };
+  const lidos = {} as Record<C, string>;
+  for (const c of campos) lidos[c] = juntar(linhas[c]);
+  return lidos;
 }
 
 function juntar(linhas: readonly string[]): string {
@@ -177,10 +198,14 @@ function invisivel(cp: number): boolean {
  * Divide o total entre os campos sem tirar de quem cabe: o campo curto fica inteiro e o que sobra vai pros
  * grandes, em partes iguais. Se tudo cabe, cada um fica com o tamanho que tem.
  */
-function repartir(tamanhos: Readonly<Record<CampoDaIa, number>>, total: number): Record<CampoDaIa, number> {
-  const limites = { ...tamanhos };
-  if (CAMPOS_DA_IA.reduce((soma, c) => soma + tamanhos[c], 0) <= total) return limites;
-  const doMenor = [...CAMPOS_DA_IA].sort((a, b) => tamanhos[a] - tamanhos[b]);
+function repartir<C extends string>(
+  tamanhos: Readonly<Record<C, number>>,
+  campos: readonly C[],
+  total: number,
+): Record<C, number> {
+  const limites: Record<C, number> = { ...tamanhos };
+  if (campos.reduce((soma, c) => soma + tamanhos[c], 0) <= total) return limites;
+  const doMenor = [...campos].sort((a, b) => tamanhos[a] - tamanhos[b]);
   let sobra = total;
   doMenor.forEach((c, i) => {
     limites[c] = Math.min(tamanhos[c], Math.floor(sobra / (doMenor.length - i)));
