@@ -8,6 +8,7 @@ import type {
   Adaptador,
   Boletim,
   EstadoDaTarefa,
+  IaId,
   NovaTarefa,
   ParteDaIa,
   ParteDaJanela,
@@ -18,15 +19,18 @@ import type {
 } from './tipos';
 
 export interface OpcoesTarefas {
-  /** Rodando sem texto novo por mais que isso vira "travou". */
+  /** Rodando sem texto novo por mais que isso vira "travou". Vale pra toda IA que não tem limite próprio. */
   readonly limiteTravouMs: number;
+  /** Limite de uma IA em particular (o raciocínio de cada site demora diferente). Sem entrada, vale o geral. */
+  readonly limiteTravouPorIaMs?: Readonly<Partial<Record<IaId, number>>>;
   /** Quanto a IA precisa ficar parada, sem texto novo, pra tarefa ir pra "aguardando". */
   readonly estabilidadeMs: number;
 }
 
 export const OPCOES_PADRAO_TAREFAS: OpcoesTarefas = {
-  // Provisório: depende de medir logado quanto o raciocínio de cada site fica sem soltar texto (thread D).
-  limiteTravouMs: 120_000,
+  // Escolhido pelo Vitin (17/12), sem medir: o raciocínio deixa o botão de parar aceso e o texto da resposta
+  // vazio. Quando ele medir logado quanto cada site fica quieto, ajusta por IA em `limiteTravouPorIaMs`.
+  limiteTravouMs: 300_000,
   estabilidadeMs: ESTABILIDADE_DA_TROCA_MS,
 };
 
@@ -173,7 +177,7 @@ export class Tarefas {
     switch (d.estado) {
       case 'rodando':
         if (vista.gerando) {
-          if (agora - t.textoDesde >= this.opcoes.limiteTravouMs) this.mudar(t, 'travou', agora);
+          if (agora - t.textoDesde >= this.limiteDe(d.ia)) this.mudar(t, 'travou', agora);
         } else if (this.parou(t, agora)) this.terminarTroca(t, vista, agora);
         break;
       case 'travou':
@@ -279,6 +283,10 @@ export class Tarefas {
 
   ultimoBoletim(id: TarefaId): Boletim | null {
     return this.tarefas.get(id)?.boletins.at(-1) ?? null;
+  }
+
+  private limiteDe(ia: IaId): number {
+    return this.opcoes.limiteTravouPorIaMs?.[ia] ?? this.opcoes.limiteTravouMs;
   }
 
   /** A IA parou e o texto ficou parado pelo tempo de estabilidade, contando desde que o estado mudou. */
