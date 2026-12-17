@@ -5,6 +5,7 @@ import { app, BrowserWindow, Session, WebContentsView, session } from 'electron'
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AdaptadorWeb } from '../../src/adaptadores/adaptador-web';
+import { EscondedorDeBoletim } from '../../src/adaptadores/esconder-boletim';
 import { PaginaElectron } from '../../src/adaptadores/pagina-electron';
 import type { JeitoDeAnexar } from '../../src/adaptadores/scripts';
 import { SITES_WEB, seletoresDeResposta } from '../../src/adaptadores/seletores';
@@ -262,6 +263,51 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     const caminho = { claude: '/chat/abc-123', chatgpt: '/c/abc-123', gemini: '/app/abc-123' }[ia];
     await wc.loadURL(`https://${SITES_WEB[ia].host}${caminho}`);
     confere(ad.conversaAtual() === 'abc-123', `o id da conversa sai do endereço (${ad.conversaAtual()})`);
+
+    // Esconder o bloco do boletim: some da tela (altura zero) mas continua no texto que a janela lê, e só vale
+    // pra marca registrada. A página de /chat/abc-123 acabou de carregar: o mundo isolado começou do zero.
+    const leitura = SITES_WEB[ia].resposta[0];
+    const esconde = new EscondedorDeBoletim(new PaginaElectron(wc), SITES_WEB[ia].resposta);
+    await esconde.registrar('K7Q2');
+    const bloco = (marca: string): string =>
+      `<p>[[BOLETIM ${marca}]]</p><p>pedido: fazer x</p><p>entregue: y</p><p>falta: concluído</p><p>[[FIM ${marca}]]</p>`;
+    await espiar(
+      `(() => { const m = [...document.querySelectorAll(${JSON.stringify(leitura?.mensagem)})].at(-1); const c = m.querySelector(${JSON.stringify(leitura?.conteudo)}); c.innerHTML = '<p>Segue:</p>' + ${JSON.stringify(bloco('K7Q2'))} + ${JSON.stringify(bloco('ZZZZ'))}; })()`,
+    );
+    const alturas = (): Promise<{ escondidos: number[]; visiveis: string[] }> =>
+      espiar(
+        `(() => { const m = [...document.querySelectorAll(${JSON.stringify(leitura?.mensagem)})].at(-1);
+          const ps = [...m.querySelectorAll('p')];
+          return {
+            escondidos: ps.filter((p) => p.getBoundingClientRect().height === 0).map((p) => ps.indexOf(p)),
+            visiveis: ps.filter((p) => p.getBoundingClientRect().height > 0).map((p) => p.textContent),
+          }; })()`,
+      );
+    const vistos = await ate(async () => (await alturas()).escondidos.length === 5, 2000);
+    const tela = await alturas();
+    confere(
+      vistos && tela.escondidos.join() === '1,2,3,4,5',
+      `o bloco do boletim com a marca registrada some da tela (${JSON.stringify(tela.escondidos)})`,
+    );
+    confere(
+      tela.visiveis.includes('Segue:') && tela.visiveis.includes('[[BOLETIM ZZZZ]]'),
+      'o texto de fora do bloco e o bloco com marca que a janela não emitiu continuam na tela',
+    );
+    const lida = (await ad.lerUltimaResposta()) ?? '';
+    confere(
+      lida.includes('[[BOLETIM K7Q2]]') && lida.includes('pedido: fazer x') && lida.includes('[[FIM K7Q2]]'),
+      'a janela continua lendo o bloco inteiro (o jeito de esconder não tira do innerText)',
+    );
+    // Recarrega: o mundo isolado zera, e instalar() devolve o esconderijo com as marcas guardadas.
+    await wc.loadURL(`https://${SITES_WEB[ia].host}${caminho}`);
+    await esconde.instalar();
+    await espiar(
+      `(() => { const m = [...document.querySelectorAll(${JSON.stringify(leitura?.mensagem)})].at(-1); m.querySelector(${JSON.stringify(leitura?.conteudo)}).innerHTML = ${JSON.stringify(bloco('K7Q2'))}; })()`,
+    );
+    confere(
+      await ate(async () => (await alturas()).escondidos.length === 5, 2000),
+      'depois de recarregar a página, instalar() volta a esconder o bloco',
+    );
 
     // Conversa longa: a leitura inteira rola a página (lista virtualizada no Claude, carregamento no topo no Gemini).
     await wc.loadURL(`https://${SITES_WEB[ia].host}/conversa-longa`);
