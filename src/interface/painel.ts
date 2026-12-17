@@ -65,7 +65,7 @@
     modelos: string | null;
   }
   interface EstadoUi {
-    aba: 'aprovacao' | 'config';
+    aba: 'aprovacao' | 'tarefas' | 'config';
     ias: { ia: string; nome: string }[];
     chats: ChatUi[];
     pendentes: EnvioUi[];
@@ -632,8 +632,10 @@
     const comparar = document.getElementById('comparar');
     if (!aviso || !fila || !chats || !linhas || !avancado || !comparar) return;
     aviso.textContent = estado.aviso ?? '';
-    // Duas abas: a Aprovação (só a fila) e a Config (o resto).
-    for (const aba of ['aprovacao', 'config'] as const) {
+    // Três abas: a Aprovação (só a fila), as Tarefas (v2, desenhadas por painel-tarefas.ts) e a Config (o resto).
+    // Na aba Tarefas o body ganha a classe "tarefas": é ela que liga a paleta suave (só lá).
+    document.body.classList.toggle('tarefas', estado.aba === 'tarefas');
+    for (const aba of ['aprovacao', 'tarefas', 'config'] as const) {
       document.getElementById(`aba-${aba}`)?.classList.toggle('ativa', estado.aba === aba);
       const pagina = document.getElementById(`pagina-${aba}`);
       if (pagina) pagina.hidden = estado.aba !== aba;
@@ -649,6 +651,9 @@
   document
     .getElementById('aba-aprovacao')
     ?.addEventListener('click', () => void api.comando({ tipo: 'aba', aba: 'aprovacao' }));
+  document
+    .getElementById('aba-tarefas')
+    ?.addEventListener('click', () => void api.comando({ tipo: 'aba', aba: 'tarefas' }));
   document
     .getElementById('aba-config')
     ?.addEventListener('click', () => void api.comando({ tipo: 'aba', aba: 'config' }));

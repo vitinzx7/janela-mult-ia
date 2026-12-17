@@ -42,7 +42,7 @@ interface EstadoUi {
   linhas: LinhaUi[];
   pendentes: number;
   painelAberto: boolean;
-  aba: 'aprovacao' | 'config';
+  aba: 'aprovacao' | 'tarefas' | 'config';
   aviso: string | null;
   comparar: { ligado: boolean; destinos: string[]; enviando: boolean; enviados: number; altura: number };
 }
@@ -181,6 +181,12 @@ function desenhar(estado: EstadoUi): void {
         ? `${n} envio(s) esperando o seu OK`
         : 'O que a janela quer mandar por conta própria espera o seu OK aqui';
   }
+  const tarefas = document.getElementById('botao-tarefas');
+  if (tarefas) {
+    const aberta = estado.painelAberto && estado.aba === 'tarefas';
+    tarefas.className = aberta ? 'aberto' : '';
+    tarefas.title = aberta ? 'Fechar as tarefas' : 'Tarefas: um chat novo por tarefa, com o boletim de cada uma';
+  }
   if (painel) {
     const aberta = estado.painelAberto && estado.aba === 'config';
     painel.textContent = '⚙ Config';
@@ -242,6 +248,9 @@ document.getElementById('botao-painel')?.addEventListener('click', () => {
 });
 document.getElementById('botao-aprovacao')?.addEventListener('click', () => {
   void api.comando({ tipo: 'abrir-painel', aba: 'aprovacao' });
+});
+document.getElementById('botao-tarefas')?.addEventListener('click', () => {
+  void api.comando({ tipo: 'abrir-painel', aba: 'tarefas' });
 });
 document.getElementById('abrir-novo')?.addEventListener('click', () => {
   novoAberto = !novoAberto;
