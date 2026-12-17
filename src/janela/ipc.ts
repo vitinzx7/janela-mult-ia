@@ -1,6 +1,17 @@
 // Contrato entre as páginas locais (a mesa, as molduras dos chats e o painel) e o processo principal.
 // Sem electron: tudo aqui é puro e testado.
-import type { EstadoLinha, IaId, Modo, ModoDoGrupo, TipoEnvio } from '../nucleo/tipos';
+import { boletimDesatualizado } from '../nucleo/tarefas';
+import type {
+  Boletim,
+  EstadoLinha,
+  IaId,
+  Modo,
+  ModoDoGrupo,
+  ParteDaIa,
+  Tarefa,
+  TarefaId,
+  TipoEnvio,
+} from '../nucleo/tipos';
 import { IAS } from '../nucleo/tipos';
 import type { ChatId, Lados, Retangulo } from './mesa';
 import type { Lado } from './plugues';
@@ -18,12 +29,17 @@ export const CANAL_MOLDURA_ESTADO = 'moldura:estado';
 export const CANAL_PAINEL_PEDIR_ESTADO = 'painel:pedir-estado';
 export const CANAL_PAINEL_COMANDO = 'painel:comando';
 export const CANAL_PAINEL_ESTADO = 'painel:estado';
+/** Os comandos da aba Tarefas (v2) vão por um canal só deles: não mexem no `ComandoDoPainel` da v1. */
+export const CANAL_PAINEL_TAREFAS = 'painel:tarefas';
 
 // ---------- a mesa (fundo da janela, com a barra de ferramentas e as linhas) ----------
 
-/** O painel da direita tem duas abas: a Aprovação (o que espera o OK do Vitin) e a Config (o resto). */
-export type AbaDoPainel = 'aprovacao' | 'config';
-const ehAba = (x: unknown): x is AbaDoPainel => x === 'aprovacao' || x === 'config';
+/**
+ * O painel da direita tem três abas: a Aprovação (o que espera o OK do Vitin), as Tarefas (v2) e a Config (o
+ * resto).
+ */
+export type AbaDoPainel = 'aprovacao' | 'tarefas' | 'config';
+const ehAba = (x: unknown): x is AbaDoPainel => x === 'aprovacao' || x === 'tarefas' || x === 'config';
 
 /** O maior texto que a caixa de comparar manda de uma vez. */
 export const LIMITE_DO_COMPARAR = 20_000;
@@ -249,6 +265,11 @@ export interface EstadoDoPainel {
     readonly memoria: { readonly trocas: number; readonly texto: string } | null;
   }[];
   readonly aviso: string | null;
+  /**
+   * A aba Tarefas (v2). Opcional até a G ligar o núcleo de tarefas no main.ts: sem ele, a aba diz que ainda não
+   * está ligada em vez de mostrar uma lista vazia que não funciona.
+   */
+  readonly tarefas?: TarefasNaTela;
   /** Delegar (o principal) ou comparar (a caixa embaixo da janela manda pra todos os ligados). */
   readonly modoDaJanela: Modo;
   /** Os nomes de quem recebe o comparar agora. */
@@ -297,6 +318,145 @@ export type ComandoDoPainel =
   /** Apaga a arrumação salva: a próxima abertura volta pra de partida. */
   | { readonly tipo: 'esquecer-arrumacao' }
   | { readonly tipo: 'fechar-painel' };
+
+// ---------- a aba Tarefas (v2) ----------
+
+export type CampoDaIa = keyof ParteDaIa;
+export const CAMPOS_DA_IA: readonly CampoDaIa[] = ['pedido', 'entregue', 'falta'];
+
+/**
+ * Algo que a janela viu de errado numa tarefa e que o Vitin precisa saber. O estado da tarefa não muda por
+ * causa disto (fica o último visto).
+ * - adaptador: a janela não achou um elemento do site (ele mudou de layout); `detalhe` diz qual.
+ * - login: o login da IA caiu.
+ * - boletim-ausente: a IA respondeu ao pedido de boletim, mas sem o bloco com a marca.
+ */
+export interface AvisoDaTarefa {
+  readonly tipo: 'adaptador' | 'login' | 'boletim-ausente';
+  readonly detalhe: string | null;
+}
+
+/** Um boletim do histórico, só com o que a tela mostra. A parte da janela de cada um não vai: a tela mostra a de agora. */
+export interface BoletimNaTela {
+  readonly numero: number;
+  readonly feitoNaTroca: number;
+  readonly feitoEm: number;
+  /** Texto de IA: a tela só mostra como texto puro, nunca como HTML. */
+  readonly ia: ParteDaIa;
+  /** Campos que passaram do limite e foram cortados (quem corta é a thread E; vazio enquanto ela não avisa). */
+  readonly cortados: readonly CampoDaIa[];
+}
+
+export interface TarefaNaTela extends Tarefa {
+  /** A primeira linha do pedido inicial (a tarefa não tem título próprio). */
+  readonly titulo: string;
+  /** 1 = a próxima a abrir; null se não está esperando vaga. */
+  readonly posicaoNaFila: number | null;
+  /** Do primeiro ao último. Só acrescenta. */
+  readonly boletins: readonly BoletimNaTela[];
+  /** O último boletim foi feito numa troca que a tarefa já passou; null se atual ou se não há boletim. */
+  readonly desatualizado: { readonly feitoNaTroca: number; readonly trocas: number } | null;
+  /**
+   * O botão "pedir boletim agora" vale. Regra da thread E (podePedirBoletim, em nucleo/boletim.ts): só com a IA
+   * aguardando você e o chat aberto. Trocar pela função dela quando a E for mergeada.
+   */
+  readonly podePedirBoletim: boolean;
+  /** A IA escreveu "concluído" no último boletim, mas a janela vê a tarefa gerando: vale a janela. */
+  readonly discorda: boolean;
+  readonly avisos: readonly AvisoDaTarefa[];
+}
+
+/** O que a criação de tarefa oferece pra cada IA. Lista vazia = ainda não medida: a tela pede pra digitar. */
+export interface OpcoesDaIa {
+  readonly ia: IaId;
+  readonly nome: string;
+  readonly modelos: readonly string[];
+  readonly forcas: readonly string[];
+}
+
+export interface TarefasNaTela {
+  /** A hora em que o estado foi montado: a tela conta "há 6 min" a partir daqui. */
+  readonly agora: number;
+  /** Quantas tarefas rodam ao mesmo tempo; null até a fila (thread G) existir. */
+  readonly limite: number | null;
+  /** O tamanho máximo de cada campo da parte da IA (`LIMITE_POR_CAMPO`, em nucleo/tarefas.ts): a tela mostra "171/500". */
+  readonly limiteDoCampo: number;
+  readonly opcoes: readonly OpcoesDaIa[];
+  /** Na ordem em que foram criadas. */
+  readonly tarefas: readonly TarefaNaTela[];
+  /** Não deu pra ler a lista: a tela mostra o erro com "tentar de novo". null = tudo bem. */
+  readonly erro: string | null;
+}
+
+export type ComandoDeTarefas =
+  /** Cria a tarefa: chat novo na IA, com modelo, força e o pedido. O que o Vitin digita sai direto (é o OK dele). */
+  | {
+      readonly tipo: 'criar';
+      readonly ia: IaId;
+      readonly modelo: string;
+      readonly forca: string;
+      readonly pedido: string;
+    }
+  /** Abre (ou traz pra frente) o chat da tarefa na conversa dela. */
+  | { readonly tipo: 'abrir-chat'; readonly id: TarefaId }
+  | { readonly tipo: 'fechar-chat'; readonly id: TarefaId }
+  /** Só o Vitin marca. */
+  | { readonly tipo: 'marcar-pronta'; readonly id: TarefaId }
+  /** A janela escreve o pedido de boletim; ele cai na Aprovação, não sai sozinho. */
+  | { readonly tipo: 'pedir-boletim'; readonly id: TarefaId };
+
+/** O maior pedido que a criação de tarefa aceita (a mesma medida do comparar). */
+export const LIMITE_DO_PEDIDO = 20_000;
+/** Modelo e força são o nome que o site mostra: curtos. */
+const LIMITE_DO_NOME = 100;
+const TITULO_MAXIMO = 80;
+
+/** Primeira linha com texto do pedido, em uma linha só e sem passar de 80 caracteres. */
+export function tituloDaTarefa(pedido: string): string {
+  const linha = pedido.split('\n').find((l) => l.trim() !== '') ?? '';
+  const limpa = linha.replace(/\s+/g, ' ').trim();
+  return limpa.length <= TITULO_MAXIMO ? limpa : `${limpa.slice(0, TITULO_MAXIMO - 1).trimEnd()}…`;
+}
+
+/** A IA disse que acabou ("Concluído", "concluída. Nada pendente...")? É só a opinião dela. */
+export function iaDizConcluido(falta: string): boolean {
+  return /^\s*conclu[ií]d[oa]\b/i.test(falta);
+}
+
+export interface ExtrasDaTarefa {
+  readonly posicaoNaFila?: number | null;
+  readonly avisos?: readonly AvisoDaTarefa[];
+  /** Os campos cortados de cada boletim, pelo número dele. */
+  readonly cortados?: Readonly<Record<number, readonly CampoDaIa[]>>;
+}
+
+/**
+ * Monta o que a tela vê de uma tarefa, a partir do que o núcleo guarda. Pura: quem liga o núcleo à tela
+ * (main.ts) só chama isto. Quando a IA diz "concluído" e a janela vê gerando, `discorda` é true (vale a janela).
+ */
+export function tarefaNaTela(tarefa: Tarefa, boletins: readonly Boletim[], extras: ExtrasDaTarefa = {}): TarefaNaTela {
+  const ultimo = boletins.at(-1);
+  const gerando = tarefa.estado === 'rodando' || tarefa.estado === 'travou';
+  return {
+    ...tarefa,
+    titulo: tituloDaTarefa(tarefa.pedidoInicial),
+    posicaoNaFila: tarefa.estado === 'na-fila' ? (extras.posicaoNaFila ?? null) : null,
+    boletins: boletins.map((b) => ({
+      numero: b.numero,
+      feitoNaTroca: b.feitoNaTroca,
+      feitoEm: b.feitoEm,
+      ia: { pedido: b.ia.pedido, entregue: b.ia.entregue, falta: b.ia.falta },
+      cortados: extras.cortados?.[b.numero] ?? [],
+    })),
+    desatualizado:
+      ultimo !== undefined && boletimDesatualizado(ultimo, tarefa)
+        ? { feitoNaTroca: ultimo.feitoNaTroca, trocas: tarefa.trocas }
+        : null,
+    podePedirBoletim: tarefa.estado === 'aguardando' && tarefa.chatAberto,
+    discorda: ultimo !== undefined && gerando && iaDizConcluido(ultimo.ia.falta),
+    avisos: extras.avisos ?? [],
+  };
+}
 
 // ---------- validação: as páginas são "de fora" do ponto de vista de confiança ----------
 
@@ -437,6 +597,38 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
       return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;
     case 'aba':
       return ehAba(o['aba']) ? { tipo: 'aba', aba: o['aba'] } : null;
+    default:
+      return null;
+  }
+}
+
+const ehIdDeTarefa = (x: unknown): x is TarefaId => typeof x === 'string' && /^[\w-]{1,64}$/.test(x);
+
+/** Nome de modelo ou de força: texto curto de verdade, sem sobra de espaço. */
+function nomeCurto(x: unknown): string | null {
+  if (typeof x !== 'string') return null;
+  const n = x.trim();
+  return n !== '' && n.length <= LIMITE_DO_NOME ? n : null;
+}
+
+/** Os comandos da aba Tarefas. A página é "de fora": só passa o que tem o formato certo. */
+export function validarComandoDeTarefas(x: unknown): ComandoDeTarefas | null {
+  const o = objeto(x);
+  if (o === null) return null;
+  switch (o['tipo']) {
+    case 'criar': {
+      const { ia, pedido } = o;
+      const modelo = nomeCurto(o['modelo']);
+      const forca = nomeCurto(o['forca']);
+      if (!ehIa(ia) || modelo === null || forca === null) return null;
+      if (typeof pedido !== 'string' || pedido.trim() === '' || pedido.length > LIMITE_DO_PEDIDO) return null;
+      return { tipo: 'criar', ia, modelo, forca, pedido };
+    }
+    case 'abrir-chat':
+    case 'fechar-chat':
+    case 'marcar-pronta':
+    case 'pedir-boletim':
+      return ehIdDeTarefa(o['id']) ? { tipo: o['tipo'], id: o['id'] } : null;
     default:
       return null;
   }

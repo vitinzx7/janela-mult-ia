@@ -285,7 +285,11 @@ test('os preloads (que repetem os nomes dos canais) batem com ipc.ts e expõem s
   const preloads: readonly [string, string, readonly string[]][] = [
     ['preload-barra.ts', 'janela', ['CANAL_PEDIR_ESTADO', 'CANAL_COMANDO', 'CANAL_ESTADO']],
     ['preload-moldura.ts', 'moldura', ['CANAL_MOLDURA_PEDIR_ESTADO', 'CANAL_MOLDURA_COMANDO', 'CANAL_MOLDURA_ESTADO']],
-    ['preload-painel.ts', 'painel', ['CANAL_PAINEL_PEDIR_ESTADO', 'CANAL_PAINEL_COMANDO', 'CANAL_PAINEL_ESTADO']],
+    [
+      'preload-painel.ts',
+      'painel',
+      ['CANAL_PAINEL_PEDIR_ESTADO', 'CANAL_PAINEL_COMANDO', 'CANAL_PAINEL_ESTADO', 'CANAL_PAINEL_TAREFAS'],
+    ],
   ];
   for (const [arquivo, nomeNoMundo, canais] of preloads) {
     const fonte = readFileSync(join(FONTE, 'janela', arquivo), 'utf8');
