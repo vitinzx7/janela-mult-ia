@@ -144,6 +144,7 @@ let aviso: string | null = null;
 let limparAviso: ReturnType<typeof setTimeout> | null = null;
 let pendentesVistos = 0;
 let varrendo = false;
+let leituraDoCoordenador: Promise<readonly string[]> | null = null;
 let olhandoTarefas = false;
 let testando = false;
 /** A caixa de comparar: se está mandando agora e quantos envios já deram certo (a caixa se esvazia a cada um). */
@@ -475,18 +476,56 @@ function avisarDoAnexo(id: ChatId, r: Resultado<AnexoDaMemoria>, pedido = false)
   );
 }
 
+/** Compartilha a leitura periódica e manual para não ler a mesma resposta em paralelo. */
+function lerCoordenadorUmaVez(): Promise<readonly string[]> {
+  if (leituraDoCoordenador !== null) return leituraDoCoordenador;
+  let emAndamento: Promise<readonly string[]>;
+  emAndamento = nucleo.coordenacao
+    .varrerCoordenador()
+    .then((recados) => {
+      for (const recado of recados) avisar(recado);
+      return recados;
+    })
+    .finally(() => {
+      if (leituraDoCoordenador === emAndamento) leituraDoCoordenador = null;
+    });
+  leituraDoCoordenador = emAndamento;
+  return emAndamento;
+}
+
+async function lerCoordenadorAgora(manual = false): Promise<void> {
+  if (testando) {
+    if (manual) avisar('A leitura do coordenador fica pausada durante um teste.');
+    return;
+  }
+  if (manual && nucleo.coordenacao.coordenador() === null) {
+    avisar('Passe o crachá para um chat antes de ler o coordenador.');
+    return;
+  }
+  try {
+    const recados = await lerCoordenadorUmaVez();
+    if (manual && recados.length === 0) avisar('Leitura concluída. A fila de Aprovação está atualizada.');
+  } catch (e) {
+    log('leitura do coordenador falhou:', mensagemDe(e));
+    if (manual) avisar(`Não consegui ler o coordenador: ${mensagemDe(e)}`);
+  }
+}
+
 /**
- * Lê a última resposta de cada mestre procurando blocos e guarda as trocas da memória única; uma varredura
- * de cada vez. Durante um teste a memória não olha: o texto do teste não é conversa do Vitin.
+ * Lê o coordenador primeiro e, depois, os mestres e a memória única; uma varredura de cada vez.
+ * Durante um teste a memória não olha: o texto do teste não é conversa do Vitin.
  */
 async function varrer(): Promise<void> {
   if (varrendo) return;
   varrendo = true;
   try {
+    if (!testando) {
+      // O coordenador é lido primeiro, sem esperar os outros mestres terminarem a varredura.
+      // Um bloco fechado vai pra Aprovação mesmo que a IA ainda esteja gerando.
+      await lerCoordenadorAgora();
+    }
     await nucleo.varrerMestres();
     if (!testando) {
-      // O coordenador pediu tarefa nova num bloco: cada uma vai pra Aprovação.
-      for (const recado of await nucleo.coordenacao.varrerCoordenador()) avisar(recado);
       const antes = nucleo.trocasGuardadas();
       for (const a of await nucleo.varrerMemoria()) avisarDoAnexo(a.chat, a.resultado);
       const depois = nucleo.trocasGuardadas();
@@ -1552,7 +1591,7 @@ function ligarChats(de: ChatId, para: ChatId): void {
   void nucleo.ligar(de, para).then(avisarSeErro);
 }
 
-function executarDoPainel(c: ComandoDoPainel): void {
+async function executarDoPainel(c: ComandoDoPainel): Promise<void> {
   switch (c.tipo) {
     case 'aprovar':
       void nucleo.aprovar(c.id).then(avisarSeErro);
@@ -1589,6 +1628,9 @@ function executarDoPainel(c: ComandoDoPainel): void {
       return;
     case 'testar-anexo':
       void testarAnexos();
+      return;
+    case 'ler-coordenador':
+      await lerCoordenadorAgora(true);
       return;
     case 'medir-modelos':
       void medirModelos();
@@ -1651,14 +1693,14 @@ function registrarIpc(): void {
     if (!remetenteDoPainel(ev)) throw new Error('remetente não autorizado');
     return estadoDoPainel();
   });
-  ipcMain.handle(CANAL_PAINEL_COMANDO, (ev, bruto: unknown) => {
+  ipcMain.handle(CANAL_PAINEL_COMANDO, async (ev, bruto: unknown) => {
     if (!remetenteDoPainel(ev)) throw new Error('remetente não autorizado');
     const c = validarComandoDoPainel(bruto);
     if (!c) {
       log('comando inválido do painel ignorado');
       return false;
     }
-    executarDoPainel(c);
+    await executarDoPainel(c);
     return true;
   });
   ipcMain.handle(CANAL_PAINEL_TAREFAS, (ev, bruto: unknown) => {

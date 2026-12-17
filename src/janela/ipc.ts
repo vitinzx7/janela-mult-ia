@@ -317,6 +317,8 @@ export type ComandoDoPainel =
   | { readonly tipo: 'aba'; readonly aba: AbaDoPainel }
   | { readonly tipo: 'testar-adaptadores' }
   | { readonly tipo: 'testar-anexo' }
+  /** Lê agora a última resposta do coordenador e atualiza a Aprovação. */
+  | { readonly tipo: 'ler-coordenador' }
   /** Medição: abre e fecha o seletor de modelo de cada chat e registra as opções (não envia nada). */
   | { readonly tipo: 'medir-modelos' }
   /** Apaga a arrumação salva: a próxima abertura volta pra de partida. */
@@ -607,6 +609,7 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     case 'fechar-painel':
     case 'testar-adaptadores':
     case 'testar-anexo':
+    case 'ler-coordenador':
     case 'medir-modelos':
     case 'esquecer-arrumacao':
       return { tipo: o['tipo'] };

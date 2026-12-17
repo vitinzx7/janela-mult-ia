@@ -716,7 +716,7 @@ export class Coordenacao {
 
   /**
    * Procura blocos [[TAREFA]] na última resposta do coordenador e põe cada um na Aprovação. O main chama de
-   * tempos em tempos. Devolve recados (pedido que não deu pra ler).
+   * tempos em tempos e também pode pedir uma leitura manual. Devolve recados (pedido que não deu pra ler).
    */
   async varrerCoordenador(): Promise<readonly string[]> {
     const chat = this.coordenadorAtual;
@@ -726,7 +726,9 @@ export class Coordenacao {
     if (adaptador === undefined) return [];
     let resposta: string | null;
     try {
-      if (await adaptador.estaGerando()) return [];
+      // Um bloco fechado já é uma solicitação completa, mesmo que a IA continue escrevendo depois dele.
+      // O parser só aceita as marcas atuais e abertura/fechamento completos; enquanto não houver resposta,
+      // a próxima varredura tenta de novo.
       resposta = await adaptador.lerUltimaResposta();
     } catch {
       return []; // fica pra próxima; a saúde do adaptador aparece no semáforo
@@ -734,6 +736,7 @@ export class Coordenacao {
     // A leitura deu tempo pro crachá mudar.
     if (resposta === null || chat !== this.coordenadorAtual || codigo !== this.codigoDeTarefa) return [];
     const recados: string[] = [];
+    let novosPedidos = 0;
     for (const bloco of acharTarefas(resposta, codigo)) {
       if (this.tarefasVistas.has(bloco)) continue;
       this.tarefasVistas.add(bloco);
@@ -751,8 +754,9 @@ export class Coordenacao {
         marca: null,
       });
       this.envios.set(envio.id, { tipo: 'tarefa-nova', nova: r.valor, de: chat });
+      novosPedidos += 1;
     }
-    if (recados.length > 0) this.porta.avisar();
+    if (novosPedidos > 0 || recados.length > 0) this.porta.avisar();
     return recados;
   }
 
