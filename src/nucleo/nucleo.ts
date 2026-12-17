@@ -7,6 +7,7 @@ import { Estado } from './estado';
 import { FilaDeAprovacao } from './fila';
 import { acharBlocos, gerarMarca, removerPronto, terminouComMarca } from './marcas';
 import { emTrocas, Memoria, ObservadorDeTrocas, type Leitura, type Troca } from './memoria';
+import { type Decisao, type DecisaoRegistrada, RegistroDeDecisoes } from './registro';
 import * as textos from './textos';
 import type {
   Adaptador,
@@ -108,6 +109,8 @@ export class Nucleo {
   /** O último chat completo lido de cada chat, pra copiar de novo sem ler tudo outra vez. */
   private readonly chatsCompletos = new Map<ChatId, ChatCompleto>();
   private readonly sufixoDeArquivo: () => string;
+  /** O que o Vitin aprovou e recusou na Aprovação. Quem escreve é a janela (v2: vai pro coordenador). */
+  private readonly registro = new RegistroDeDecisoes();
 
   constructor(opcoes: OpcoesNucleo) {
     this.relogio = opcoes.relogio;
@@ -127,6 +130,11 @@ export class Nucleo {
 
   nome(id: ChatId): string {
     return this.nomes.get(id) ?? id;
+  }
+
+  /** O registro de decisões: cada envio aprovado (e mandado) ou recusado, do primeiro ao último. */
+  decisoes(): readonly DecisaoRegistrada[] {
+    return this.registro.todas();
   }
 
   /** Avisa quando o estado ou a fila mudam. Devolve a função que cancela a inscrição. */
@@ -475,6 +483,7 @@ export class Nucleo {
     }
 
     this.fila.remover(id);
+    this.anotar('aprovado', envio);
     if (envio.tipo === 'pedido' && envio.marca !== null) {
       this.vigiar(envio.marca, adaptador, respostaAntes);
     }
@@ -486,6 +495,7 @@ export class Nucleo {
     if (this.enviando.has(id)) return erro('Esse envio está sendo mandado agora.');
     const envio = this.fila.remover(id);
     if (envio === undefined) return erro('Esse envio não está na fila.');
+    this.anotar('recusado', envio);
     if (envio.tipo === 'pedido' || envio.tipo === 'resultado') {
       // Recusado, o mestre fica sem código válido pra esse destino: vai um novo, que também pode ser recusado.
       const mestre = envio.tipo === 'pedido' ? envio.origem : envio.destino;
@@ -674,6 +684,32 @@ export class Nucleo {
       marca: codigoPronto,
     });
     this.avisar();
+  }
+
+  /** Anota a decisão do Vitin no registro, com o que o envio era (nunca o texto dele). */
+  private anotar(decisao: Decisao, envio: EnvioPendente): void {
+    this.registro.anotar(decisao, this.descrever(envio), this.relogio.agora());
+  }
+
+  /** O que o envio é, nas palavras da janela: o tipo e entre quais chats. */
+  private descrever(envio: EnvioPendente): string {
+    const destino = this.nome(envio.destino);
+    const origem = envio.origem === null ? 'a janela' : this.nome(envio.origem);
+    const sobre = envio.sobre === null ? null : this.nome(envio.sobre);
+    switch (envio.tipo) {
+      case 'instrucao':
+        return sobre === null ? `instrução pro mestre ${destino}` : `aviso pro mestre ${destino} sobre ${sobre}`;
+      case 'pedir-contexto':
+        return `pedido de contexto pro mestre ${destino} (${sobre ?? '?'} entrou)`;
+      case 'contexto':
+        return `contexto de ${origem} pra ${destino}`;
+      case 'pedido':
+        return `pedido de ${origem} pra ${destino}`;
+      case 'resultado':
+        return `resposta de ${origem} pra ${destino}`;
+      default:
+        return envio.tipo satisfies never;
+    }
   }
 
   private chatsDoGrupo(id: ChatId): readonly ChatId[] {
