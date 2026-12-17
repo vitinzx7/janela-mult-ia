@@ -113,11 +113,11 @@ Vistos de fora, por polling local nos chats carregados, reaproveitando o `vigiar
 - Campos exatos da parte da janela: a thread C propõe e eu confirmo.
 
 ### Boletim, parte da IA: pedir, extrair, cortar
-1. Quando: ao eu marcar a tarefa como pronta. Pedir a cada N trocas está em aberto (estado mais fresco, gasta mais plano).
-2. O pedido é texto que a janela manda por conta própria, então passa pela Aprovação. Vai entre marcas geradas pela janela, únicas por pedido. O formato das marcas do boletim a thread propõe e eu aprovo, como no delegar.
+1. Quando (decidido em 17/12): ao eu marcar a tarefa como pronta e quando eu aperto "pedir boletim agora" (manual, também passa pela Aprovação). Nada automático a cada N trocas.
+2. O pedido é texto que a janela manda por conta própria, então passa pela Aprovação. Vai entre marcas geradas pela janela, únicas por pedido. Formato aprovado em 17/12: `[[BOLETIM K7Q2]]` ... `[[FIM K7Q2]]` (o código muda a cada pedido), com os campos `pedido:`, `entregue:` e `falta:`. Definido em `src/nucleo/marcas.ts` e `boletim.ts`.
 3. A janela extrai só da última resposta, nunca da página inteira (o pedido também tem a marca escrita), e só bloco com marca que ela emitiu.
-4. Cada campo e o boletim todo têm tamanho máximo. Passou, corta e diz que cortou.
-5. Na tela do chat, o bloco do boletim some (o mesmo truque do "pensando..."); o resto da resposta fica.
+4. Cada campo e o boletim todo têm tamanho máximo. Passou, corta e diz que cortou: o campo termina com ` [cortado pela janela]` (aprovado em 17/12).
+5. Na tela do chat, o bloco do boletim some e o resto da resposta fica. Só some bloco com uma marca que a janela emitiu. Some com altura zero e transparente, nunca com `display:none`, porque senão o `innerText` perde o bloco e a janela não consegue extrair o boletim. No lugar aparece a nota "Boletim guardado pela janela". Código em `src/adaptadores/esconder-boletim.ts`.
 6. Custa uma mensagem do plano daquela IA e suja o chat uma vez, no fim.
 
 ### Coordenador
@@ -165,7 +165,6 @@ A próxima onda só começa depois do meu merge na anterior. No máximo 3 thread
 | O quê | Até quando |
 |---|---|
 | Campos da parte da janela no boletim (a C propõe) | na C |
-| Pedir o boletim só no "pronta" ou também a cada N trocas | antes da E |
 | Limite do "travou" (depende de medir o raciocínio de cada site, logado) | na D |
 | Paleta nova: app inteiro ou só a tela de tarefas | na H |
 | Campos do boletim do coordenador | antes da G |
