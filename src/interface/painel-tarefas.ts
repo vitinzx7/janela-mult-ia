@@ -1,7 +1,7 @@
-// A aba Tarefas do painel (v2): lista, criar tarefa, boletim da tarefa e as telas vazia e de erro, como no
-// mockup de docs/design/. Roda no navegador: sem import/export, e dentro de uma função pra não colidir com os
+// A aba Tarefas do painel (v2): lista, criar tarefa, boletim da tarefa, coordenador e as telas vazia e de erro,
+// como no mockup de docs/design/. Roda no navegador: sem import/export, e dentro de uma função pra não colidir com os
 // nomes do painel.ts, que compila junto. Os tipos espelham src/janela/ipc.ts.
-// Texto que veio de IA (o boletim) entra sempre por textContent, nunca como HTML.
+// Texto que veio de IA (os boletins) entra sempre por textContent, nunca como HTML.
 (() => {
   type EstadoDaTarefaUi = 'na-fila' | 'rodando' | 'aguardando' | 'travou' | 'pronta';
   type CampoUi = 'pedido' | 'entregue' | 'falta';
@@ -39,6 +39,8 @@
     boletins: BoletimUi[];
     desatualizado: { feitoNaTroca: number; trocas: number } | null;
     podePedirBoletim: boolean;
+    boletimPedido: boolean;
+    fechaQuandoParar: boolean;
     discorda: boolean;
     avisos: AvisoUi[];
   }
@@ -48,6 +50,30 @@
     modelos: string[];
     forcas: string[];
   }
+  type CampoDoCoordenadorUi = 'plano' | 'prioridades' | 'perguntas';
+  interface DecisaoUi {
+    numero: number;
+    em: number;
+    decisao: 'aprovado' | 'recusado';
+    oQue: string;
+  }
+  interface CoordenadorUi {
+    chat: { id: string; rotulo: string; ia: string } | null;
+    objetivo: string;
+    limiteDoObjetivo: number;
+    limiteDoCampo: number;
+    ultimoBoletim: {
+      numero: number;
+      feitoEm: number;
+      por: string;
+      coordenador: Record<CampoDoCoordenadorUi, string>;
+    } | null;
+    troca: { de: string | null; para: string; fase: 'boletim' | 'esperando-boletim' | 'pacote' } | null;
+    temNovidade: boolean;
+    candidatos: { id: string; rotulo: string }[];
+    registro: DecisaoUi[];
+    decisoes: number;
+  }
   interface TarefasUi {
     agora: number;
     limite: number | null;
@@ -55,6 +81,7 @@
     opcoes: OpcoesDaIaUi[];
     tarefas: TarefaUi[];
     erro: string | null;
+    coordenador?: CoordenadorUi;
   }
   interface EstadoUi {
     aba: 'aprovacao' | 'tarefas' | 'config';
@@ -143,11 +170,15 @@
 
   // ---------- o que a tela lembra entre um redesenho e outro ----------
 
-  type Vista = { tipo: 'lista' } | { tipo: 'nova' } | { tipo: 'tarefa'; id: string };
+  type Vista = { tipo: 'lista' } | { tipo: 'nova' } | { tipo: 'tarefa'; id: string } | { tipo: 'coordenador' };
   type Filtro = 'todas' | 'voce' | 'rodando' | 'fila' | 'prontas';
   let vista: Vista = { tipo: 'lista' };
   let filtro: Filtro = 'todas';
   const rascunho = { ia: '', modelo: '', forca: '', pedido: '' };
+  /** O objetivo que o Vitin está escrevendo e ainda não guardou; null = mostra o guardado. */
+  let rascunhoDoObjetivo: string | null = null;
+  /** O chat escolhido pra receber o crachá de coordenador. */
+  let candidatoEscolhido = '';
   /** Por que o último comando não deu certo (a tela mostra no topo). */
   let falha: string | null = null;
   let detalheDoErro = false;
@@ -168,7 +199,7 @@
     quemRola().scrollTop = 0;
   }
 
-  /** Manda um comando da aba Tarefas. Se o main ainda não trata (ou recusa), a tela diz em vez de fingir. */
+  /** Manda um comando da aba Tarefas. Se a janela recusa, a tela mostra o porquê em vez de fingir. */
   async function enviar(c: Record<string, unknown>): Promise<boolean> {
     try {
       const r = await api.tarefas(c);
@@ -176,10 +207,10 @@
         falha = null;
         return true;
       }
-      falha = 'A janela recusou o comando.';
+      // O main devolve true ou o motivo em texto.
+      falha = typeof r === 'string' && r.trim() !== '' ? r : 'A janela recusou o comando.';
     } catch {
-      falha =
-        'A janela não tratou o comando. O núcleo de tarefas pode ainda não estar ligado ao main.ts (é a thread G que liga).';
+      falha = 'A janela não tratou o comando.';
     }
     redesenhar();
     return false;
@@ -249,7 +280,9 @@
         return { texto: `Gerando há ${ha}.`, classe: '' };
       case 'na-fila':
         return {
-          texto: t.posicaoNaFila === null ? 'Esperando vaga.' : `Esperando vaga: ${t.posicaoNaFila}º da fila.`,
+          // Na fila sem posição = a janela já está abrindo o chat dela.
+          texto:
+            t.posicaoNaFila === null ? 'Abrindo o chat da tarefa…' : `Esperando vaga: ${t.posicaoNaFila}º da fila.`,
           classe: '',
         };
       case 'pronta':
@@ -303,7 +336,24 @@
     return c;
   }
 
-  function telaVazia(): HTMLElement[] {
+  /** A faixa do coordenador no topo da lista: quem está com o crachá. Clicar abre a tela dele. */
+  function faixaDoCoordenador(estado: TarefasUi): HTMLElement[] {
+    const c = estado.coordenador;
+    if (c === undefined) return [];
+    const f = el('button', '', 'faixa');
+    f.type = 'button';
+    f.addEventListener('click', () => ir({ tipo: 'coordenador' }));
+    f.append(el('span', 'Coordenador', 'selo-cracha'));
+    if (c.chat === null) f.append(el('span', 'ninguém com o crachá', 'nota'));
+    else f.append(iaEl(c.chat.ia, c.chat.rotulo));
+    if (c.troca !== null) f.append(el('span', 'passando o crachá', 'tag espera'));
+    else if (c.chat !== null && c.temNovidade) f.append(el('span', 'tem novidade', 'tag'));
+    f.append(el('span', '', 'espaco'), el('span', 'ver →', 'nota'));
+    f.title = 'O coordenador sabe como está cada tarefa, mas só age quando você pede';
+    return [f];
+  }
+
+  function telaVazia(estado: TarefasUi): HTMLElement[] {
     const central = el('div', '', 'central');
     const icone = el('div', '▢︎', 'grande-icone');
     icone.setAttribute('aria-hidden', 'true');
@@ -324,7 +374,7 @@
       botao('Criar a primeira tarefa', 'primario', () => ir({ tipo: 'nova' })),
       passos,
     );
-    return [...avisoDeFalha(), central];
+    return [...avisoDeFalha(), ...faixaDoCoordenador(estado), central];
   }
 
   function telaDeErro(erro: string): HTMLElement[] {
@@ -356,17 +406,14 @@
     icone.setAttribute('aria-hidden', 'true');
     central.append(
       icone,
-      el('h2', 'Tarefas ainda não ligadas'),
-      el(
-        'p',
-        'A tela está pronta, mas o núcleo de tarefas ainda não está ligado a esta janela (falta a integração no main.ts, da thread G). Nada foi perdido.',
-      ),
+      el('h2', 'Carregando as tarefas'),
+      el('p', 'A janela ainda não mandou a lista. Nada foi perdido.'),
     );
     return [central];
   }
 
   function telaDaLista(estado: TarefasUi): HTMLElement[] {
-    if (estado.tarefas.length === 0) return telaVazia();
+    if (estado.tarefas.length === 0) return telaVazia(estado);
     const nomes = new Map(estado.opcoes.map((o) => [o.ia, o.nome]));
     const rodando = estado.tarefas.filter((t) => t.estado === 'rodando').length;
     const naFila = estado.tarefas.filter((t) => t.estado === 'na-fila').length;
@@ -401,7 +448,7 @@
     const bs = el('div', '', 'botoes');
     bs.append(botao('+ Nova tarefa', 'primario', () => ir({ tipo: 'nova' })));
     rodape.append(bs);
-    return [...avisoDeFalha(), resumo, filtros, ...cartoes, rodape];
+    return [...avisoDeFalha(), resumo, ...faixaDoCoordenador(estado), filtros, ...cartoes, rodape];
   }
 
   // ---------- criar tarefa ----------
@@ -587,8 +634,9 @@
     );
     b.disabled = !t.podePedirBoletim;
     if (b.disabled)
-      b.title =
-        t.estado === 'na-fila'
+      b.title = t.boletimPedido
+        ? 'Já tem um pedido de boletim desta tarefa na Aprovação ou esperando a IA.'
+        : t.estado === 'na-fila'
           ? 'A tarefa ainda está na fila.'
           : !t.chatAberto
             ? 'Abra o chat da tarefa primeiro.'
@@ -680,6 +728,24 @@
           'Boletim desatualizado.',
           ` Feito na troca ${t.desatualizado.feitoNaTroca} de ${t.desatualizado.trocas}.`,
           [pedirBoletim(t, 'Pedir boletim novo'), el('span', 'vai pra Aprovação antes de enviar', 'nota')],
+        ),
+      );
+    if (t.boletimPedido)
+      avisos.push(
+        aviso(
+          'neutro',
+          '◷︎',
+          'Boletim pedido.',
+          ' O pedido está na Aprovação ou esperando a IA responder. Quando a resposta chegar, a janela guarda o boletim aqui.',
+        ),
+      );
+    if (t.fechaQuandoParar)
+      avisos.push(
+        aviso(
+          'neutro',
+          '▢︎',
+          'O chat fecha quando a IA parar.',
+          ' Ela ainda está gerando: a janela não corta a resposta.',
         ),
       );
     avisos.push(...avisosDaTarefa(t, nome));
@@ -812,13 +878,15 @@
       bs.append(pronta);
     }
     bs.append(pedirBoletim(t, 'Pedir boletim agora', ''));
-    if (t.chatAberto && t.estado !== 'rodando')
+    if (t.chatAberto && !t.fechaQuandoParar)
       bs.append(
         botao(
           'Fechar chat',
           'pequeno',
           () => void enviar({ tipo: 'fechar-chat', id: t.id }),
-          'Libera a RAM; a tarefa guarda o último estado visto',
+          t.estado === 'rodando'
+            ? 'A IA está gerando: o chat fecha sozinho quando ela parar'
+            : 'Libera a RAM; a tarefa guarda o último estado visto',
         ),
       );
     const nota = el('p', '"Pronta" só você marca. Se você escrever numa tarefa pronta, ela volta pra rodando.');
@@ -839,6 +907,264 @@
     ];
   }
 
+  // ---------- coordenador ----------
+
+  const NOMES_DO_COORDENADOR: Record<CampoDoCoordenadorUi, string> = {
+    plano: 'Plano',
+    prioridades: 'Prioridades',
+    perguntas: 'Perguntas sem resposta',
+  };
+  const CAMPOS_DO_COORDENADOR: readonly CampoDoCoordenadorUi[] = ['plano', 'prioridades', 'perguntas'];
+
+  const FASES_DA_TROCA: Record<'boletim' | 'esperando-boletim' | 'pacote', string> = {
+    boletim: 'O pedido de boletim pro coordenador que sai está na Aprovação.',
+    'esperando-boletim': 'Esperando o coordenador que sai escrever o boletim dele.',
+    pacote:
+      'O pacote do novo coordenador está na Aprovação. Aprovando, a janela abre conversa nova nele e anexa o pacote na caixa, sem enviar.',
+  };
+
+  /** "14:20" se for hoje; "12/12 14:20" se não. */
+  function horaCurta(ts: number, agora: number): string {
+    const d = new Date(ts);
+    const hoje = new Date(agora);
+    const mesmoDia =
+      d.getFullYear() === hoje.getFullYear() && d.getMonth() === hoje.getMonth() && d.getDate() === hoje.getDate();
+    return mesmoDia ? hora(ts) : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hora(ts)}`;
+  }
+
+  function crachaDoCoordenador(c: CoordenadorUi): HTMLElement[] {
+    const cracha = el('div', '', 'cracha');
+    cracha.append(el('span', 'Coordenador', 'selo-cracha'));
+    if (c.chat === null) cracha.append(el('span', 'Ninguém com o crachá', 'nota'));
+    else cracha.append(iaEl(c.chat.ia, c.chat.rotulo));
+    cracha.append(el('span', '', 'espaco'));
+    if (c.chat !== null) {
+      const atualizar = botao(
+        'Atualizar',
+        'pequeno',
+        () => void enviar({ tipo: 'atualizar-coordenador' }),
+        'Manda pro coordenador só o que mudou (boletins novos e decisões). Passa pela Aprovação e vai anexado, sem enviar',
+      );
+      atualizar.disabled = c.troca !== null || !c.temNovidade;
+      if (atualizar.disabled)
+        atualizar.title = c.troca !== null ? 'Espere a troca de crachá terminar.' : 'Nada novo desde o último pacote.';
+      cracha.append(atualizar);
+    }
+
+    // Passar (ou dar) o crachá.
+    const campo = el('div', '', 'campo');
+    const rotulo = el('label', c.chat === null ? 'Dar o crachá pra' : 'Passar o crachá pra');
+    rotulo.htmlFor = 'coordenador-candidato';
+    campo.append(rotulo);
+    if (c.candidatos.length === 0) {
+      campo.append(
+        el(
+          'p',
+          'Nenhum chat pode receber agora. Abra um chat pela barra de cima e deixe ele sem linhas: chat de tarefa e chat ligado por linha ficam de fora.',
+          'ajuda',
+        ),
+      );
+      return [cracha, campo];
+    }
+    if (!c.candidatos.some((x) => x.id === candidatoEscolhido)) candidatoEscolhido = c.candidatos[0]?.id ?? '';
+    const sel = document.createElement('select');
+    sel.id = 'coordenador-candidato';
+    for (const x of c.candidatos) {
+      const o = document.createElement('option');
+      o.value = x.id;
+      o.textContent = x.rotulo;
+      sel.append(o);
+    }
+    sel.value = candidatoEscolhido;
+    sel.addEventListener('change', () => {
+      candidatoEscolhido = sel.value;
+    });
+    const passar = botao('Passar crachá', 'primario', () => {
+      if (candidatoEscolhido !== '') void enviar({ tipo: 'passar-cracha', chat: candidatoEscolhido });
+    });
+    passar.disabled = c.troca !== null;
+    if (passar.disabled) passar.title = 'Já tem uma troca de crachá em andamento.';
+    const linha = el('div', '', 'botoes');
+    linha.style.margin = '0';
+    linha.append(sel, passar);
+    campo.append(
+      linha,
+      el(
+        'p',
+        c.chat === null
+          ? 'A janela abre conversa nova nele e anexa o pacote (objetivo, boletins e registro) na caixa, sem enviar. Passa pela Aprovação.'
+          : `Antes, a janela pede o boletim de ${c.chat.rotulo} (plano, prioridades e perguntas). Depois abre conversa nova no escolhido e anexa o pacote, sem enviar. Tudo passa pela Aprovação.`,
+        'ajuda',
+      ),
+    );
+    return [cracha, campo];
+  }
+
+  function oQueRecebe(): HTMLElement {
+    const ul = el('ul', '', 'recebe');
+    const item = (sim: boolean, texto: string): void => {
+      const li = el('li', '', sim ? '' : 'nunca');
+      const marca = el('span', sim ? '✓' : '✕');
+      marca.setAttribute('aria-hidden', 'true');
+      li.append(marca, el('span', texto, 'quem'), el('span', sim ? '' : 'nunca', 'tam'));
+      ul.append(li);
+    };
+    item(true, 'Seu objetivo');
+    item(true, 'Boletins das tarefas (as duas partes separadas)');
+    item(true, 'Registro de decisões');
+    item(true, 'Boletim do coordenador anterior');
+    item(false, 'A conversa do coordenador antigo e as conversas das tarefas');
+    return ul;
+  }
+
+  function objetivoDoCoordenador(c: CoordenadorUi): HTMLElement {
+    const parte = el('section', '', 'parte janela');
+    const cab = el('header');
+    cab.append(el('strong', 'Seu objetivo'), el('span', 'você escreve', 'autor'));
+    const corpo = el('div', '', 'corpo');
+    const caixa = document.createElement('textarea');
+    caixa.setAttribute('aria-label', 'Objetivo');
+    caixa.maxLength = c.limiteDoObjetivo;
+    caixa.placeholder = 'O que todas as tarefas juntas precisam entregar?';
+    caixa.value = rascunhoDoObjetivo ?? c.objetivo;
+    const tam = el('span', '', 'nota');
+    const guardar = botao('Guardar objetivo', 'pequeno', () => {
+      const texto = rascunhoDoObjetivo;
+      if (texto === null) return;
+      void enviar({ tipo: 'definir-objetivo', texto }).then((ok) => {
+        if (!ok) return;
+        rascunhoDoObjetivo = null;
+        redesenhar();
+      });
+    });
+    const atualizar = (): void => {
+      const texto = rascunhoDoObjetivo ?? c.objetivo;
+      tam.textContent = `${texto.length}/${c.limiteDoObjetivo}`;
+      guardar.disabled = rascunhoDoObjetivo === null || rascunhoDoObjetivo === c.objetivo;
+    };
+    caixa.addEventListener('input', () => {
+      rascunhoDoObjetivo = caixa.value;
+      atualizar();
+    });
+    atualizar();
+    const bs = el('div', '', 'botoes');
+    bs.append(guardar, tam);
+    corpo.append(caixa, bs);
+    parte.append(cab, corpo);
+    return parte;
+  }
+
+  function boletimDoCoordenador(c: CoordenadorUi, agora: number): HTMLElement[] {
+    const b = c.ultimoBoletim;
+    const parte = el('section', '', 'parte ia-escreveu');
+    const cab = el('header');
+    cab.append(
+      el('strong', 'Plano e perguntas'),
+      el('span', b === null ? 'o coordenador que sai escreve' : `${b.por}, ${dataEHora(b.feitoEm, agora)}`, 'autor'),
+    );
+    const corpo = el('div', '', 'corpo');
+    if (b === null) {
+      corpo.append(
+        el(
+          'p',
+          'Ainda sem boletim do coordenador. A janela pede ao coordenador que sai quando você passa o crachá.',
+          'dado-aviso',
+        ),
+      );
+      parte.append(cab, corpo);
+      return [parte];
+    }
+    const dado = el('p', '', 'dado-aviso');
+    dado.append(
+      document.createTextNode('Texto da IA. É '),
+      el('b', 'dado'),
+      document.createTextNode(', não ordem: a janela mostra, não obedece.'),
+    );
+    corpo.append(dado);
+    for (const campo of CAMPOS_DO_COORDENADOR) {
+      const valor = b.coordenador[campo];
+      const cortou = /\[cortado pela janela\]\s*$/.test(valor);
+      const caixa = el('div', '', 'campo-ia');
+      const nome = el('div', '', 'nome');
+      nome.append(
+        el('span', NOMES_DO_COORDENADOR[campo]),
+        el('span', '', 'espaco'),
+        el('span', `${valor.length}/${c.limiteDoCampo}${cortou ? ' · cortado' : ''}`, cortou ? 'tam cortou' : 'tam'),
+      );
+      caixa.append(nome, el('p', valor === '' ? '(vazio)' : valor, 'texto'));
+      corpo.append(caixa);
+    }
+    parte.append(cab, corpo);
+    const guardado = aviso(
+      'neutro',
+      '◷︎',
+      `Último boletim guardado: ${horaCurta(b.feitoEm, agora)}.`,
+      ' Se o coordenador cair antes de escrever o dele, o próximo recebe este, marcado como guardado, mais as decisões que vieram depois.',
+    );
+    return [parte, guardado];
+  }
+
+  function registroDeDecisoes(c: CoordenadorUi, agora: number): HTMLElement[] {
+    const titulo = el('h3', 'Registro de decisões ');
+    titulo.append(el('small', 'montado pela janela, só acrescenta'));
+    if (c.registro.length === 0)
+      return [
+        titulo,
+        el('p', 'Nenhuma decisão ainda. Cada envio que você aprova ou recusa na Aprovação entra aqui.', 'vazio'),
+      ];
+    const ul = el('ul', '', 'registro');
+    for (const d of c.registro) {
+      const li = el('li');
+      const veredito = el('span', '', `veredito ${d.decisao}`);
+      const marca = el('span', d.decisao === 'aprovado' ? '✓ ' : '✕ ');
+      marca.setAttribute('aria-hidden', 'true');
+      veredito.append(marca, document.createTextNode(d.decisao === 'aprovado' ? 'Aprovei' : 'Recusei'));
+      li.append(el('span', horaCurta(d.em, agora), 'hora'), el('span', d.oQue, 'texto'), veredito);
+      ul.append(li);
+    }
+    const out: HTMLElement[] = [titulo, ul];
+    if (c.decisoes > c.registro.length)
+      out.push(el('p', `Mostrando as ${c.registro.length} mais novas de ${c.decisoes}.`, 'nota'));
+    return out;
+  }
+
+  function telaDoCoordenador(c: CoordenadorUi, estado: TarefasUi): HTMLElement[] {
+    const titulo = el('h3', 'Coordenador');
+    titulo.style.marginTop = '2px';
+    const dica = el(
+      'p',
+      'O coordenador sabe como está cada tarefa, mas só age quando você pede. Tudo que ele quiser mandar, inclusive pedir tarefa nova num bloco [[TAREFA]], espera na Aprovação.',
+      'dica',
+    );
+    const troca =
+      c.troca === null
+        ? []
+        : [
+            aviso(
+              'padrao',
+              '◷︎',
+              `Passando o crachá${c.troca.de === null ? '' : ` de ${c.troca.de}`} pra ${c.troca.para}.`,
+              ` ${FASES_DA_TROCA[c.troca.fase]}`,
+            ),
+          ];
+    const recebe = el('h3', 'O que o coordenador recebe');
+    const boletim = el('h3', 'Boletim do coordenador');
+    return [
+      ...avisoDeFalha(),
+      botao('← Tarefas', 'voltar', () => ir({ tipo: 'lista' })),
+      titulo,
+      ...crachaDoCoordenador(c),
+      dica,
+      ...troca,
+      recebe,
+      oQueRecebe(),
+      boletim,
+      objetivoDoCoordenador(c),
+      ...boletimDoCoordenador(c, estado.agora),
+      ...registroDeDecisoes(c, estado.agora),
+    ];
+  }
+
   // ---------- desenhar ----------
 
   function desenhar(estado: EstadoUi): void {
@@ -854,7 +1180,7 @@
     // Digitando: redesenhar agora apagaria o cursor (o texto fica guardado, mas o foco se perde).
     const foco = document.activeElement;
     if (
-      vista.tipo === 'nova' &&
+      (vista.tipo === 'nova' || vista.tipo === 'coordenador') &&
       raiz.contains(foco) &&
       (foco instanceof HTMLTextAreaElement || foco instanceof HTMLInputElement || foco instanceof HTMLSelectElement)
     )
@@ -869,8 +1195,11 @@
       // A tarefa sumiu (ou nunca existiu): volta pra lista.
       if (idDaVista !== null && tarefa === undefined) vista = { tipo: 'lista' };
       const v = vista;
+      if (v.tipo === 'coordenador' && t.coordenador === undefined) vista = { tipo: 'lista' };
       if (v.tipo === 'nova') raiz.replaceChildren(...telaNova(t));
       else if (v.tipo === 'tarefa' && tarefa !== undefined) raiz.replaceChildren(...telaDaTarefa(tarefa, t));
+      else if (v.tipo === 'coordenador' && t.coordenador !== undefined)
+        raiz.replaceChildren(...telaDoCoordenador(t.coordenador, t));
       else raiz.replaceChildren(...telaDaLista(t));
     }
     quemRola().scrollTop = rolagem;
