@@ -420,6 +420,25 @@ test('o coordenador pede tarefa com o bloco: cai na Aprovação, uma vez só, e 
   );
 });
 
+test('pedido válido novo avisa a janela uma vez e a releitura não duplica o aviso nem o pedido', async () => {
+  const b = await montar();
+  const { ad, codigo } = await primeiroCoordenador(b, 'claude-1');
+  ad.vitinMandou(
+    'organiza aí',
+    respondeu([aberturaTarefa(codigo), 'ia: claude', 'pedido: revisar o README', fechamento(codigo)].join('\n')),
+  );
+  b.relogio.avancar(2000);
+
+  let avisos = 0;
+  const cancelar = b.nucleo.inscrever(() => avisos++);
+  await b.coord.varrerCoordenador();
+  assert.equal(avisos, 1, 'a interface é avisada quando aparece uma nova tarefa');
+  await b.coord.varrerCoordenador();
+  assert.equal(avisos, 1, 'a mesma resposta não avisa novamente');
+  assert.equal(b.nucleo.pendentes().filter((e) => e.tipo === 'tarefa-nova').length, 1);
+  cancelar();
+});
+
 test('bloco com código errado ou de outro coordenador não vira pedido', async () => {
   const b = await montar();
   const { ad } = await primeiroCoordenador(b, 'claude-1');

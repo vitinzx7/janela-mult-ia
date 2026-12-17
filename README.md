@@ -89,6 +89,8 @@ O que a v2 vai fazer, em cima de tudo que a v1 já faz:
   aparecem separadas.
 - **Coordenador**: qualquer uma das IAs, trocável como o crachá. Recebe só os boletins, o registro do que você
   aprovou e recusou e o boletim do coordenador anterior; nunca as conversas inteiras. Não faz nada sem o seu OK.
+- **Aprovação do coordenador**: pedidos novos aparecem assim que são lidos; `Ler agora` força uma nova leitura da
+  última resposta do coordenador sem esperar a próxima varredura automática.
 
 Constrói em ondas, uma thread por PR, em branches `v2/<letra>-<nome>`. O contrato está no
 [CLAUDE.md](CLAUDE.md) ("v2: coordenador e tarefas") e o porquê das decisões em [docs/adr/](docs/adr/README.md).

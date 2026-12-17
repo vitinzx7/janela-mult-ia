@@ -666,6 +666,21 @@
   }
 
   document.getElementById('fechar')?.addEventListener('click', () => void api.comando({ tipo: 'fechar-painel' }));
+  const lerCoordenador = document.getElementById('ler-coordenador') as HTMLButtonElement | null;
+  lerCoordenador?.addEventListener('click', () => {
+    if (lerCoordenador.disabled) return;
+    lerCoordenador.disabled = true;
+    lerCoordenador.textContent = 'Lendo…';
+    void api
+      .comando({ tipo: 'ler-coordenador' })
+      .catch(() => {
+        lerCoordenador.title = 'Não consegui ler o coordenador. Tente de novo.';
+      })
+      .finally(() => {
+        lerCoordenador.disabled = false;
+        lerCoordenador.textContent = 'Ler agora';
+      });
+  });
   document
     .getElementById('aba-aprovacao')
     ?.addEventListener('click', () => void api.comando({ tipo: 'aba', aba: 'aprovacao' }));
