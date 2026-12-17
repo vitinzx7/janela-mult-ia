@@ -19,5 +19,6 @@ entender o porquê sem reler a conversa inteira.
 | [0003](0003-v2-dentro-da-janela.md) | A v2 é construída dentro da janela-multi-ia, em branches | Aceito |
 | [0004](0004-squash-merge.md) | PR da v2 entra na `main` com squash | Aceito |
 | [0005](0005-nome-boletim.md) | O resumo da tarefa se chama boletim | Aceito |
+| [0006](0006-campos-do-boletim.md) | A parte da IA no boletim: pedido, entregue, falta | Aceito |
 
 Formato inspirado no de Michael Nygard. Busca: *architecture decision record*, *ADR Nygard*, adr.github.io.
