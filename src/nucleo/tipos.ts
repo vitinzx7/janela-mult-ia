@@ -111,7 +111,6 @@ export type Efeito =
 // ---------- Fila de aprovação ----------
 
 export type TipoEnvio = 'instrucao' | 'pedir-contexto' | 'contexto' | 'pedido' | 'resultado';
-
 /** Algo que a janela quer mandar por conta própria e que espera o OK do Vitin. */
 export interface EnvioPendente {
   readonly id: string;
@@ -215,4 +214,31 @@ export interface Boletim {
   /** O que a janela via quando o boletim foi feito. */
   readonly janela: ParteDaJanela;
   readonly ia: ParteDaIa;
+}
+
+// ---------- v2: coordenador ----------
+
+/**
+ * A parte do boletim do coordenador que o coordenador que sai escreve, na hora de passar o crachá. É dado, não
+ * ordem. Proposta da thread G (17/12), falta o Vitin confirmar.
+ */
+export interface ParteDoCoordenador {
+  /** O plano daqui pra frente. */
+  readonly plano: string;
+  /** O que vem primeiro. */
+  readonly prioridades: string;
+  /** As perguntas que ainda não têm resposta. */
+  readonly perguntas: string;
+}
+
+/** Um boletim do coordenador. O histórico só acrescenta. O objetivo não vai aqui: é do Vitin e fica à parte. */
+export interface BoletimDoCoordenador {
+  /** 1, 2, 3... na ordem em que foram feitos. */
+  readonly numero: number;
+  readonly feitoEm: number;
+  /** O nome do chat que escreveu ("Claude 1"). */
+  readonly por: string;
+  readonly coordenador: ParteDoCoordenador;
+  /** A última decisão do registro que já existia quando ele escreveu. */
+  readonly registroAte: number;
 }

@@ -24,8 +24,10 @@ export const aberturaPedido = (m: string): string => `[[PEDIDO ${m}]]`;
 export const aberturaContexto = (m: string): string => `[[CONTEXTO ${m}]]`;
 export const fechamento = (m: string): string => `[[FIM ${m}]]`;
 export const pronto = (m: string): string => `[[PRONTO ${m}]]`;
-/** Abre o bloco do boletim da tarefa (v2). Fecha com o mesmo `fechamento`. */
+/** Abre o bloco do boletim da tarefa e do coordenador (v2). Fecha com o mesmo `fechamento`. */
 export const aberturaBoletim = (m: string): string => `[[BOLETIM ${m}]]`;
+/** Abre o bloco em que o coordenador pede uma tarefa nova (v2). Fecha com o mesmo `fechamento`. */
+export const aberturaTarefa = (m: string): string => `[[TAREFA ${m}]]`;
 
 export function normalizar(texto: string): string {
   return texto.replace(/[\u200B\u200C\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ');
@@ -46,9 +48,10 @@ interface Ficha {
   readonly fim: number;
 }
 
-/** Palavras que abrem um bloco. O delegar e o boletim nunca se enxergam: cada um procura só as dele. */
+/** Palavras que abrem um bloco. O delegar, o boletim e a tarefa nunca se enxergam: cada um procura só as dele. */
 const ABRE_DELEGAR = 'PEDIDO|CONTEXTO';
 const ABRE_BOLETIM = 'BOLETIM';
+const ABRE_TAREFA = 'TAREFA';
 
 function fichas(texto: string, marcasValidas: ReadonlySet<string>, abre: string): Ficha[] {
   const re = new RegExp(`\\[\\[\\s*(${abre}|FIM)\\s+(${MARCA_REGEX})\\s*\\]\\]`, 'gi');
@@ -89,6 +92,27 @@ export function acharBlocos(texto: string, marcasValidas: ReadonlySet<string>): 
  */
 export function acharBoletim(texto: string, marca: string): string | null {
   return blocos(texto, new Set([marca.toUpperCase()]), ABRE_BOLETIM)[0]?.conteudo ?? null;
+}
+
+/**
+ * Os blocos de tarefa nova com a marca do coordenador, em ordem: um por tarefa, e pode haver vários na mesma
+ * resposta. Aqui a marca vale enquanto ele tiver o crachá, então só conta bloco com as duas marcas sozinhas na
+ * linha: uma citação das marcas numa frase nunca vira tarefa.
+ */
+export function acharTarefas(texto: string, marca: string): string[] {
+  const t = normalizar(texto);
+  const todas = fichas(t, new Set([marca.toUpperCase()]), ABRE_TAREFA);
+  const achados: string[] = [];
+  let depoisDe = 0;
+  for (const ab of todas) {
+    if (!ab.abre || ab.inicio < depoisDe || !sozinhaNaLinha(t, ab)) continue;
+    const fe = todas.find((f) => !f.abre && f.inicio >= ab.fim);
+    if (!fe || !sozinhaNaLinha(t, fe)) continue;
+    const conteudo = t.slice(ab.fim, fe.inicio).trim();
+    depoisDe = fe.fim;
+    if (conteudo !== '') achados.push(conteudo);
+  }
+  return achados;
 }
 
 function blocos(texto: string, marcasValidas: ReadonlySet<string>, abre: string): BlocoAchado[] {
