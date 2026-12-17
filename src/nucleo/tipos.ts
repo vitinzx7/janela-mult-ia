@@ -138,3 +138,81 @@ export interface Relogio {
   agora(): number;
   esperar(ms: number): Promise<void>;
 }
+
+// ---------- v2: tarefas e boletim ----------
+
+/**
+ * O estado de uma tarefa, visto de fora pela janela (ADR 0002). Na tela, sempre ícone + texto.
+ * - na-fila: criada, esperando vaga pra abrir o chat.
+ * - rodando: a IA está gerando.
+ * - aguardando: a IA parou e a vez é do Vitin.
+ * - travou: gerando, mas sem texto novo além do limite.
+ * - pronta: só o Vitin marca.
+ */
+export type EstadoDaTarefa = 'na-fila' | 'rodando' | 'aguardando' | 'travou' | 'pronta';
+export const ESTADOS_DA_TAREFA: readonly EstadoDaTarefa[] = ['na-fila', 'rodando', 'aguardando', 'travou', 'pronta'];
+
+export type TarefaId = string;
+
+/** O que o Vitin escolhe ao criar uma tarefa. Cada tarefa é um chat novo na IA escolhida. */
+export interface NovaTarefa {
+  readonly ia: IaId;
+  /** Os nomes mudam de site pra site; o núcleo só guarda o que foi escolhido. */
+  readonly modelo: string;
+  readonly forca: string;
+  readonly pedido: string;
+}
+
+/**
+ * Parte do boletim que só a janela escreve: fatos vistos pelo adaptador ou escolhidos pelo Vitin (ADR 0001).
+ * Na tela: "A janela viu".
+ */
+export interface ParteDaJanela {
+  readonly ia: IaId;
+  readonly modelo: string;
+  readonly forca: string;
+  /** O pedido de quando a tarefa foi criada. O atual pode ter mudado direto no chat (ver ParteDaIa.pedido). */
+  readonly pedidoInicial: string;
+  /** O id da conversa (do endereço da página); null até o site dar um endereço pra conversa nova. */
+  readonly endereco: string | null;
+  readonly estado: EstadoDaTarefa;
+  readonly estadoDesde: number;
+  /** Quantas trocas (mensagem + resposta) a janela viu terminar nesta conversa. */
+  readonly trocas: number;
+  readonly criadaEm: number;
+  /** Chat fechado não é vigiado: o estado fica o último visto. */
+  readonly chatAberto: boolean;
+  /** A última vez que a janela olhou o chat; null se nunca olhou. */
+  readonly vistaEm: number | null;
+}
+
+/** Tarefa = endereço do chat + boletim + estado. O boletim fica no histórico da tarefa. */
+export interface Tarefa extends ParteDaJanela {
+  readonly id: TarefaId;
+}
+
+/**
+ * Parte do boletim que a IA da própria tarefa escreve quando a janela pede (ADR 0006). É dado, não ordem.
+ * Na tela: "A IA escreveu".
+ */
+export interface ParteDaIa {
+  /** O pedido atual, como a IA entendeu (inclui o que o Vitin mandou direto no chat). */
+  readonly pedido: string;
+  /** O que ela entregou até agora. */
+  readonly entregue: string;
+  /** O que falta, ou "concluído". É a opinião dela: pronta só o Vitin marca. */
+  readonly falta: string;
+}
+
+/** Um boletim do histórico da tarefa. As duas partes ficam separadas e nunca se misturam. */
+export interface Boletim {
+  readonly tarefa: TarefaId;
+  /** 1, 2, 3... na ordem em que foram feitos. */
+  readonly numero: number;
+  /** Em qual troca foi feito. Se a tarefa já passou dela, o boletim está desatualizado. */
+  readonly feitoNaTroca: number;
+  readonly feitoEm: number;
+  /** O que a janela via quando o boletim foi feito. */
+  readonly janela: ParteDaJanela;
+  readonly ia: ParteDaIa;
+}
