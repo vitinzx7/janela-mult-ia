@@ -91,6 +91,8 @@ O que a v2 vai fazer, em cima de tudo que a v1 já faz:
   aprovou e recusou e o boletim do coordenador anterior; nunca as conversas inteiras. Não faz nada sem o seu OK.
 - **Aprovação do coordenador**: pedidos novos aparecem assim que são lidos; `Ler agora` força uma nova leitura da
   última resposta do coordenador sem esperar a próxima varredura automática.
+- **Esforço no Gemini**: a janela aplica e confirma o nível de raciocínio pedido; se não confirmar, deixa o pedido
+  escrito na caixa sem enviar. Nas outras IAs, a força ainda precisa ser conferida no site.
 
 Constrói em ondas, uma thread por PR, em branches `v2/<letra>-<nome>`. O contrato está no
 [CLAUDE.md](CLAUDE.md) ("v2: coordenador e tarefas") e o porquê das decisões em [docs/adr/](docs/adr/README.md).

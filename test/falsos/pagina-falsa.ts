@@ -1,12 +1,26 @@
 import type { Modificador, Pagina, Tecla } from '../../src/adaptadores/pagina';
 
-export type TipoScript = 'achar' | 'focar' | 'limpar' | 'ler' | 'gerando' | 'contar' | 'raio-x' | 'botoes';
+export type TipoScript =
+  | 'achar'
+  | 'focar'
+  | 'limpar'
+  | 'ler'
+  | 'gerando'
+  | 'contar'
+  | 'raio-x'
+  | 'botoes'
+  | 'botao-modelo'
+  | 'opcoes-modelo'
+  | 'opcoes-forca';
 export type Chamada = string; // 'executar:focar', 'inserir:linha', 'tecla:Enter+shift', 'navegar:url'
 
 function tipoDoScript(s: string): TipoScript {
   // As medições trazem uma marca no começo; vêm antes porque o corpo delas parece com os outros.
   if (s.includes('/*raio-x*/')) return 'raio-x';
   if (s.includes('/*botoes*/')) return 'botoes';
+  if (s.includes('/*botao-modelo*/')) return 'botao-modelo';
+  if (s.includes('/*opcoes-modelo*/')) return 'opcoes-modelo';
+  if (s.includes('/*opcoes-forca*/')) return 'opcoes-forca';
   if (s.includes('/*ler*/')) return 'ler';
   if (s.includes('selectAll')) return 'limpar';
   if (s.includes('el.focus(); return s;')) return 'focar';
@@ -38,6 +52,12 @@ export class PaginaFalsa implements Pagina {
         return {};
       case 'botoes':
         return [];
+      case 'botao-modelo':
+        return { rotulo: 'Seletor Gemini', centro: { x: 10, y: 20 } };
+      case 'opcoes-modelo':
+        return [];
+      case 'opcoes-forca':
+        return { niveis: [], acionadores: [] };
     }
   };
   aoNavegar?: (url: string) => void;

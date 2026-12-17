@@ -583,9 +583,8 @@ async function saudavel(v: ChatVivo): Promise<boolean> {
 }
 
 /**
- * Começa uma tarefa: chat novo na IA dela, escolhe o modelo (se o site deixar) e o núcleo escreve e envia o
- * pedido. Se o site não carregar, o chat fecha e a tarefa volta pra fila (tenta de novo depois). Sem conseguir
- * escolher o modelo, o pedido fica escrito na caixa, sem enviar: a vez é do Vitin.
+ * Começa uma tarefa: chat novo na IA dela, escolhe o modelo e, no Gemini, o nível de raciocínio. O núcleo só
+ * envia depois de confirmar as escolhas pedidas; se não confirmar, deixa o pedido na caixa para o Vitin.
  */
 async function comecarTarefa(t: Tarefa): Promise<void> {
   const titulo = tituloDaTarefa(t.pedidoInicial);
@@ -612,14 +611,31 @@ async function comecarTarefa(t: Tarefa): Promise<void> {
     return;
   }
   let enviar = true;
+  let configuracaoFalhou: 'modelo' | 'forca' | null = null;
   if (t.modelo !== '' && v.doSite !== null) {
     mexendoNoModelo.add(chat);
     try {
       const r = await comTempoLimite(v.doSite.escolherModelo(t.modelo), relogioReal, 20_000, `escolherModelo(${chat})`);
       enviar = r.confirmado;
+      if (!enviar) configuracaoFalhou = 'modelo';
     } catch (e) {
       log(`tarefa ${t.id}: não consegui escolher o modelo: ${mensagemDe(e)}`);
       enviar = false;
+      configuracaoFalhou = 'modelo';
+    } finally {
+      mexendoNoModelo.delete(chat);
+    }
+  }
+  if (enviar && t.ia === 'gemini' && t.forca !== '' && v.doSite !== null) {
+    mexendoNoModelo.add(chat);
+    try {
+      const r = await comTempoLimite(v.doSite.escolherForca(t.forca), relogioReal, 20_000, `escolherForca(${chat})`);
+      enviar = r.confirmado;
+      if (!enviar) configuracaoFalhou = 'forca';
+    } catch (e) {
+      log(`tarefa ${t.id}: não consegui escolher a força: ${mensagemDe(e)}`);
+      enviar = false;
+      configuracaoFalhou = 'forca';
     } finally {
       mexendoNoModelo.delete(chat);
     }
@@ -630,12 +646,18 @@ async function comecarTarefa(t: Tarefa): Promise<void> {
     fecharChat(chat);
     return;
   }
-  const forca = t.forca === '' ? '' : ` A força (${t.forca}) a janela ainda não escolhe: confira no site.`;
-  avisar(
-    enviar
-      ? `Tarefa "${titulo}" começou em ${v.rotulo}.${forca}`
-      : `Tarefa "${titulo}" aberta em ${v.rotulo}, mas não consegui escolher o modelo "${t.modelo}": o pedido está escrito na caixa, sem enviar. Confira o modelo e envie.`,
-  );
+  const forcaNaoAplicada =
+    t.ia !== 'gemini' && t.forca !== ''
+      ? ` A janela ainda não aplica a força (${t.forca}) nesta IA; confira no site.`
+      : '';
+  if (enviar) {
+    avisar(`Tarefa "${titulo}" começou em ${v.rotulo}.${forcaNaoAplicada}`);
+  } else {
+    const nome = configuracaoFalhou === 'forca' ? `o nível de raciocínio "${t.forca}"` : `o modelo "${t.modelo}"`;
+    avisar(
+      `Tarefa "${titulo}" aberta em ${v.rotulo}, mas não consegui confirmar ${nome}: o pedido está escrito na caixa, sem enviar. Confira a configuração no site e envie.`,
+    );
+  }
   enviarEstado();
 }
 
