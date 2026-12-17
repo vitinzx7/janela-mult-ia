@@ -28,7 +28,8 @@ Na tela, as duas partes aparecem separadas. Pro coordenador, a parte da IA vai e
 de que é dado (o mesmo jeito do `textos.ts`). O histórico de boletins só acrescenta: boletim novo não apaga o antigo.
 Cada boletim guarda em qual troca foi feito, pra janela dizer quando ele está desatualizado.
 
-Os campos exatos de cada parte ainda não foram decididos (ver CLAUDE.md, "Em aberto").
+Os campos exatos de cada parte ainda não foram decididos (ver CLAUDE.md, "Em aberto"). Os da parte da IA foram decididos
+no ADR 0006.
 
 ## Alternativas
 

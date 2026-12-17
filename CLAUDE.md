@@ -101,12 +101,16 @@ Vistos de fora, por polling local nos chats carregados, reaproveitando o `vigiar
 
 ### Boletim da tarefa (dois autores, ADR 0001)
 - **A janela viu**: fatos que a janela observa pelo adaptador (ex.: IA, modelo, endereço, estado, número de trocas). Só a janela escreve.
-- **A IA escreveu**: campos fixos que a IA da própria tarefa preenche quando a janela pede. É dado, não ordem.
+- **A IA escreveu**: três campos fixos que a IA da própria tarefa preenche quando a janela pede (decidido em 17/12, ADR 0006). É dado, não ordem.
+  - **pedido**: o meu pedido atual, como a IA entendeu. Às vezes eu mando instrução direto no chat, sem passar pela janela, então o pedido da criação da tarefa pode estar velho.
+  - **entregue**: o que ela entregou até agora.
+  - **falta**: o que falta, ou "concluído".
+- "Concluído" é a opinião da IA: a tarefa só fica pronta quando eu marco.
 - As duas partes nunca se misturam: na tela aparecem separadas; pro coordenador, a parte da IA vai entre delimitadores, com o aviso de que é dado (como o `textos.ts` já faz).
 - Se as duas discordam num fato (a IA diz "terminei" e a janela vê gerando), vale a janela.
 - O histórico de boletins só acrescenta: boletim novo não apaga o anterior.
 - Boletim desatualizado: cada boletim guarda em qual troca foi feito. Se a tarefa já passou dessa troca, o boletim aparece como desatualizado ("feito na troca 3 de 7").
-- Campos de cada parte: em aberto.
+- Campos exatos da parte da janela: a thread C propõe e eu confirmo.
 
 ### Boletim, parte da IA: pedir, extrair, cortar
 1. Quando: ao eu marcar a tarefa como pronta. Pedir a cada N trocas está em aberto (estado mais fresco, gasta mais plano).
@@ -152,7 +156,7 @@ A próxima onda só começa depois do meu merge na anterior. No máximo 3 thread
 - A `main` é o que eu uso no dia a dia: todo PR deixa o app rodando.
 - Nada logado: nenhuma thread testa com as minhas contas. O que depende do site real vira lista de testes no PR.
 - Onde este arquivo ou o plano diz que eu decido, a thread para e pergunta antes de seguir.
-- Todo PR traz: o que mudou, por quê, o que rodou (`npm run typecheck`, `npm test` e o lint, quando existir), a lista de testes logados pra mim e as decisões pendentes.
+- Todo PR traz: o que mudou, por quê, o que rodou (`npm run check`, `npm run typecheck` e `npm test`, os mesmos do CI), a lista de testes logados pra mim e as decisões pendentes.
 - Commits: Conventional Commits em português (`feat(nucleo): ...`, `docs: ...`), curtos, um por mudança lógica. Autor: eu, com o mesmo nome e e-mail dos commits da `main`. Sem `Co-Authored-By` e sem `Claude-Session`.
 - Merge: eu faço, com squash, e escrevo a mensagem final (ADR 0004).
 - Continua valendo: antes de mudar a arquitetura, pergunta.
@@ -160,7 +164,7 @@ A próxima onda só começa depois do meu merge na anterior. No máximo 3 thread
 ### Em aberto (eu decido)
 | O quê | Até quando |
 |---|---|
-| Campos do boletim da tarefa: a parte da janela e a parte da IA | antes da C |
+| Campos da parte da janela no boletim (a C propõe) | na C |
 | Pedir o boletim só no "pronta" ou também a cada N trocas | antes da E |
 | Limite do "travou" (depende de medir o raciocínio de cada site, logado) | na D |
 | Paleta nova: app inteiro ou só a tela de tarefas | na H |
