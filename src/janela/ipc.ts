@@ -146,7 +146,12 @@ export interface EstadoDaMoldura {
   /** O grupo dele: a cor (o contorno), o nome da cor e o modo (a chave agente | memória na barra de título). */
   readonly grupo: { readonly cor: string; readonly nome: string; readonly modo: ModoDoGrupo } | null;
   /** Onde desenhar os plugues das linhas dele, na própria borda (pos: ao longo da beira, a partir do canto). */
-  readonly plugues: readonly { readonly lado: Lado; readonly pos: number; readonly cor: string; readonly pausada: boolean }[];
+  readonly plugues: readonly {
+    readonly lado: Lado;
+    readonly pos: number;
+    readonly cor: string;
+    readonly pausada: boolean;
+  }[];
   readonly ligacao: PapelNaLigacao;
   readonly luz: Luz;
   /** A moldura desenha a barra e as bordas com estas medidas (as mesmas da mesa). */
@@ -313,13 +318,19 @@ const objeto = (x: unknown): Record<string, unknown> | null =>
 
 /** O deslocamento do gesto: número de verdade e de tamanho razoável (nada de NaN ou Infinity). */
 const LIMITE_DESLOCAMENTO = 100_000;
-const deslocamento = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= LIMITE_DESLOCAMENTO;
+const deslocamento = (x: unknown): x is number =>
+  typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= LIMITE_DESLOCAMENTO;
 
 function lados(x: unknown): Lados | null {
   const o = objeto(x);
   if (o === null) return null;
   const { cima, baixo, esquerda, direita } = o;
-  if (typeof cima !== 'boolean' || typeof baixo !== 'boolean' || typeof esquerda !== 'boolean' || typeof direita !== 'boolean') {
+  if (
+    typeof cima !== 'boolean' ||
+    typeof baixo !== 'boolean' ||
+    typeof esquerda !== 'boolean' ||
+    typeof direita !== 'boolean'
+  ) {
     return null;
   }
   return { cima, baixo, esquerda, direita };
@@ -332,7 +343,9 @@ export function validarComandoDaMesa(x: unknown): ComandoDaMesa | null {
   if (o['tipo'] === 'modo-da-janela') return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;
   if (o['tipo'] === 'comparar-enviar') {
     const t = o['texto'];
-    return typeof t === 'string' && t.trim() !== '' && t.length <= LIMITE_DO_COMPARAR ? { tipo: 'comparar-enviar', texto: t } : null;
+    return typeof t === 'string' && t.trim() !== '' && t.length <= LIMITE_DO_COMPARAR
+      ? { tipo: 'comparar-enviar', texto: t }
+      : null;
   }
   if (o['tipo'] === 'adicionar-chat' && ehIa(o['ia'])) return { tipo: 'adicionar-chat', ia: o['ia'] };
   if (o['tipo'] === 'mostrar-chat' && ehChatId(o['id'])) return { tipo: 'mostrar-chat', id: o['id'] };
@@ -393,7 +406,9 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
     }
     case 'modo-do-grupo': {
       const { chat, modo } = o;
-      return ehChatId(chat) && (modo === 'agente' || modo === 'memoria-unica') ? { tipo: 'modo-do-grupo', chat, modo } : null;
+      return ehChatId(chat) && (modo === 'agente' || modo === 'memoria-unica')
+        ? { tipo: 'modo-do-grupo', chat, modo }
+        : null;
     }
     case 'limpar-memoria':
     case 'copiar-memoria':
@@ -414,7 +429,9 @@ export function validarComandoDoPainel(x: unknown): ComandoDoPainel | null {
       return ehChatId(o['id']) ? { tipo: 'ler-modelos', id: o['id'] } : null;
     case 'escolher-modelo': {
       const { id, nome } = o;
-      return ehChatId(id) && typeof nome === 'string' && nome.trim() !== '' && nome.length <= 100 ? { tipo: 'escolher-modelo', id, nome } : null;
+      return ehChatId(id) && typeof nome === 'string' && nome.trim() !== '' && nome.length <= 100
+        ? { tipo: 'escolher-modelo', id, nome }
+        : null;
     }
     case 'modo-da-janela':
       return ehModo(o['modo']) ? { tipo: 'modo-da-janela', modo: o['modo'] } : null;

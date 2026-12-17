@@ -110,7 +110,14 @@ export class Mesa {
   adicionar(ia: IaId): ChatNaMesa {
     let numero = 1;
     while (this.lista.some((c) => c.ia === ia && c.numero === numero)) numero++;
-    const chat: ChatNaMesa = { id: `${ia}-${numero}`, ia, numero, quadro: this.lugarNovo(), visivel: true, maximizado: false };
+    const chat: ChatNaMesa = {
+      id: `${ia}-${numero}`,
+      ia,
+      numero,
+      quadro: this.lugarNovo(),
+      visivel: true,
+      maximizado: false,
+    };
     this.lista.push(chat);
     this.escolhidos.set(chat.id, chat.quadro);
     return chat;
@@ -236,7 +243,10 @@ export class Mesa {
   /** A janela mudou de tamanho: cada chat aparece no lugar escolhido, empurrado pra dentro se não couber. */
   mudarArea(area: Retangulo): void {
     this.area = area;
-    this.lista = this.lista.map((c) => ({ ...c, quadro: c.maximizado ? this.inteira() : this.encaixar(this.escolhidos.get(c.id) ?? c.quadro) }));
+    this.lista = this.lista.map((c) => ({
+      ...c,
+      quadro: c.maximizado ? this.inteira() : this.encaixar(this.escolhidos.get(c.id) ?? c.quadro),
+    }));
   }
 
   /** A mesa toda: é o quadro de um chat maximizado. */
@@ -274,7 +284,10 @@ export class Mesa {
     const alturaExtra = limitar(Math.floor(a.height * 0.6), ALTURA_MINIMA, a.height);
     const passos =
       1 +
-      Math.max(0, Math.min(Math.floor((a.width - width - VAO) / CASCATA), Math.floor((a.height - alturaExtra - VAO) / CASCATA)));
+      Math.max(
+        0,
+        Math.min(Math.floor((a.width - width - VAO) / CASCATA), Math.floor((a.height - alturaExtra - VAO) / CASCATA)),
+      );
     const ocupado = (x: number, y: number): boolean => this.lista.some((c) => c.quadro.x === x && c.quadro.y === y);
     for (let k = 0; k < passos; k++) {
       const x = a.x + VAO + k * CASCATA;

@@ -21,7 +21,10 @@ export const CORES_DOS_GRUPOS: readonly { readonly nome: string; readonly hex: s
  * estiver livre; senão (grupo novo, ou o pedaço menor de um grupo que se partiu), com a primeira livre. Chat
  * sem grupo não tem cor.
  */
-export function coresDosGrupos(grupos: readonly (readonly ChatId[])[], antes: ReadonlyMap<ChatId, number>): Map<ChatId, number> {
+export function coresDosGrupos(
+  grupos: readonly (readonly ChatId[])[],
+  antes: ReadonlyMap<ChatId, number>,
+): Map<ChatId, number> {
   const total = CORES_DOS_GRUPOS.length;
   const cores = new Map<ChatId, number>();
   const usadas = new Set<number>();

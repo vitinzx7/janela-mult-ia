@@ -23,7 +23,10 @@ test('adicionar gera id, estima tokens e mantém a ordem de chegada', () => {
   f.adicionar(dados('claude', 'chatgpt'));
   assert.equal(a.id, 'id-1');
   assert.equal(a.tokensEstimados, 2);
-  assert.deepEqual(f.pendentes().map((e) => e.id), ['id-1', 'id-2']);
+  assert.deepEqual(
+    f.pendentes().map((e) => e.id),
+    ['id-1', 'id-2'],
+  );
 });
 
 test('o envio devolvido é congelado: ninguém troca o texto depois da prévia', () => {
@@ -63,8 +66,14 @@ test('descartarEnvolvendo tira os de origem, destino ou sobre o chat, devolve os
   f.adicionar(dados('chatgpt-1', 'gemini-1')); // não envolve
   f.adicionar(dados('claude-2', 'gemini-1')); // outro chat da mesma IA: não envolve
   const removidos = f.descartarEnvolvendo('claude-1');
-  assert.deepEqual(removidos.map((e) => e.id), ['id-1', 'id-2', 'id-3', 'id-4']);
-  assert.deepEqual(f.pendentes().map((e) => e.id), ['id-5', 'id-6']);
+  assert.deepEqual(
+    removidos.map((e) => e.id),
+    ['id-1', 'id-2', 'id-3', 'id-4'],
+  );
+  assert.deepEqual(
+    f.pendentes().map((e) => e.id),
+    ['id-5', 'id-6'],
+  );
 });
 
 test('descartarEntre tira só o que vai de um pro outro, nos dois sentidos, ou pra um sobre o outro', () => {
@@ -75,8 +84,14 @@ test('descartarEntre tira só o que vai de um pro outro, nos dois sentidos, ou p
   f.adicionar(dados(null, 'claude-1')); // instrução do mestre: não é sobre ninguém
   f.adicionar(dados('claude-1', 'chatgpt-1')); // o mestre com outro vizinho
   const removidos = f.descartarEntre('gemini-1', 'claude-1');
-  assert.deepEqual(removidos.map((e) => e.id), ['id-1', 'id-2', 'id-3']);
-  assert.deepEqual(f.pendentes().map((e) => e.id), ['id-4', 'id-5']);
+  assert.deepEqual(
+    removidos.map((e) => e.id),
+    ['id-1', 'id-2', 'id-3'],
+  );
+  assert.deepEqual(
+    f.pendentes().map((e) => e.id),
+    ['id-4', 'id-5'],
+  );
 });
 
 test('sem gerarId usa ids únicos (randomUUID)', () => {

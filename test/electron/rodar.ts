@@ -19,7 +19,9 @@ const TEXTO = 'primeira linha\nsegunda linha\n\nquarta linha depois de uma vazia
 // O que o raio-x deve achar em cada fixture (quem define é o fixture, não o site de verdade).
 // Anexo: os 3 fixtures aceitam colar, como os sites no teste logado de 09/11. Dois aceitam também outro
 // jeito, pra esses caminhos continuarem testados (o teste do anexo para no primeiro que dá certo).
-const ESPERADO: Readonly<Record<IaId, { readonly parar: string; readonly resposta: string; readonly outroJeito: JeitoDeAnexar | null }>> = {
+const ESPERADO: Readonly<
+  Record<IaId, { readonly parar: string; readonly resposta: string; readonly outroJeito: JeitoDeAnexar | null }>
+> = {
   claude: { parar: '[data-testid=chat-input-stop]', resposta: 'div.standard-markdown{', outroJeito: null },
   chatgpt: { parar: 'aria-label="Stop"', resposta: 'div[data-markdown-text-style]{', outroJeito: 'input' },
   gemini: { parar: 'aria-label="Parar resposta"', resposta: 'message-content{', outroJeito: 'soltar' },
@@ -46,7 +48,9 @@ async function ate(cond: () => Promise<boolean>, ms: number): Promise<boolean> {
 // /conversa-longa serve a página da conversa longa daquele site.
 function servirFixtures(ses: Session, recusadas: string[]): void {
   const html = new Map(IAS.map((ia) => [SITES_WEB[ia].host, readFileSync(join(PASTA, `${ia}.html`), 'utf8')]));
-  const longa = new Map(IAS.map((ia) => [SITES_WEB[ia].host, readFileSync(join(PASTA, `${ia}-conversa.html`), 'utf8')]));
+  const longa = new Map(
+    IAS.map((ia) => [SITES_WEB[ia].host, readFileSync(join(PASTA, `${ia}-conversa.html`), 'utf8')]),
+  );
   ses.protocol.handle('https', (req) => {
     const u = new URL(req.url);
     const pagina = u.pathname.startsWith('/conversa-longa') ? longa.get(u.hostname) : html.get(u.hostname);
@@ -83,11 +87,20 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     await ad.abrirConversaNova();
     confere(wc.getURL() === SITES_WEB[ia].urlConversaNova, 'abrirConversaNova abriu a url da conversa nova');
     confere((await ad.checarSaude()).ok, 'saúde ok com a página aberta');
-    confere((await ad.lerUltimaResposta()) === 'resposta antiga', 'lerUltimaResposta devolve só a última (a antiga, antes de enviar)');
+    confere(
+      (await ad.lerUltimaResposta()) === 'resposta antiga',
+      'lerUltimaResposta devolve só a última (a antiga, antes de enviar)',
+    );
     confere(!(await ad.estaGerando()), 'estaGerando é false antes de enviar');
-    confere((await ad.lerUltimaPergunta()) === 'pergunta antiga', 'lerUltimaPergunta devolve a pergunta antiga antes de enviar');
+    confere(
+      (await ad.lerUltimaPergunta()) === 'pergunta antiga',
+      'lerUltimaPergunta devolve a pergunta antiga antes de enviar',
+    );
     const botoesAntes = (await ad.botoesPertoDaCaixa()) ?? [];
-    confere(botoesAntes.some((b) => b.includes('[data-testid=send-button]')), `antes de enviar, os botões perto da caixa mostram o de enviar (${botoesAntes.join(' | ')})`);
+    confere(
+      botoesAntes.some((b) => b.includes('[data-testid=send-button]')),
+      `antes de enviar, os botões perto da caixa mostram o de enviar (${botoesAntes.join(' | ')})`,
+    );
     confere(!botoesAntes.join(' ').includes('@'), 'rótulo com @ não sai na lista de botões');
 
     await espiar('document.querySelector("[contenteditable]").textContent = "lixo que ja estava"');
@@ -100,7 +113,10 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     await ad.enviar();
     confere(await ate(() => ad.estaGerando(), 3000), 'estaGerando virou true depois de enviar');
     const botoesGerando = (await ad.botoesPertoDaCaixa()) ?? [];
-    confere(botoesGerando.some((b) => b.includes(ESPERADO[ia].parar)), `gerando, os botões perto da caixa mostram o de parar (${botoesGerando.join(' | ')})`);
+    confere(
+      botoesGerando.some((b) => b.includes(ESPERADO[ia].parar)),
+      `gerando, os botões perto da caixa mostram o de parar (${botoesGerando.join(' | ')})`,
+    );
     let parcial: string | null = null;
     confere(
       await ate(async () => {
@@ -114,17 +130,32 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     const msgs = await mensagens();
     confere(msgs.length === 2 && msgs[1] === TEXTO, 'o texto chegou inteiro numa mensagem só');
     const pergunta = await ad.lerUltimaPergunta();
-    confere(pergunta !== null && linhasDe(pergunta) === linhasDe(TEXTO), `lerUltimaPergunta devolve a pergunta nova, sem rótulo escondido (${JSON.stringify(pergunta)})`);
-    confere((await ad.lerUltimaResposta()) === `RESPOSTA: ${TEXTO}`, 'lerUltimaResposta devolve a resposta nova completa (não a antiga)');
+    confere(
+      pergunta !== null && linhasDe(pergunta) === linhasDe(TEXTO),
+      `lerUltimaPergunta devolve a pergunta nova, sem rótulo escondido (${JSON.stringify(pergunta)})`,
+    );
+    confere(
+      (await ad.lerUltimaResposta()) === `RESPOSTA: ${TEXTO}`,
+      'lerUltimaResposta devolve a resposta nova completa (não a antiga)',
+    );
     confere((await caixaTexto()).trim() === '', 'caixa esvaziou depois de enviar');
     confere((await ad.checarSaude()).ok, 'saúde ok no fim');
 
     // A mensagem do primeiro candidato de resposta: a antiga e a nova.
     const primeiro = seletoresDeResposta(SITES_WEB[ia].resposta)[0] ?? '';
     const raio = (await ad.raioX('RESPOSTA')) as RaioXVisto;
-    confere(!/secreta|segredo|@|primeira linha/.test(JSON.stringify(raio)), 'o raio-x não traz texto da página (título de conversa, @, a conversa)');
-    confere((raio.contagens?.resposta?.[primeiro] ?? '').startsWith('2 '), `o raio-x conta as 2 respostas (${JSON.stringify(raio.contagens?.resposta)})`);
-    confere((raio.ondeAparece ?? []).some((c) => c[0]?.startsWith(ESPERADO[ia].resposta) === true), `o raio-x acha a resposta pelo texto procurado (${JSON.stringify(raio.ondeAparece)})`);
+    confere(
+      !/secreta|segredo|@|primeira linha/.test(JSON.stringify(raio)),
+      'o raio-x não traz texto da página (título de conversa, @, a conversa)',
+    );
+    confere(
+      (raio.contagens?.resposta?.[primeiro] ?? '').startsWith('2 '),
+      `o raio-x conta as 2 respostas (${JSON.stringify(raio.contagens?.resposta)})`,
+    );
+    confere(
+      (raio.ondeAparece ?? []).some((c) => c[0]?.startsWith(ESPERADO[ia].resposta) === true),
+      `o raio-x acha a resposta pelo texto procurado (${JSON.stringify(raio.ondeAparece)})`,
+    );
     confere((raio.ultimaResposta?.[primeiro] ?? []).length > 0, 'o raio-x esboça a última resposta');
 
     const d = await ad.diagnosticar();
@@ -137,13 +168,22 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     // Teste do anexo: abre conversa nova e anexa sem enviar. O arquivo nasce no mundo isolado; quem
     // lê é o JavaScript da página (outro mundo): se o conteúdo chega inteiro, o caminho funciona.
     const linhas: string[] = [];
-    const anexo = await testarAnexo(ad, arquivoDeTeste('teste1'), relogioReal, (l) => linhas.push(l), { esperaMs: 1500 });
-    confere(anexo.jeito === 'colar', `o teste do anexo para no colar, como nos sites: ${anexo.jeito} (${linhas.join(' / ')})`);
-    const conteudos = (): Promise<string[]> => espiar<string[]>('[...document.querySelectorAll(".anexo")].map(a => a.dataset.conteudo)');
+    const anexo = await testarAnexo(ad, arquivoDeTeste('teste1'), relogioReal, (l) => linhas.push(l), {
+      esperaMs: 1500,
+    });
+    confere(
+      anexo.jeito === 'colar',
+      `o teste do anexo para no colar, como nos sites: ${anexo.jeito} (${linhas.join(' / ')})`,
+    );
+    const conteudos = (): Promise<string[]> =>
+      espiar<string[]>('[...document.querySelectorAll(".anexo")].map(a => a.dataset.conteudo)');
     const anexados = (await ate(async () => (await conteudos()).length > 0, 2000)) ? await conteudos() : [];
     confere(anexados.length === 1, `um anexo só: parou no primeiro jeito que deu certo (${anexados.length})`);
     confere(anexados[0] === CONTEUDO_DO_TESTE, `a página leu o arquivo inteiro (${JSON.stringify(anexados[0])})`);
-    confere(!/secreta|segredo|@|pergunta antiga|Arquivo de teste/.test(linhas.join(' ')), 'as linhas do teste do anexo não trazem texto da página');
+    confere(
+      !/secreta|segredo|@|pergunta antiga|Arquivo de teste/.test(linhas.join(' ')),
+      'as linhas do teste do anexo não trazem texto da página',
+    );
 
     const outro = ESPERADO[ia].outroJeito;
     if (outro !== null) {
@@ -154,25 +194,40 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
 
     // A operação de verdade: anexa do jeito do site e só dá certo quando o nome aparece.
     await ad.anexar({ nome: 'memoria-abc123.txt', conteudo: 'memória do grupo' });
-    confere(await ate(async () => (await conteudos()).includes('memória do grupo'), 2000), `anexar põe o arquivo na caixa, com o conteúdo inteiro (${JSON.stringify(await conteudos())})`);
+    confere(
+      await ate(async () => (await conteudos()).includes('memória do grupo'), 2000),
+      `anexar põe o arquivo na caixa, com o conteúdo inteiro (${JSON.stringify(await conteudos())})`,
+    );
     let repetido = '';
     try {
       await ad.anexar({ nome: 'memoria-abc123.txt', conteudo: 'de novo' });
     } catch (e) {
       repetido = e instanceof Error ? e.message : String(e);
     }
-    confere(/já tem/.test(repetido), `anexar com um nome que já está na página é erro, em vez de dar certo sem conferir (${repetido})`);
+    confere(
+      /já tem/.test(repetido),
+      `anexar com um nome que já está na página é erro, em vez de dar certo sem conferir (${repetido})`,
+    );
     confere((await mensagens()).length === 1, 'anexar e o teste do anexo não enviaram nada');
 
     // Seletor de modelo: cada fixture imita o que a medição de 09/11 viu no site (ver os comentários neles).
     await ad.abrirConversaNova();
     const modelos = await ad.medirSeletorDeModelo();
     if (ia === 'claude') {
-      confere(modelos.clicado?.includes('Opus 5') === true, `a medição clicou no seletor de modelo (${JSON.stringify(modelos)})`);
-      confere(['Opus 5', 'Sonnet 5', 'Haiku 5'].every((m) => modelos.opcoes.some((o) => o.includes(`"${m}"`))), `a medição leu as opções do menu (${JSON.stringify(modelos.opcoes)})`);
+      confere(
+        modelos.clicado?.includes('Opus 5') === true,
+        `a medição clicou no seletor de modelo (${JSON.stringify(modelos)})`,
+      );
+      confere(
+        ['Opus 5', 'Sonnet 5', 'Haiku 5'].every((m) => modelos.opcoes.some((o) => o.includes(`"${m}"`))),
+        `a medição leu as opções do menu (${JSON.stringify(modelos.opcoes)})`,
+      );
       confere(modelos.fechou === true, 'o Esc fechou o menu da medição');
       confere(!modelos.candidatos.some((c) => c.includes('Upgrade')), 'botão de assinatura nem entra na lista');
-      confere((await espiar<string | undefined>('document.body.dataset.upgrade')) === undefined, 'nunca clica no botão de assinatura');
+      confere(
+        (await espiar<string | undefined>('document.body.dataset.upgrade')) === undefined,
+        'nunca clica no botão de assinatura',
+      );
     }
     const modeloEsperado = {
       claude: { opcoes: ['Opus 5', 'Sonnet 5', 'Haiku 5'], atual: 'Opus 5', escolher: 'Sonnet 5' },
@@ -180,7 +235,10 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
       gemini: { opcoes: ['Rápido', 'Pensamento', 'Pro'], atual: null, escolher: 'Pro' },
     }[ia];
     const lidos = await ad.lerModelos();
-    confere(JSON.stringify(lidos.opcoes) === JSON.stringify(modeloEsperado.opcoes), `lerModelos leu só os modelos (${JSON.stringify(lidos)})`);
+    confere(
+      JSON.stringify(lidos.opcoes) === JSON.stringify(modeloEsperado.opcoes),
+      `lerModelos leu só os modelos (${JSON.stringify(lidos)})`,
+    );
     confere(lidos.atual === modeloEsperado.atual, `lerModelos viu qual está marcado (${lidos.atual})`);
     const menuAberto = (): Promise<boolean> => espiar<boolean>('!document.getElementById("menu-modelo").hidden');
     confere(!(await menuAberto()), 'depois de ler, o menu ficou fechado');
@@ -193,7 +251,10 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
     } catch (e) {
       semOpcao = e instanceof Error ? e.message : String(e);
     }
-    confere(/não achei/.test(semOpcao) && !(await menuAberto()), `opção que não existe é erro e o menu fecha (${semOpcao})`);
+    confere(
+      /não achei/.test(semOpcao) && !(await menuAberto()),
+      `opção que não existe é erro e o menu fecha (${semOpcao})`,
+    );
     confere((await mensagens()).length === 1, 'mexer no modelo não enviou nada');
 
     // O id da conversa vem do endereço, no jeito de cada site; conversa nova (sem id) é null.
@@ -210,16 +271,31 @@ async function testarSite(ia: IaId, ses: Session, recusadas: string[]): Promise<
       { autor: 'usuario', texto: `pergunta ${i + 1}` },
       { autor: 'ia', texto: `resposta ${i + 1}` },
     ]).flat();
-    confere(JSON.stringify(conversa) === JSON.stringify(esperado), `lerConversa lê as 20 trocas em ordem, sem rótulo escondido (${conversa.length} mensagens; ${JSON.stringify(resumo)})`);
-    if (ia === 'claude') {
-      confere(resumo !== null && resumo.antes.perguntas < 20 && resumo.indices?.buracos === 0, `Claude: a página só tinha um pedaço, e a colheita juntou tudo pelo data-index (${JSON.stringify(resumo?.antes)}, ${JSON.stringify(resumo?.indices)})`);
-    }
-    if (ia === 'gemini') confere((resumo?.carregamentos ?? 0) > 0, `Gemini: subir até o topo carregou as antigas (${resumo?.carregamentos})`);
     confere(
-      await espiar<boolean>('(() => { const r = document.getElementById("rolagem"); return r.scrollTop + r.clientHeight >= r.scrollHeight - 4; })()'),
+      JSON.stringify(conversa) === JSON.stringify(esperado),
+      `lerConversa lê as 20 trocas em ordem, sem rótulo escondido (${conversa.length} mensagens; ${JSON.stringify(resumo)})`,
+    );
+    if (ia === 'claude') {
+      confere(
+        resumo !== null && resumo.antes.perguntas < 20 && resumo.indices?.buracos === 0,
+        `Claude: a página só tinha um pedaço, e a colheita juntou tudo pelo data-index (${JSON.stringify(resumo?.antes)}, ${JSON.stringify(resumo?.indices)})`,
+      );
+    }
+    if (ia === 'gemini')
+      confere(
+        (resumo?.carregamentos ?? 0) > 0,
+        `Gemini: subir até o topo carregou as antigas (${resumo?.carregamentos})`,
+      );
+    confere(
+      await espiar<boolean>(
+        '(() => { const r = document.getElementById("rolagem"); return r.scrollTop + r.clientHeight >= r.scrollHeight - 4; })()',
+      ),
       'no fim a conversa volta pro fim, onde estava',
     );
-    confere(!/pergunta \d|resposta \d|Você disse/.test(JSON.stringify(resumo)), 'o resumo da colheita (o que vai pro log) não traz texto da conversa');
+    confere(
+      !/pergunta \d|resposta \d|Você disse/.test(JSON.stringify(resumo)),
+      'o resumo da colheita (o que vai pro log) não traz texto da conversa',
+    );
   } catch (e) {
     confere(false, `exceção: ${e instanceof Error ? e.message : String(e)}`);
   }

@@ -49,7 +49,8 @@ export class Memoria {
    * quantas entraram.
    */
   importar(chat: ChatId, trocas: readonly TrocaNova[]): number {
-    const chaveDe = (t: { readonly pergunta: string | null; readonly resposta: string }): string => JSON.stringify([t.pergunta, t.resposta]);
+    const chaveDe = (t: { readonly pergunta: string | null; readonly resposta: string }): string =>
+      JSON.stringify([t.pergunta, t.resposta]);
     const ja = new Set(this.trocas.filter((t) => t.chat === chat).map(chaveDe));
     const novas: Troca[] = [];
     for (const t of trocas) {
@@ -166,7 +167,8 @@ export class ObservadorDeTrocas {
   observar(chat: ChatId, leitura: Leitura, agora: number): TrocaNova | null {
     const antes = this.conversa.get(chat);
     this.conversa.set(chat, leitura.conversa);
-    if (antes !== undefined && antes !== null && leitura.conversa !== null && antes !== leitura.conversa) this.navegou.add(chat);
+    if (antes !== undefined && antes !== null && leitura.conversa !== null && antes !== leitura.conversa)
+      this.navegou.add(chat);
     if (leitura.gerando) {
       // A IA está gerando: o que vier é troca de verdade, mesmo depois de trocar de conversa.
       this.navegou.delete(chat);

@@ -26,6 +26,9 @@ test('o que não é https é negado, mesmo em domínio conhecido', () => {
 });
 
 test('os três sites são https e cada IA aparece uma vez', () => {
-  assert.deepEqual(SITES.map((s) => s.ia), ['claude', 'chatgpt', 'gemini']);
+  assert.deepEqual(
+    SITES.map((s) => s.ia),
+    ['claude', 'chatgpt', 'gemini'],
+  );
   for (const s of SITES) assert.ok(s.url.startsWith('https://'));
 });

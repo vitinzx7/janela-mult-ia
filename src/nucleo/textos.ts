@@ -41,9 +41,7 @@ export function pedirContexto(p: {
   readonly codigoPedido: string;
 }): string {
   const quanto =
-    p.quanto === 'tudo'
-      ? 'todo o contexto da nossa conversa'
-      : 'só o contexto que ela precisa (você decide quanto)';
+    p.quanto === 'tudo' ? 'todo o contexto da nossa conversa' : 'só o contexto que ela precisa (você decide quanto)';
   return [
     `${CABECALHO} ${p.para} entrou numa conversa nova. Escreva pra ela ${quanto}, entre as marcas, cada uma sozinha na linha:`,
     exemplo(aberturaContexto, 'o contexto'),
@@ -82,7 +80,11 @@ export function resultado(p: {
 }
 
 /** Instrução curta que devolve ao mestre um código pro alvo depois que o Vitin recusou um envio. */
-export function recusado(p: { readonly tipo: 'pedido' | 'resultado'; readonly alvo: string; readonly codigoNovo: string }): string {
+export function recusado(p: {
+  readonly tipo: 'pedido' | 'resultado';
+  readonly alvo: string;
+  readonly codigoNovo: string;
+}): string {
   const oQue = p.tipo === 'pedido' ? `recusou seu pedido a ${p.alvo}` : `não repassou a resposta de ${p.alvo}`;
   return `${CABECALHO} O usuário ${oQue}. ${codigoNovo(p.alvo, p.codigoNovo)}`;
 }
@@ -104,7 +106,13 @@ export type ComoVaiAMemoria = { readonly parte: number } | 'inteiro';
  * não tinha; o histórico inteiro traz tudo, inclusive as trocas do próprio chat.
  */
 const blocoDaTroca = (t: TrocaNaMemoria): string =>
-  [`## Usuário, pra ${t.de}`, t.pergunta ?? '(a janela não conseguiu ler esta mensagem)', '', `## ${t.de}`, t.resposta].join('\n');
+  [
+    `## Usuário, pra ${t.de}`,
+    t.pergunta ?? '(a janela não conseguiu ler esta mensagem)',
+    '',
+    `## ${t.de}`,
+    t.resposta,
+  ].join('\n');
 
 /**
  * O chat completo de um chat, lido da página: pra colar onde o Vitin quiser (o jeito manual). É contexto

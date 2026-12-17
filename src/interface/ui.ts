@@ -1,12 +1,40 @@
 // A mesa: fundo da janela com a barra de ferramentas. Roda no navegador: sem import/export.
 // Os tipos abaixo espelham src/janela/ipc.ts (a interface não pode importar: é script de navegador).
 
-interface LuzUi { cor: 'verde' | 'vermelha' | 'cinza'; faltando: string[] }
-interface QuadroUi { x: number; y: number; width: number; height: number }
-interface ChatUi { id: string; ia: string; rotulo: string; visivel: boolean; frente: boolean; mestre: boolean; quadro: QuadroUi; luz: LuzUi; cor: string | null }
+interface LuzUi {
+  cor: 'verde' | 'vermelha' | 'cinza';
+  faltando: string[];
+}
+interface QuadroUi {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+interface ChatUi {
+  id: string;
+  ia: string;
+  rotulo: string;
+  visivel: boolean;
+  frente: boolean;
+  mestre: boolean;
+  quadro: QuadroUi;
+  luz: LuzUi;
+  cor: string | null;
+}
 type LadoUi = 'esquerda' | 'direita' | 'cima' | 'baixo';
-interface PontaUi { lado: LadoUi; x: number; y: number }
-interface LinhaUi { a: string; b: string; estado: 'ativa' | 'pausada'; cor: string; pontas: { a: PontaUi; b: PontaUi } | null }
+interface PontaUi {
+  lado: LadoUi;
+  x: number;
+  y: number;
+}
+interface LinhaUi {
+  a: string;
+  b: string;
+  estado: 'ativa' | 'pausada';
+  cor: string;
+  pontas: { a: PontaUi; b: PontaUi } | null;
+}
 interface EstadoUi {
   alturaBarra: number;
   ias: { ia: string; nome: string }[];
@@ -53,7 +81,9 @@ function ficha(c: ChatUi): HTMLButtonElement {
   b.title = [
     c.visivel ? 'Trazer pra frente' : 'Escondido (continua gastando RAM): clique pra mostrar',
     c.luz.cor === 'vermelha' ? `Falta: ${c.luz.faltando.join(', ')}` : '',
-  ].filter((t) => t !== '').join('\n');
+  ]
+    .filter((t) => t !== '')
+    .join('\n');
   return b;
 }
 
@@ -145,7 +175,11 @@ function desenhar(estado: EstadoUi): void {
     const aberta = estado.painelAberto && estado.aba === 'aprovacao';
     aprovacao.textContent = n > 0 ? `Aprovação · ${n}` : 'Aprovação';
     aprovacao.className = `${n > 0 ? 'tem' : ''}${aberta ? ' aberto' : ''}`;
-    aprovacao.title = aberta ? 'Fechar a aprovação' : n > 0 ? `${n} envio(s) esperando o seu OK` : 'O que a janela quer mandar por conta própria espera o seu OK aqui';
+    aprovacao.title = aberta
+      ? 'Fechar a aprovação'
+      : n > 0
+        ? `${n} envio(s) esperando o seu OK`
+        : 'O que a janela quer mandar por conta própria espera o seu OK aqui';
   }
   if (painel) {
     const aberta = estado.painelAberto && estado.aba === 'config';
@@ -174,14 +208,22 @@ function desenharComparar(estado: EstadoUi): void {
   if (enviadosVistos >= 0 && c.enviados > enviadosVistos) texto.value = '';
   enviadosVistos = c.enviados;
   texto.disabled = c.enviando;
-  destinos.textContent = c.destinos.length === 0 ? 'Nenhum chat ligado: ligue chats pra comparar' : `Vai pra: ${c.destinos.join(', ')}`;
+  destinos.textContent =
+    c.destinos.length === 0 ? 'Nenhum chat ligado: ligue chats pra comparar' : `Vai pra: ${c.destinos.join(', ')}`;
   enviar.textContent = c.enviando ? 'Enviando…' : 'Enviar';
   enviar.disabled = c.enviando || c.destinos.length === 0;
 }
 
 function enviarComparar(): void {
   const texto = document.getElementById('texto-comparar') as HTMLTextAreaElement | null;
-  if (!texto || texto.value.trim() === '' || ultimo === null || ultimo.comparar.enviando || ultimo.comparar.destinos.length === 0) return;
+  if (
+    !texto ||
+    texto.value.trim() === '' ||
+    ultimo === null ||
+    ultimo.comparar.enviando ||
+    ultimo.comparar.destinos.length === 0
+  )
+    return;
   void api.comando({ tipo: 'comparar-enviar', texto: texto.value });
 }
 

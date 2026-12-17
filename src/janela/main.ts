@@ -423,7 +423,9 @@ function avisarDoAnexo(id: ChatId, r: Resultado<AnexoDaMemoria>, pedido = false)
     return;
   }
   const rotulo = vivos.get(id)?.rotulo ?? id;
-  avisar(`Memória anexada em ${rotulo}: ${trocas} troca${trocas === 1 ? '' : 's'}, ~${tokens} tokens. Não foi enviada: vai junto com a sua próxima mensagem.`);
+  avisar(
+    `Memória anexada em ${rotulo}: ${trocas} troca${trocas === 1 ? '' : 's'}, ~${tokens} tokens. Não foi enviada: vai junto com a sua próxima mensagem.`,
+  );
 }
 
 /**
@@ -440,7 +442,8 @@ async function varrer(): Promise<void> {
       for (const a of await nucleo.varrerMemoria()) avisarDoAnexo(a.chat, a.resultado);
       const depois = nucleo.trocasGuardadas();
       // Só contagens: o texto da conversa nunca vai pro log.
-      if (depois !== antes) log(`MEMÓRIA: ${depois} troca(s) guardada(s), ${nucleo.trocasSemPergunta()} sem a sua mensagem`);
+      if (depois !== antes)
+        log(`MEMÓRIA: ${depois} troca(s) guardada(s), ${nucleo.trocasSemPergunta()} sem a sua mensagem`);
     }
   } catch (e) {
     log('varredura falhou:', mensagemDe(e));
@@ -544,13 +547,18 @@ async function lerChatCompleto(v: ChatVivo): Promise<void> {
       return;
     }
     const { trocas, texto, novasNaMemoria } = r.valor;
-    log(`CONVERSA ${v.id}: ${trocas} troca(s) lida(s)${novasNaMemoria === null ? '' : `, ${novasNaMemoria} nova(s) na memória`}`);
+    log(
+      `CONVERSA ${v.id}: ${trocas} troca(s) lida(s)${novasNaMemoria === null ? '' : `, ${novasNaMemoria} nova(s) na memória`}`,
+    );
     if (trocas === 0) {
       avisar(`Não achei nenhuma troca no chat de ${v.rotulo}.`);
       return;
     }
     clipboard.writeText(texto);
-    const memoria = novasNaMemoria === null ? '' : ` Na memória do grupo: ${plural(novasNaMemoria, 'troca nova')}; clique nos outros chats pra levar.`;
+    const memoria =
+      novasNaMemoria === null
+        ? ''
+        : ` Na memória do grupo: ${plural(novasNaMemoria, 'troca nova')}; clique nos outros chats pra levar.`;
     avisar(`Chat completo de ${v.rotulo} copiado (${plural(trocas, 'troca')}): cole com Ctrl+V onde quiser.${memoria}`);
   } finally {
     lendoConversa.delete(v.id);
@@ -595,12 +603,20 @@ async function mexerNoModelo(v: ChatVivo, nome: string | null): Promise<void> {
     if (nome === null) {
       v.modelo = await comTempoLimite(doSite.lerModelos(), relogioReal, 15_000, `lerModelos(${v.id})`);
       const { atual, botao, opcoes } = v.modelo;
-      avisar(`Modelos de ${v.rotulo}: ${opcoes.length} ${opcoes.length === 1 ? 'opção' : 'opções'}; agora: ${atual ?? botao}.`);
+      avisar(
+        `Modelos de ${v.rotulo}: ${opcoes.length} ${opcoes.length === 1 ? 'opção' : 'opções'}; agora: ${atual ?? botao}.`,
+      );
     } else {
       const r = await comTempoLimite(doSite.escolherModelo(nome), relogioReal, 20_000, `escolherModelo(${v.id})`);
       if (v.modelo !== null) v.modelo = { ...v.modelo, botao: r.botao, atual: r.confirmado ? nome : v.modelo.atual };
-      log(`MODELO ${v.id}: escolhido ${JSON.stringify(nome)}; confirmado: ${r.confirmado}; o seletor mostra ${JSON.stringify(r.botao)}`);
-      avisar(r.confirmado ? `${v.rotulo} agora: ${nome}.` : `Cliquei em "${nome}" em ${v.rotulo}, mas não consegui confirmar a troca: confira no site.`);
+      log(
+        `MODELO ${v.id}: escolhido ${JSON.stringify(nome)}; confirmado: ${r.confirmado}; o seletor mostra ${JSON.stringify(r.botao)}`,
+      );
+      avisar(
+        r.confirmado
+          ? `${v.rotulo} agora: ${nome}.`
+          : `Cliquei em "${nome}" em ${v.rotulo}, mas não consegui confirmar a troca: confira no site.`,
+      );
     }
   } catch (e) {
     avisar(`Não consegui ${nome === null ? 'ler os modelos' : `escolher "${nome}"`} em ${v.rotulo}: ${mensagemDe(e)}`);
@@ -626,10 +642,18 @@ async function medirModelos(): Promise<void> {
     for (const v of [...vivos.values()]) {
       if (!vivos.has(v.id) || v.doSite === null) continue;
       try {
-        const m = await comTempoLimite(v.doSite.medirSeletorDeModelo(), relogioReal, 15_000, `medirSeletorDeModelo(${v.id})`);
+        const m = await comTempoLimite(
+          v.doSite.medirSeletorDeModelo(),
+          relogioReal,
+          15_000,
+          `medirSeletorDeModelo(${v.id})`,
+        );
         log(`MODELOS ${v.id} ${JSON.stringify(m)}`);
         const n = m.opcoes.length;
-        v.modelos = m.clicado === null ? 'seletor não achado' : `${n} ${n === 1 ? 'opção' : 'opções'}${m.fechou === false ? ', menu não fechou' : ''}`;
+        v.modelos =
+          m.clicado === null
+            ? 'seletor não achado'
+            : `${n} ${n === 1 ? 'opção' : 'opções'}${m.fechou === false ? ', menu não fechou' : ''}`;
       } catch (e) {
         log(`MODELOS ${v.id} falhou: ${mensagemDe(e)}`);
         v.modelos = 'falhou';
@@ -683,7 +707,10 @@ function arrumacaoDeAgora(): Arrumacao | null {
     janela: { width: normal.width, height: normal.height, maximizada: janela.isMaximized() },
     chats: mesa.arrumacao(),
     linhas: foto.linhas.map((l) => ({ a: l.a, b: l.b, estado: l.estado })),
-    memoriaUnica: foto.grupos.filter((g) => g.modo === 'memoria-unica').map((g) => g.chats[0] ?? '').filter((id) => id !== ''),
+    memoriaUnica: foto.grupos
+      .filter((g) => g.modo === 'memoria-unica')
+      .map((g) => g.chats[0] ?? '')
+      .filter((id) => id !== ''),
   };
 }
 
@@ -810,7 +837,8 @@ function estadoDaMesa(): EstadoDaMesa {
         b: l.b,
         estado: l.estado,
         cor: corDoGrupo(l.a)?.hex ?? '#f08a3c',
-        pontas: p === null ? null : { a: { lado: p.a.lado, x: p.a.x, y: p.a.y }, b: { lado: p.b.lado, x: p.b.x, y: p.b.y } },
+        pontas:
+          p === null ? null : { a: { lado: p.a.lado, x: p.a.x, y: p.a.y }, b: { lado: p.b.lado, x: p.b.x, y: p.b.y } },
       };
     }),
     pendentes: nucleo.pendentes().length,
@@ -877,7 +905,10 @@ function pluguesDe(id: ChatId): EstadoDaMoldura['plugues'] {
 function memoriaNoPainel(chat: ChatId): { trocas: number; texto: string } | null {
   const m = nucleo.memoriaDoGrupo(chat);
   if (m === null || m.texto.length <= LIMITE_DO_TEXTO_DA_MEMORIA) return m;
-  return { trocas: m.trocas, texto: `(… o começo foi cortado aqui; o histórico inteiro leva tudo)\n${m.texto.slice(-LIMITE_DO_TEXTO_DA_MEMORIA)}` };
+  return {
+    trocas: m.trocas,
+    texto: `(… o começo foi cortado aqui; o histórico inteiro leva tudo)\n${m.texto.slice(-LIMITE_DO_TEXTO_DA_MEMORIA)}`,
+  };
 }
 
 function chatNoPainel(v: ChatVivo): ChatNoPainel {
@@ -886,7 +917,8 @@ function chatNoPainel(v: ChatVivo): ChatNoPainel {
   const grupo = foto.grupos.find((g) => g.chats.includes(v.id));
   const mestre = grupo?.mestre === v.id;
   const memoria = grupo?.modo === 'memoria-unica';
-  const ligadoDireto = (outro: ChatId): boolean => foto.linhas.some((l) => (l.a === v.id && l.b === outro) || (l.a === outro && l.b === v.id));
+  const ligadoDireto = (outro: ChatId): boolean =>
+    foto.linhas.some((l) => (l.a === v.id && l.b === outro) || (l.a === outro && l.b === v.id));
   return {
     id: v.id,
     ia: v.ia,
@@ -904,7 +936,9 @@ function chatNoPainel(v: ChatVivo): ChatNoPainel {
     lendoChatCompleto: lendoConversa.has(v.id),
     modelo: v.modelo,
     mexendoNoModelo: mexendoNoModelo.has(v.id),
-    podeLigarCom: [...vivos.values()].filter((o) => o.id !== v.id && !ligadoDireto(o.id)).map((o) => ({ id: o.id, rotulo: o.rotulo })),
+    podeLigarCom: [...vivos.values()]
+      .filter((o) => o.id !== v.id && !ligadoDireto(o.id))
+      .map((o) => ({ id: o.id, rotulo: o.rotulo })),
   };
 }
 
@@ -953,7 +987,8 @@ function estadoDoPainel(): EstadoDoPainel {
   };
 }
 
-const pronta = (wc: WebContents | undefined): wc is WebContents => wc !== undefined && !wc.isDestroyed() && !wc.isLoading();
+const pronta = (wc: WebContents | undefined): wc is WebContents =>
+  wc !== undefined && !wc.isDestroyed() && !wc.isLoading();
 
 /** Só a mesa: durante um arrasto ela redesenha as linhas; as molduras e o painel não mudam. */
 function enviarEstadoDaMesa(): void {
@@ -1043,9 +1078,13 @@ function executarDaMoldura(v: ChatVivo, c: ComandoDaMoldura): void {
         aplicarQuadro(v.id);
         enviarEstadoDaMesa();
         // Os plugues na borda acompanham o arrasto: o deste chat e os dos chats ligados a ele.
-        for (const id of [v.id, ...nucleo.foto().linhas.flatMap((l) => (l.a === v.id ? [l.b] : l.b === v.id ? [l.a] : []))]) {
+        for (const id of [
+          v.id,
+          ...nucleo.foto().linhas.flatMap((l) => (l.a === v.id ? [l.b] : l.b === v.id ? [l.a] : [])),
+        ]) {
           const outro = vivos.get(id);
-          if (outro !== undefined && pronta(outro.moldura.webContents)) outro.moldura.webContents.send(CANAL_MOLDURA_ESTADO, estadoDaMoldura(outro));
+          if (outro !== undefined && pronta(outro.moldura.webContents))
+            outro.moldura.webContents.send(CANAL_MOLDURA_ESTADO, estadoDaMoldura(outro));
         }
       }
       return;
@@ -1118,9 +1157,13 @@ function executarAcaoDoChat(v: ChatVivo, acao: AcaoDoChat): void {
       void nucleo.passarCracha(v.id).then(avisarSeErro);
       return;
     case 'passar-contexto':
-      void nucleo.passarContexto(v.id).then((r) =>
-        avisar(r.ok ? `Pedido de contexto pra ${v.rotulo} na Aprovação: aprove, e o mestre escreve o contexto.` : r.erro),
-      );
+      void nucleo
+        .passarContexto(v.id)
+        .then((r) =>
+          avisar(
+            r.ok ? `Pedido de contexto pra ${v.rotulo} na Aprovação: aprove, e o mestre escreve o contexto.` : r.erro,
+          ),
+        );
       return;
     case 'receber-memoria':
       void nucleo.receberMemoriaInteira(v.id).then((r) => avisarDoAnexo(v.id, r, true));
@@ -1196,7 +1239,10 @@ function executarDoPainel(c: ComandoDoPainel): void {
     case 'limpar-memoria': {
       const r = nucleo.limparMemoriaDoGrupo(c.chat);
       if (!r.ok) avisar(r.erro);
-      else avisar(`Memória do grupo limpa: ${r.valor} troca${r.valor === 1 ? '' : 's'} apagada${r.valor === 1 ? '' : 's'}. O próximo anexo começa do zero.`);
+      else
+        avisar(
+          `Memória do grupo limpa: ${r.valor} troca${r.valor === 1 ? '' : 's'} apagada${r.valor === 1 ? '' : 's'}. O próximo anexo começa do zero.`,
+        );
       return;
     }
     case 'testar-adaptadores':
@@ -1330,13 +1376,20 @@ async function ate(cond: () => Promise<boolean> | boolean, ms: number): Promise<
 
 async function rodarSmoke(): Promise<void> {
   const chats = [...vivos.values()];
-  await ate(() => !fundo?.webContents.isLoading() && chats.every((v) => v.carregou && !v.moldura.webContents.isLoading()), 30_000);
+  await ate(
+    () => !fundo?.webContents.isLoading() && chats.every((v) => v.carregou && !v.moldura.webContents.isLoading()),
+    30_000,
+  );
   await semaforo.ciclo();
   enviarEstado();
   // Dá tempo das páginas desenharem o estado que receberam (prova que o script rodou sob a CSP).
   const js = (wc: WebContents, codigo: string): Promise<unknown> => wc.executeJavaScript(codigo);
-  await ate(async () => (await js(fundo!.webContents, 'document.querySelectorAll(".ficha").length')) === chats.length, 5000);
-  const sonda = '({ janela: typeof window.janela === "object" ? Object.keys(window.janela) : null, moldura: typeof window.moldura === "object" ? Object.keys(window.moldura) : null, painel: typeof window.painel === "object" ? Object.keys(window.painel) : null, require: typeof require, process: typeof process })';
+  await ate(
+    async () => (await js(fundo!.webContents, 'document.querySelectorAll(".ficha").length')) === chats.length,
+    5000,
+  );
+  const sonda =
+    '({ janela: typeof window.janela === "object" ? Object.keys(window.janela) : null, moldura: typeof window.moldura === "object" ? Object.keys(window.moldura) : null, painel: typeof window.painel === "object" ? Object.keys(window.painel) : null, require: typeof require, process: typeof process })';
   const ses = { ias: session.fromPartition(PARTICAO_IAS), barra: session.fromPartition(PARTICAO_BARRA) };
   const doChat: Record<string, unknown> = {};
   for (const v of chats) {
@@ -1366,7 +1419,10 @@ async function rodarSmoke(): Promise<void> {
           sessaoDasIasPersistente: ses.ias.isPersistent(),
           url: wcMesa.getURL(),
           mundoDaPagina: await js(wcMesa, sonda),
-          csp: await js(wcMesa, 'document.querySelector(\'meta[http-equiv="Content-Security-Policy"]\')?.getAttribute("content") ?? null'),
+          csp: await js(
+            wcMesa,
+            'document.querySelector(\'meta[http-equiv="Content-Security-Policy"]\')?.getAttribute("content") ?? null',
+          ),
           fichas: await js(wcMesa, 'Array.from(document.querySelectorAll(".ficha")).map((e) => e.textContent)'),
         },
         chats: doChat,

@@ -198,5 +198,9 @@ test('lerUltimaResposta leva pra página a mensagem e o conteúdo de cada candid
 });
 
 test('seletoresDeResposta: a mensagem e, quando há, o conteúdo dentro dela', () => {
-  assert.deepEqual(seletoresDeResposta([{ mensagem: '.m', conteudo: '.c' }, { mensagem: '.n' }]), ['.m', '.m .c', '.n']);
+  assert.deepEqual(seletoresDeResposta([{ mensagem: '.m', conteudo: '.c' }, { mensagem: '.n' }]), [
+    '.m',
+    '.m .c',
+    '.n',
+  ]);
 });

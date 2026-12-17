@@ -36,7 +36,9 @@ test('começa em delegar, sem chats, linhas nem grupos', () => {
 test('a foto é congelada e mexer nela não muda o estado', () => {
   const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
   const f = e.foto();
-  assert.ok(Object.isFrozen(f) && Object.isFrozen(f.linhas) && Object.isFrozen(f.linhas[0]) && Object.isFrozen(f.grupos[0]));
+  assert.ok(
+    Object.isFrozen(f) && Object.isFrozen(f.linhas) && Object.isFrozen(f.linhas[0]) && Object.isFrozen(f.grupos[0]),
+  );
   assert.throws(() => {
     (f.linhas[0] as { estado: string }).estado = 'pausada';
   });
@@ -70,16 +72,22 @@ test('crachá: só quem tem linha; o primeiro mestre do grupo recebe a instruç�
 test('passar o crachá dentro do grupo: o antigo perde (marcas e envios dele saem), o novo é instruído', () => {
   const e = montar(['claude-1', 'gemini-1'], [['claude-1', 'gemini-1']]);
   e.passarCracha('claude-1');
-  assert.deepEqual(efeitosDe(e.passarCracha('gemini-1')), [...sai('claude-1'), { tipo: 'instruir-mestre', chat: 'gemini-1' }]);
+  assert.deepEqual(efeitosDe(e.passarCracha('gemini-1')), [
+    ...sai('claude-1'),
+    { tipo: 'instruir-mestre', chat: 'gemini-1' },
+  ]);
   assert.equal(e.ehMestre('claude-1'), false);
   assert.deepEqual(e.todosOsMestres(), ['gemini-1']);
 });
 
 test('cada grupo trabalha sozinho e tem o próprio mestre', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['claude-1', 'gemini-1'],
-    ['chatgpt-1', 'claude-2'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['chatgpt-1', 'claude-2'],
+    ],
+  );
   efeitosDe(e.passarCracha('claude-1'));
   // Dar o crachá no outro grupo não tira o do primeiro.
   assert.deepEqual(efeitosDe(e.passarCracha('chatgpt-1')), [{ tipo: 'instruir-mestre', chat: 'chatgpt-1' }]);
@@ -100,14 +108,33 @@ test('ligar alguém ao mestre: conversa nova em quem entra, e o contexto não va
 });
 
 test('passar contexto: o mestre escreve pra quem encosta nele (necessário no delegar, tudo no comparar); o resto é erro', () => {
-  for (const [modo, quanto] of [['delegar', 'necessario'], ['comparar', 'tudo']] as const) {
-    const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [['claude-1', 'gemini-1'], ['gemini-1', 'chatgpt-1']]);
+  for (const [modo, quanto] of [
+    ['delegar', 'necessario'],
+    ['comparar', 'tudo'],
+  ] as const) {
+    const e = montar(
+      ['claude-1', 'gemini-1', 'chatgpt-1'],
+      [
+        ['claude-1', 'gemini-1'],
+        ['gemini-1', 'chatgpt-1'],
+      ],
+    );
     e.passarCracha('claude-1');
     e.mudarModo(modo);
-    assert.deepEqual(efeitosDe(e.passarContexto('gemini-1')), [{ tipo: 'pedir-contexto-de-entrada', de: 'claude-1', para: 'gemini-1', quanto }], modo);
+    assert.deepEqual(
+      efeitosDe(e.passarContexto('gemini-1')),
+      [{ tipo: 'pedir-contexto-de-entrada', de: 'claude-1', para: 'gemini-1', quanto }],
+      modo,
+    );
     assert.equal(e.podePassarContexto('gemini-1'), true);
   }
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [['claude-1', 'gemini-1'], ['gemini-1', 'chatgpt-1']]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['gemini-1', 'chatgpt-1'],
+    ],
+  );
   assert.match(erroDe(e.passarContexto('gemini-1')), /grupo com mestre/);
   e.passarCracha('claude-1');
   assert.match(erroDe(e.passarContexto('claude-1')), /ele mesmo/);
@@ -132,10 +159,13 @@ test('o mestre só alcança quem encosta nele: no meio do caminho fica parado', 
 });
 
 test('ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha saiu', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['claude-1', 'gemini-1'],
-    ['chatgpt-1', 'claude-2'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['chatgpt-1', 'claude-2'],
+    ],
+  );
   e.passarCracha('claude-1');
   e.passarCracha('chatgpt-1');
   // A linha sai do gemini-1 (grupo do claude-1) e chega no claude-2 (grupo do chatgpt-1).
@@ -144,13 +174,19 @@ test('ligar dois grupos que têm mestre: fica o mestre do grupo de onde a linha 
 });
 
 test('ligar ao mestre um chat que era mestre de outro grupo: ele perde o crachá e entra como ajudante', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['claude-1', 'gemini-1'],
-    ['chatgpt-1', 'claude-2'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['chatgpt-1', 'claude-2'],
+    ],
+  );
   e.passarCracha('claude-1');
   e.passarCracha('chatgpt-1');
-  assert.deepEqual(efeitosDe(e.ligar('claude-1', 'chatgpt-1')), [...sai('chatgpt-1'), ...entra('claude-1', 'chatgpt-1')]);
+  assert.deepEqual(efeitosDe(e.ligar('claude-1', 'chatgpt-1')), [
+    ...sai('chatgpt-1'),
+    ...entra('claude-1', 'chatgpt-1'),
+  ]);
   assert.deepEqual(e.todosOsMestres(), ['claude-1']);
 });
 
@@ -169,10 +205,13 @@ test('pausar e retomar a linha: continua no grupo, mas para de repassar; linha q
 });
 
 test('desligar: revoga e descarta só o que é entre os dois; o grupo se parte e o mestre fica no pedaço dele', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [
-    ['claude-1', 'gemini-1'],
-    ['gemini-1', 'chatgpt-1'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['gemini-1', 'chatgpt-1'],
+    ],
+  );
   e.passarCracha('claude-1');
   assert.deepEqual(efeitosDe(e.desligar('chatgpt-1', 'gemini-1')), [
     { tipo: 'revogar-marcas-entre', a: 'chatgpt-1', b: 'gemini-1' },
@@ -197,10 +236,13 @@ test('mestre que fica sem linha nenhuma volta a chat normal e perde o crachá', 
 });
 
 test('fechar chat: as linhas dele somem; se tinha linha ou crachá, descarta e revoga; sozinho, nada', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [
-    ['claude-1', 'gemini-1'],
-    ['claude-1', 'chatgpt-1'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['claude-1', 'chatgpt-1'],
+    ],
+  );
   e.passarCracha('claude-1');
   assert.deepEqual(efeitosDe(e.fecharChat('claude-1')), sai('claude-1'));
   assert.deepEqual(e.foto().linhas, []);
@@ -217,10 +259,13 @@ test('abrir chat duas vezes não duplica', () => {
 });
 
 test('comparar vai pra quem tem linha ativa, na ordem em que os chats abriram', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['gemini-1', 'claude-1'],
-    ['chatgpt-1', 'claude-2'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['gemini-1', 'claude-1'],
+      ['chatgpt-1', 'claude-2'],
+    ],
+  );
   e.pausarLinha('chatgpt-1', 'claude-2');
   assert.deepEqual(e.destinatariosDoComparar(), ['claude-1', 'gemini-1']);
 });
@@ -236,10 +281,13 @@ test('mudarModo troca o modo sem efeitos', () => {
 const modos = (e: Estado) => e.foto().grupos.map((g) => ({ chats: [...g.chats], modo: g.modo }));
 
 test('modo do grupo: começa agente; mudar vale pro grupo todo; chat sem linha não tem modo', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['claude-1', 'gemini-1'],
-    ['gemini-1', 'chatgpt-1'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['gemini-1', 'chatgpt-1'],
+    ],
+  );
   assert.deepEqual(modos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1'], modo: 'agente' }]);
   assert.deepEqual(efeitosDe(e.mudarModoDoGrupo('chatgpt-1', 'memoria-unica')), []);
   assert.deepEqual(modos(e), [{ chats: ['claude-1', 'gemini-1', 'chatgpt-1'], modo: 'memoria-unica' }]);
@@ -255,7 +303,11 @@ test('memória única não tem mestre: mudar tira o crachá (revoga e descarta) 
   assert.deepEqual(efeitosDe(e.mudarModoDoGrupo('gemini-1', 'memoria-unica')), sai('claude-1'));
   assert.deepEqual(grupos(e), [{ chats: ['claude-1', 'gemini-1'], mestre: null }]);
   assert.match(erroDe(e.passarCracha('claude-1')), /memória única/);
-  assert.deepEqual(efeitosDe(e.mudarModoDoGrupo('gemini-1', 'agente')), [], 'voltar pro agente não dá crachá a ninguém');
+  assert.deepEqual(
+    efeitosDe(e.mudarModoDoGrupo('gemini-1', 'agente')),
+    [],
+    'voltar pro agente não dá crachá a ninguém',
+  );
   assert.deepEqual(efeitosDe(e.passarCracha('claude-1')), [{ tipo: 'instruir-mestre', chat: 'claude-1' }]);
 });
 
@@ -271,10 +323,13 @@ test('ligar: chat sozinho entra no modo do grupo; em memória única, sem conver
 });
 
 test('ligar dois grupos de modos diferentes: fica o modo de onde a linha saiu (memória tira o crachá do outro)', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['claude-1', 'gemini-1'],
-    ['chatgpt-1', 'claude-2'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['chatgpt-1', 'claude-2'],
+    ],
+  );
   efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica'));
   efeitosDe(e.passarCracha('chatgpt-1'));
   assert.deepEqual(efeitosDe(e.ligar('gemini-1', 'claude-2')), sai('chatgpt-1'));
@@ -282,10 +337,13 @@ test('ligar dois grupos de modos diferentes: fica o modo de onde a linha saiu (m
   assert.deepEqual(modos(e)[0]?.modo, 'memoria-unica');
 
   // Ao contrário: a linha sai do grupo agente com mestre; o grupo em memória vira agente e o mestre fica.
-  const f = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['claude-1', 'gemini-1'],
-    ['chatgpt-1', 'claude-2'],
-  ]);
+  const f = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['chatgpt-1', 'claude-2'],
+    ],
+  );
   efeitosDe(f.mudarModoDoGrupo('claude-1', 'memoria-unica'));
   efeitosDe(f.passarCracha('chatgpt-1'));
   assert.deepEqual(efeitosDe(f.ligar('chatgpt-1', 'gemini-1')), entra('chatgpt-1', 'gemini-1'));
@@ -294,10 +352,13 @@ test('ligar dois grupos de modos diferentes: fica o modo de onde a linha saiu (m
 });
 
 test('desligar: cada pedaço continua no modo; o chat que fica sozinho volta a não ter modo', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1'], [
-    ['claude-1', 'gemini-1'],
-    ['gemini-1', 'chatgpt-1'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['gemini-1', 'chatgpt-1'],
+    ],
+  );
   efeitosDe(e.mudarModoDoGrupo('claude-1', 'memoria-unica'));
   efeitosDe(e.desligar('gemini-1', 'chatgpt-1'));
   assert.deepEqual(modos(e), [{ chats: ['claude-1', 'gemini-1'], modo: 'memoria-unica' }]);
@@ -309,11 +370,14 @@ test('desligar: cada pedaço continua no modo; o chat que fica sozinho volta a n
 });
 
 test('memória passa por linha ativa: pausar corta o repasse; o comparar não vai pra quem está em memória única', () => {
-  const e = montar(['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'], [
-    ['claude-1', 'gemini-1'],
-    ['gemini-1', 'chatgpt-1'],
-    ['claude-2', 'chatgpt-1'],
-  ]);
+  const e = montar(
+    ['claude-1', 'gemini-1', 'chatgpt-1', 'claude-2'],
+    [
+      ['claude-1', 'gemini-1'],
+      ['gemini-1', 'chatgpt-1'],
+      ['claude-2', 'chatgpt-1'],
+    ],
+  );
   assert.deepEqual(e.alcancaveisPorLinhaAtiva('claude-1'), ['gemini-1', 'chatgpt-1', 'claude-2']);
   e.pausarLinha('gemini-1', 'chatgpt-1');
   assert.deepEqual(e.alcancaveisPorLinhaAtiva('claude-1'), ['gemini-1']);

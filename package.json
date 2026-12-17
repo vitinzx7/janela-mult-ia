@@ -10,9 +10,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test --test-concurrency=2 \"dist/test/**/*.test.js\"",
     "start": "npm run build && electron .",
-    "test:electron": "npm run build && env -u WAYLAND_DISPLAY xvfb-run -a electron --ozone-platform=x11 dist/test/electron/rodar.js"
+    "test:electron": "npm run build && env -u WAYLAND_DISPLAY xvfb-run -a electron --ozone-platform=x11 dist/test/electron/rodar.js",
+    "lint": "biome lint",
+    "format": "biome format --write",
+    "check": "biome ci"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "22.20.5",
     "electron": "45.2.3",
     "typescript": "7.0.2"

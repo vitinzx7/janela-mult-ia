@@ -53,7 +53,10 @@ test('resposta velha da conversa não encerra: espera a nova', { timeout: 2000 }
 test('resposta velha sem nada novo vira tempo-esgotado com texto null', { timeout: 2000 }, async () => {
   const { relogio, a } = await montar('antiga');
   const r = await vigiarAteTerminar({
-    adaptador: a, terminou, respostaAntes: 'antiga', relogio,
+    adaptador: a,
+    terminou,
+    respostaAntes: 'antiga',
+    relogio,
     opcoes: { tempoMaximoMs: 20000 },
   });
   assert.equal(r.como, 'tempo-esgotado');
@@ -87,11 +90,12 @@ test('um "parou" curto no meio não encerra', { timeout: 2000 }, async () => {
 
 test('tempo máximo: devolve o último texto novo', { timeout: 2000 }, async () => {
   const { relogio, a } = await montar();
-  a.responderCom([
-    { emMs: 0, texto: 'sem fim', gerando: true },
-  ]);
+  a.responderCom([{ emMs: 0, texto: 'sem fim', gerando: true }]);
   const r = await vigiarAteTerminar({
-    adaptador: a, terminou, respostaAntes: null, relogio,
+    adaptador: a,
+    terminou,
+    respostaAntes: null,
+    relogio,
     opcoes: { tempoMaximoMs: 10000 },
   });
   assert.equal(r.como, 'tempo-esgotado');
@@ -112,7 +116,10 @@ test('cancelado encerra no próximo ciclo', async () => {
   const { relogio, a } = await montar();
   a.responderCom([{ emMs: 0, texto: 'parcial', gerando: true }]);
   const r = await vigiarAteTerminar({
-    adaptador: a, terminou, respostaAntes: null, relogio,
+    adaptador: a,
+    terminou,
+    respostaAntes: null,
+    relogio,
     cancelado: () => relogio.agora() >= 2000,
   });
   assert.equal(r.como, 'cancelado');

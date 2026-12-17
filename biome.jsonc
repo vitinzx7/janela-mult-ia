@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  // Lê o .gitignore (dist/, node_modules/) pra não olhar o que é gerado.
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // Só os .ts do código e dos testes. Os .md, .css, .html e .js ficam de fora de propósito.
+  "files": { "includes": ["src/**/*.ts", "test/**/*.ts"] },
+  // O formato que o código já tinha (2 espaços, aspas simples, ponto e vírgula), pra o diff ser o menor possível.
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "semicolons": "always", "trailingCommas": "all" }
+  },
+  // Organizar imports fica desligado: reordenar import pode mudar a ordem em que os módulos rodam.
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        // O código valida entrada não confiável (IPC, arrumação salva) com o['campo'] de propósito.
+        "useLiteralKeys": "off"
+      },
+      "correctness": {
+        // Já existe no código: `return fn();` dentro de função void. É estilo, não bug; fica de aviso.
+        "noVoidTypeReturn": "warn"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // Com noUncheckedIndexedAccess ligado, o teste usa `!` pra pegar o item que ele mesmo acabou de criar.
+      "includes": ["test/**/*.ts"],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+    },
+    {
+      // Esse regex tira caracteres invisíveis (inclui o U+200D) do texto que vem da IA. É de propósito.
+      "includes": ["src/nucleo/marcas.ts"],
+      "linter": { "rules": { "suspicious": { "noMisleadingCharacterClass": "off" } } }
+    }
+  ]
+}

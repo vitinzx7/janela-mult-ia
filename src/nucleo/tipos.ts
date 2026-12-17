@@ -26,9 +26,7 @@ export interface Linha {
 }
 
 /** Resposta do checarSaude(); alimenta o semáforo da interface. */
-export type Saude =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly faltando: readonly string[] };
+export type Saude = { readonly ok: true } | { readonly ok: false; readonly faltando: readonly string[] };
 
 /** Um arquivo de texto pra anexar na caixa de um chat (é assim que a memória única chega nele). */
 export interface ArquivoDeTexto {
@@ -70,9 +68,7 @@ export interface Adaptador {
   conversaAtual(): string | null;
 }
 
-export type Resultado<T> =
-  | { readonly ok: true; readonly valor: T }
-  | { readonly ok: false; readonly erro: string };
+export type Resultado<T> = { readonly ok: true; readonly valor: T } | { readonly ok: false; readonly erro: string };
 
 // ---------- Estado: modo, linhas, grupos e mestres ----------
 

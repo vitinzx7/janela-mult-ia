@@ -49,7 +49,8 @@ export async function testarAnexo(
 ): Promise<ResultadoDoAnexo> {
   const esperaMs = opcoes.esperaMs ?? ESPERA_DO_ANEXO_MS;
   const limite = opcoes.relogioDeLimite ?? relogio;
-  const chamar = <T>(p: Promise<T>, rotulo: string): Promise<T> => comTempoLimite(p, limite, TEMPO_DA_CHAMADA_MS, rotulo);
+  const chamar = <T>(p: Promise<T>, rotulo: string): Promise<T> =>
+    comTempoLimite(p, limite, TEMPO_DA_CHAMADA_MS, rotulo);
 
   try {
     await chamar(alvo.abrirConversaNova(), 'abrir conversa nova');

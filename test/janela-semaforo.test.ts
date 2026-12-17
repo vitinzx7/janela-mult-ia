@@ -24,7 +24,10 @@ const adaptador = (ia: IaId) => new AdaptadorFalso(ia, new RelogioFalso());
 
 test('luz: ok vira verde; falta vira vermelha com a lista', () => {
   assert.deepEqual(luzDaSaude({ ok: true }), { cor: 'verde', faltando: [] });
-  assert.deepEqual(luzDaSaude({ ok: false, faltando: ['caixa', 'login'] }), { cor: 'vermelha', faltando: ['caixa', 'login'] });
+  assert.deepEqual(luzDaSaude({ ok: false, faltando: ['caixa', 'login'] }), {
+    cor: 'vermelha',
+    faltando: ['caixa', 'login'],
+  });
 });
 
 test('começa tudo cinza; painel fechado continua cinza', async () => {
@@ -37,7 +40,11 @@ test('verde, vermelha e erro de adaptador no mesmo ciclo', async () => {
   const a = adaptador('claude');
   const b = adaptador('chatgpt');
   b.saude = { ok: false, faltando: ['caixa', 'login'] };
-  const { s, mudancas } = montar({ claude: { adaptador: a }, chatgpt: { adaptador: b }, gemini: { erro: 'adaptador de gemini ainda não implementado' } });
+  const { s, mudancas } = montar({
+    claude: { adaptador: a },
+    chatgpt: { adaptador: b },
+    gemini: { erro: 'adaptador de gemini ainda não implementado' },
+  });
   const ciclo = s.ciclo();
   await soltar();
   // tudo já resolveu sem disparar o limite: não é preciso esperar tempo
@@ -137,7 +144,12 @@ test('Luz exportada tem o formato esperado', () => {
 test('chats nascem e somem: o ciclo lê a lista de novo; esquecer tira a luz de um chat fechado', async () => {
   const ids: string[] = ['claude-1'];
   const fontes: Record<string, FonteDoPainel> = { 'claude-1': { adaptador: adaptador('claude') } };
-  const s = new Semaforo({ ids: () => ids, relogio: new RelogioTravado(), fonte: (id) => fontes[id] ?? null, aoMudar: () => undefined });
+  const s = new Semaforo({
+    ids: () => ids,
+    relogio: new RelogioTravado(),
+    fonte: (id) => fontes[id] ?? null,
+    aoMudar: () => undefined,
+  });
   await s.ciclo();
   assert.equal(s.luz('claude-2').cor, 'cinza', 'chat que ainda não existe é cinza');
   ids.push('claude-2');

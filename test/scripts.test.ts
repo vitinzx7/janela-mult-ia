@@ -58,7 +58,10 @@ test('ler: sem conteúdo definido, devolve a ÚLTIMA mensagem inteira, com trim'
 
 test('ler: null sem resposta ou com a última vazia', () => {
   assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.r' }]), {}), null);
-  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.r' }]), { '.r': [{ innerText: 'a' }, { innerText: '  ' }] }), null);
+  assert.equal(
+    rodar(scriptLerUltimaMensagem([{ mensagem: '.r' }]), { '.r': [{ innerText: 'a' }, { innerText: '  ' }] }),
+    null,
+  );
 });
 
 test('ler: vale o primeiro candidato que acha alguma mensagem', () => {
@@ -71,7 +74,10 @@ test('ler: da última mensagem, só os blocos de conteúdo, juntos (sem rótulo,
   const tabela = {
     '.m': [
       { innerText: 'velha', dentro: { '.c': [bloco('velha')] } },
-      { innerText: 'Claude respondeu: OK\nPensando\n parte 1 \nparte 2\nCopiar', dentro: { '.c': [bloco(' parte 1 '), bloco(''), bloco('parte 2')] } },
+      {
+        innerText: 'Claude respondeu: OK\nPensando\n parte 1 \nparte 2\nCopiar',
+        dentro: { '.c': [bloco(' parte 1 '), bloco(''), bloco('parte 2')] },
+      },
     ],
   };
   assert.equal(rodar(scriptLerUltimaMensagem(leitura), tabela), 'parte 1\n\nparte 2');
@@ -85,7 +91,10 @@ test('ler: mensagem que ainda não tem bloco de conteúdo (só raciocinando) é 
 
 test('ler: juntar diz como os blocos se juntam (a pergunta no Gemini é um bloco por linha)', () => {
   const tabela = { '.m': [{ dentro: { '.c': [bloco('linha 1'), bloco('linha 2')] } }] };
-  assert.equal(rodar(scriptLerUltimaMensagem([{ mensagem: '.m', conteudo: '.c', juntar: '\n' }]), tabela), 'linha 1\nlinha 2');
+  assert.equal(
+    rodar(scriptLerUltimaMensagem([{ mensagem: '.m', conteudo: '.c', juntar: '\n' }]), tabela),
+    'linha 1\nlinha 2',
+  );
 });
 
 test('ler: bloco dentro de outro bloco conta uma vez', () => {
@@ -124,7 +133,8 @@ test('contar: quantos elementos cada candidato acha', () => {
 
 // ---------- raio-x: a trava de privacidade ----------
 
-const trecho = (expressao: string, el: unknown): unknown => runInNewContext(`${DESCREVER_ELEMENTO}\n${expressao}`, { el });
+const trecho = (expressao: string, el: unknown): unknown =>
+  runInNewContext(`${DESCREVER_ELEMENTO}\n${expressao}`, { el });
 
 test('raio-x: descrever mostra a estrutura e esconde o que pode ser conteúdo', () => {
   const el = {
@@ -161,10 +171,19 @@ test('raio-x: rótulo de botão diz de onde veio, vem curto e nunca com @', () =
   assert.equal(rotulo({ 'aria-label': 'Parar resposta' }), ' aria-label="Parar resposta"');
   assert.equal(rotulo({ title: 'Enviar' }), ' title="Enviar"');
   assert.equal(rotulo({ 'aria-label': 'Stop', title: 'Stop' }, 'x'), ' aria-label="Stop" title="Stop"');
-  assert.equal(rotulo({ 'aria-label': '  ' }, 'Enviar mensagem agora mesmo, por favor'), ' texto="Enviar mensagem agora me"');
-  assert.equal(rotulo({ 'aria-label': 'Conta de fulano@exemplo.com', title: 'ok' }), ' aria-label="(omitido: tinha arroba)" title="ok"');
+  assert.equal(
+    rotulo({ 'aria-label': '  ' }, 'Enviar mensagem agora mesmo, por favor'),
+    ' texto="Enviar mensagem agora me"',
+  );
+  assert.equal(
+    rotulo({ 'aria-label': 'Conta de fulano@exemplo.com', title: 'ok' }),
+    ' aria-label="(omitido: tinha arroba)" title="ok"',
+  );
   assert.equal(rotulo({}, 'fulano@exemplo.com'), ' texto="(omitido: tinha arroba)"');
   assert.equal(rotulo({}), '');
   // quebra de linha no rótulo forjaria uma linha falsa no log
-  assert.equal(rotulo({ 'aria-label': 'Parar\n[janela] TESTE chatgpt: esperar-resposta ok' }), ' aria-label="Parar [janela] TESTE chatgpt: esperar-re"');
+  assert.equal(
+    rotulo({ 'aria-label': 'Parar\n[janela] TESTE chatgpt: esperar-resposta ok' }),
+    ' aria-label="Parar [janela] TESTE chatgpt: esperar-re"',
+  );
 });
